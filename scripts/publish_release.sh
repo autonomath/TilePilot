@@ -24,13 +24,18 @@ DMG="dist/TilePilot-$VERSION.dmg"
 SYNCED_PATHS=(Sources Tests Package.swift AGENTS.md README.md .gitignore docs scripts/package_dev_app.sh scripts/build_release_dmg.sh scripts/prepare_bundled_helpers.sh)
 gh_autonomath() { GH_CONFIG_DIR="$HOME/.config/gh-autonomath" gh "$@"; }
 
-# Applies one local commit. Files that drifted on public main take the local copy.
+# Applies one local commit. A file changed on public main near the edit is merged three ways when
+# staging has the file the patch was made from; otherwise it takes the local copy.
 apply_commit() {
     local patch; patch="$(mktemp)"
     git -C "$LOCAL" format-patch -1 --stdout --no-renames "$1" >"$patch"
     git apply --index "$patch" 2>/dev/null && return
     git -C "$LOCAL" diff-tree --no-commit-id --name-only --no-renames -r "$1" | while IFS= read -r path; do
         git apply --index --include="$path" "$patch" 2>/dev/null && continue
+        if git apply --index --3way --include="$path" "$patch" >/dev/null 2>&1; then
+            echo "  $path: merged with changes made on public main"
+            continue
+        fi
         echo "  $path: patch does not apply, using the local copy"
         if git -C "$LOCAL" cat-file -e "$1:$path" 2>/dev/null; then
             mkdir -p "$(dirname "$path")"
