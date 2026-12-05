@@ -47,8 +47,12 @@ extension AppModel {
 
     static func loadKeyboardLayers() -> [KeyboardLayer] {
         guard let data = UserDefaults.standard.data(forKey: keyboardLayersDefaultsKey),
-              let layers = try? JSONDecoder().decode([KeyboardLayer].self, from: data) else {
+              var layers = try? JSONDecoder().decode([KeyboardLayer].self, from: data) else {
             return []
+        }
+        // A row with neither a key nor an action, left by an older build, does nothing.
+        for index in layers.indices {
+            layers[index].bindings.removeAll { $0.key == nil && $0.action == nil }
         }
         return layers
     }

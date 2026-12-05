@@ -133,7 +133,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
                 .init("A key you've listed acts as soon as you press it while holding the trigger, however fast", systemImage: "keyboard"),
                 .init("Held for a second or more and released alone, the trigger does nothing", systemImage: "timer"),
                 .init("With Right Click as the trigger, a key acts on the window under the pointer. A click alone still opens the menu, and dragging with the right button works as usual", systemImage: "computermouse"),
-                .init("The first time you press a key with the right button held, a window opens to set up that key. Close it without an action, and the right button works as usual with that key from then on, as games need", systemImage: "slider.horizontal.3"),
+                .init("The first time you press a key with the right button held, a window opens to set up that key. Close it without an action and nothing is saved. Choose Click as Usual, and the right button works as usual with that key from then on, as games need", systemImage: "slider.horizontal.3"),
                 .init("To change a key from any app, run Change a Shortcut… (in Actions & Shortcuts), then hold the trigger and press the key. It opens that key's settings without running it", systemImage: "pencil"),
                 .init("Type Text pastes the text, then puts your clipboard back a second later", systemImage: "text.cursor"),
                 .init("With ⇧, ⌃, ⌥, ⌘, or another app's Hyper Key held, the trigger keeps its usual job: Shift+Tab and ⌘Tab work as always", systemImage: "command"),
