@@ -9,14 +9,24 @@ struct KeyboardLayerEditorTarget: Equatable {
     let returnApp: NSRunningApplication?
     /// Add Key: record the key as soon as the window is up.
     var recordsKey = false
+    /// A Right Click layer key that presses the button for real stays when the window closes
+    /// without an action: chosen with Click as Usual, or saved that way before.
+    var keepsKeyWithoutAction = false
 }
 
 @MainActor
 extension AppModel {
     /// Opens the key window, or moves it to another key after saving what was typed for the
     /// previous one.
-    func openKeyboardLayerEditor(layerID: UUID, bindingID: UUID, fromAnotherApp: Bool = false, recordsKey: Bool = false) {
-        guard let binding = keyboardLayers.first(where: { $0.id == layerID })?.bindings.first(where: { $0.id == bindingID }) else { return }
+    func openKeyboardLayerEditor(
+        layerID: UUID,
+        bindingID: UUID,
+        fromAnotherApp: Bool = false,
+        recordsKey: Bool = false,
+        isNewKey: Bool = false
+    ) {
+        guard let layer = keyboardLayers.first(where: { $0.id == layerID }),
+              let binding = layer.bindings.first(where: { $0.id == bindingID }) else { return }
         let previous = keyboardLayerEditorTarget
         if previous?.layerID == layerID, previous?.bindingID == bindingID { return }
         let previousDraft = keyboardLayerEditorDraft
@@ -24,18 +34,33 @@ extension AppModel {
         let returnApp = previous.map(\.returnApp) ?? (fromAnotherApp && frontApp?.processIdentifier != getpid() ? frontApp : nil)
         keyboardLayerMessage = nil
         keyboardLayerEditorDraft = KeyboardLayerEditorDraft(binding.action)
-        keyboardLayerEditorTarget = KeyboardLayerEditorTarget(layerID: layerID, bindingID: bindingID, returnApp: returnApp, recordsKey: recordsKey)
+        keyboardLayerEditorTarget = KeyboardLayerEditorTarget(
+            layerID: layerID,
+            bindingID: bindingID,
+            returnApp: returnApp,
+            recordsKey: recordsKey,
+            keepsKeyWithoutAction: !isNewKey && layer.trigger == .rightClick && binding.key != nil && binding.action == nil
+        )
         if let previous { finishKeyboardLayerEditing(previous, draft: previousDraft) }
     }
 
     /// Done, Esc, or the close button: saves what was typed. A key still without an action is
-    /// removed, except in a Right Click layer, which keeps it so right button + that key works
-    /// as usual from then on.
+    /// removed, unless it was set to Click as Usual.
     func closeKeyboardLayerEditor() {
         guard let target = keyboardLayerEditorTarget else { return }
         let draft = keyboardLayerEditorDraft
         endKeyboardLayerEditor(target)
         finishKeyboardLayerEditing(target, draft: draft)
+    }
+
+    /// Click as Usual: right button + this key presses the button for real from now on, as games
+    /// need, and the key window stops opening for it.
+    func keepKeyboardLayerKeyClickingAsUsual() {
+        guard var target = keyboardLayerEditorTarget else { return }
+        target.keepsKeyWithoutAction = true
+        endKeyboardLayerEditor(target)
+        updateKeyboardLayerBinding(target.layerID, target.bindingID) { $0.action = nil }
+        finishKeyboardLayerEditing(target, draft: nil)
     }
 
     /// Closes the window and brings back the app that was in front before it.
@@ -52,7 +77,8 @@ extension AppModel {
             guard let index = layer.bindings.firstIndex(where: { $0.id == target.bindingID }) else { return }
             if let draft { layer.bindings[index].action = draft.action }
             let binding = layer.bindings[index]
-            if binding.action == nil, binding.key == nil || layer.trigger != .rightClick {
+            let clicksAsUsual = target.keepsKeyWithoutAction && binding.key != nil && layer.trigger == .rightClick
+            if binding.action == nil, !clicksAsUsual {
                 layer.bindings.remove(at: index)
             }
         }
@@ -98,14 +124,17 @@ extension AppModel {
                 characters: NSEvent(cgEvent: event)?.characters(byApplyingModifiers: [])
               ) else { return }
         let bindingID: UUID
+        let isNewKey: Bool
         if let existing = layer.bindings.first(where: { $0.key?.chord == key.chord }) {
             bindingID = existing.id
+            isNewKey = false
         } else {
             let binding = KeyboardLayerBinding(key: key)
             bindingID = binding.id
+            isNewKey = true
             updateKeyboardLayer(layerID) { $0.bindings.append(binding) }
         }
-        openKeyboardLayerEditor(layerID: layerID, bindingID: bindingID, fromAnotherApp: true)
+        openKeyboardLayerEditor(layerID: layerID, bindingID: bindingID, fromAnotherApp: true, isNewKey: isNewKey)
     }
 
     /// The key window's rows.

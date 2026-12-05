@@ -424,6 +424,12 @@ struct KeyboardLayerEditorView: View {
                 .lineLimit(1)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 8)
+            if layer.trigger == .rightClick, binding.key != nil {
+                Button("Click as Usual") {
+                    model.keepKeyboardLayerKeyClickingAsUsual()
+                }
+                .help("Right button + \(binding.key?.symbols ?? "this key") works as if TilePilot weren't there, as games need")
+            }
             Button("Done") {
                 model.closeKeyboardLayerEditor()
             }
