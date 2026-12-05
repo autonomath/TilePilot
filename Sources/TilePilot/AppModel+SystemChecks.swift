@@ -32,34 +32,36 @@ extension AppModel {
             mappedSystemStatus(from: yabaiBinarySetup?.state),
             mappedSystemStatus(from: yabaiBinaryCap?.status),
         ])
+        let yabaiNote = yabaiInstallStatus == .good ? externalHelperNote(for: .yabai) : nil
         rows.append(SystemCheckRow(
             id: "yabai-installed",
             title: "Window Control Component Installed",
-            detail: firstDetail(
+            detail: yabaiNote?.detail ?? firstDetail(
                 yabaiBinaryCap?.message,
                 yabaiBinarySetup?.detail,
                 bundledHelpers?.detail,
                 fallback: "TilePilot uses yabai for desktop and window control. The packaged app installs this automatically."
             ),
-            status: yabaiInstallStatus,
-            actions: yabaiInstallStatus == .good ? [.recheck] : [.installDependencies, .recheck]
+            status: yabaiNote?.isOlderThanBundled == true ? .notice : yabaiInstallStatus,
+            actions: installRowActions(status: yabaiInstallStatus, note: yabaiNote)
         ))
 
         let skhdInstallStatus = mergedSystemStatus([
             mappedSystemStatus(from: skhdBinarySetup?.state),
             mappedSystemStatus(from: skhdBinaryCap?.status),
         ])
+        let skhdNote = skhdInstallStatus == .good ? externalHelperNote(for: .skhd) : nil
         rows.append(SystemCheckRow(
             id: "skhd-installed",
             title: "Shortcut Component Installed",
-            detail: firstDetail(
+            detail: skhdNote?.detail ?? firstDetail(
                 skhdBinaryCap?.message,
                 skhdBinarySetup?.detail,
                 bundledHelpers?.detail,
                 fallback: "TilePilot uses skhd for global keyboard shortcuts. The packaged app installs this automatically."
             ),
-            status: skhdInstallStatus,
-            actions: skhdInstallStatus == .good ? [.recheck] : [.installDependencies, .recheck]
+            status: skhdNote?.isOlderThanBundled == true ? .notice : skhdInstallStatus,
+            actions: installRowActions(status: skhdInstallStatus, note: skhdNote)
         ))
 
         let yabaiRunningStatus = mergedSystemStatus([
@@ -215,6 +217,8 @@ extension AppModel {
         switch action {
         case .installDependencies:
             performSetupAction(.installHelpers)
+        case .useBundledHelpers:
+            installManagedHelpers()
         case .startYabai:
             startYabaiBestEffort()
         case .startSkhd:
@@ -250,6 +254,18 @@ extension AppModel {
         case .recheck:
             performSetupAction(.recheck)
         }
+    }
+
+    /// Set when TilePilot runs another copy of a helper it bundles.
+    func externalHelperNote(for helper: ManagedHelperKind) -> ExternalHelperNote? {
+        helperBinaries.first { $0.helper == helper }?.externalNote
+    }
+
+    private func installRowActions(status: SystemCheckStatus, note: ExternalHelperNote?) -> [SystemCheckAction] {
+        if status != .good {
+            return [.installDependencies, .recheck]
+        }
+        return note == nil ? [.recheck] : [.useBundledHelpers, .recheck]
     }
 
     private func checklist(from capability: CapabilityState, title: String, isCore: Bool) -> DoctorChecklistItem {

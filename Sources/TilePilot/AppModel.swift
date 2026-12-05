@@ -204,6 +204,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var doctorSnapshot: DoctorSnapshot?
     @Published private(set) var bootstrapSnapshot: SetupBootstrapSnapshot?
     @Published var managedHelperInstallState: ManagedHelperInstallState?
+    /// Which yabai and skhd binaries TilePilot runs, from the latest setup check.
+    @Published private(set) var helperBinaries: [HelperBinaryUsage] = []
     @Published private(set) var liveStateSnapshot: LiveStateSnapshot? {
         didSet {
             rebuildLiveStateDerivedCaches()
@@ -721,6 +723,7 @@ final class AppModel: ObservableObject {
         result = await bootstrapResultAfterAutomaticManagedHelperInstallIfNeeded(result)
         result = await bootstrapResultAfterAutomaticManagedHelperStartIfNeeded(result)
         bootstrapSnapshot = result.snapshot
+        helperBinaries = result.helperBinaries
         pruneWindowControlStartFailures(using: result.snapshot)
         managedHelperInstallState = result.managedHelperInstallState
         prependCommandLogs(result.commandLogs)
