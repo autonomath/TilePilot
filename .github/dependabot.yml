@@ -1,0 +1,14 @@
+# Dependabot opens one PR a month when a GitHub Action used here has a new version.
+# Don't merge it on GitHub: every commit on main must be a signed Autonomath commit.
+# Push the same change as a signed Autonomath commit instead; Dependabot then closes its PR.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: build
