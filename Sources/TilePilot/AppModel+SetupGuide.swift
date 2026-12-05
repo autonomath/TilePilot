@@ -28,6 +28,9 @@ extension AppModel {
             mappedGuideStatus(from: capabilityByKey["yabai-binary"]?.status),
             mappedGuideStatus(from: capabilityByKey["skhd-binary"]?.status),
         ])
+        // Only claim TilePilot installed the helpers when its own copies are the ones running.
+        let runsOnlyManagedHelpers = !helperBinaries.isEmpty && helperBinaries.allSatisfy(\.isManaged)
+        let externalHelperNotes = ManagedHelperKind.allCases.compactMap { externalHelperNote(for: $0) }
 
         let helperDaemonStatus = mergedGuideStatus([
             mappedGuideStatus(from: yabaiServiceSetup?.state),
@@ -75,7 +78,11 @@ extension AppModel {
                 kind: .installHelpers,
                 category: .essential,
                 title: "Prepare Window Control",
-                summary: helperInstallStatus == .good ? "TilePilot has installed its local yabai/skhd components." : "TilePilot is still preparing the local components it uses for window control and shortcuts.",
+                summary: helperInstallStatus != .good
+                    ? "TilePilot is still preparing the local components it uses for window control and shortcuts."
+                    : (runsOnlyManagedHelpers
+                        ? "TilePilot has installed its local yabai/skhd components."
+                        : "TilePilot is using the yabai and skhd already installed on this Mac."),
                 whyItMatters: "TilePilot uses yabai to read and move windows/desktops. It uses skhd to listen for global keyboard shortcuts. Both run as local user services managed by TilePilot.",
                 whatToDo: bundledHelpersSetup == nil
                     ? "TilePilot is still checking this Mac. This takes a few seconds."
@@ -83,6 +90,7 @@ extension AppModel {
                         ? "TilePilot normally does this automatically on first launch. If this step stays incomplete, retry the component install."
                         : "Use the packaged TilePilot app from /Applications. This build does not include the local yabai/skhd components."),
                 detail: firstNonEmptyGuideDetail([
+                    externalHelperNotes.isEmpty ? nil : externalHelperNotes.map(\.detail).joined(separator: " "),
                     bundledHelpersSetup?.detail,
                     yabaiBinarySetup?.detail,
                     skhdBinarySetup?.detail,
@@ -94,7 +102,7 @@ extension AppModel {
                 isBlocking: true,
                 isSkippable: true,
                 primaryAction: helperInstallStatus == .good || bundledHelpersSetup?.state != .installed ? nil : .installDependencies,
-                secondaryActions: [.recheck]
+                secondaryActions: externalHelperNotes.isEmpty ? [.recheck] : [.useBundledHelpers, .recheck]
             ),
             SetupGuideStep(
                 kind: .startHelperServices,
@@ -103,7 +111,7 @@ extension AppModel {
                 summary: helperServicesStatus == .good
                     ? "Window control and shortcut services are running."
                     : (startFailureAdvice?.problem ?? (windowControlNeedsStart
-                        ? "TilePilot installed yabai and skhd. Start them when you are ready; macOS will then ask you to allow them in Accessibility."
+                        ? "yabai and skhd are installed. Start them when you are ready; macOS will then ask you to allow them in Accessibility."
                         : "yabai and skhd are running. TilePilot is waiting for yabai to answer window-state queries.")),
                 whyItMatters: "yabai is the window-control service. skhd is the shortcut listener. macOS may ask you to allow these entries in Accessibility because they need to observe and move windows.",
                 whatToDo: startFailureAdvice?.fix ?? (windowControlNeedsStart

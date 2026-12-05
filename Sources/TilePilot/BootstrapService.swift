@@ -4,6 +4,8 @@ import Foundation
 struct BootstrapRunResult: Sendable {
     let snapshot: SetupBootstrapSnapshot
     let managedHelperInstallState: ManagedHelperInstallState?
+    /// Which yabai and skhd binaries TilePilot runs.
+    var helperBinaries: [HelperBinaryUsage] = []
     let commandLogs: [CommandLogEntry]
 }
 
@@ -14,15 +16,17 @@ final class BootstrapService: @unchecked Sendable {
     private let helperService = ManagedHelperService.shared
 
     func runBootstrapChecks() async -> BootstrapRunResult {
-        async let yabaiBinaryTask = helperService.binaryStatusItem(for: .yabai)
-        async let skhdBinaryTask = helperService.binaryStatusItem(for: .skhd)
+        async let yabaiBinaryTask = helperService.binaryStatus(for: .yabai)
+        async let skhdBinaryTask = helperService.binaryStatus(for: .skhd)
         async let yabaiServiceTask = helperService.serviceStatusItem(for: .yabai)
         async let skhdServiceTask = helperService.serviceStatusItem(for: .skhd)
+        let yabaiBinary = await yabaiBinaryTask
+        let skhdBinary = await skhdBinaryTask
 
         let items = [
             bundledHelpersItem(),
-            await yabaiBinaryTask,
-            await skhdBinaryTask,
+            yabaiBinary.item,
+            skhdBinary.item,
             await yabaiServiceTask,
             await skhdServiceTask,
             startAtLogonItem(),
@@ -36,6 +40,7 @@ final class BootstrapService: @unchecked Sendable {
                 brewPrefix: nil
             ),
             managedHelperInstallState: helperService.loadInstallState(),
+            helperBinaries: [yabaiBinary.usage, skhdBinary.usage].compactMap { $0 },
             commandLogs: []
         )
     }

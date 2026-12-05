@@ -305,7 +305,7 @@ struct ExistingHelperInstall: Identifiable, Sendable {
     let binaryPath: String?
     let runningExternally: Bool
     let source: ExistingHelperInstallSource
-    let launchAgentPath: String?
+    let launchAgentPaths: [String]
 
     var id: String { helper.rawValue }
 
@@ -341,7 +341,7 @@ struct HelperMigrationPromptState: Identifiable, Sendable {
 
         \(details)
 
-        Choose whether to keep using that install or replace it with TilePilot-managed local components.
+        Choose whether to keep using that install or replace it with TilePilot-managed local components. Replacing stops it and moves its launch files to TilePilot's Backups folder, so it no longer starts at login.
         """
     }
 }
@@ -401,6 +401,7 @@ enum SystemCheckStatus: String, Sendable {
 
 enum SystemCheckAction: String, Sendable, Hashable {
     case installDependencies
+    case useBundledHelpers
     case startYabai
     case startSkhd
     case runGuidedSetup
@@ -422,6 +423,7 @@ enum SystemCheckAction: String, Sendable, Hashable {
     var label: String {
         switch self {
         case .installDependencies: return "Install Components"
+        case .useBundledHelpers: return "Use TilePilot's Copies"
         case .startYabai: return "Start yabai"
         case .startSkhd: return "Start skhd"
         case .runGuidedSetup: return "Run Guided Setup"
