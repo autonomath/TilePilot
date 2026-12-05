@@ -14,6 +14,7 @@ final class ReleaseDefaultsTests: XCTestCase {
         XCTAssertTrue(body.contains("ctrl + shift + alt - j : yabai -m window --swap west"))
         XCTAssertTrue(body.contains("ctrl + shift + alt - s : yabai -m space --layout stack"))
         XCTAssertTrue(body.contains("shift + alt - 1 : yabai -m window --space 1 --focus"))
+        XCTAssertTrue(body.contains("ctrl + shift + alt + cmd - e : /usr/bin/open -g \"tilepilot://feature/app.change-shortcut\""))
     }
 
     func testDefaultsBindEachKeyOnce() {

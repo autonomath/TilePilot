@@ -257,7 +257,11 @@ extension AppModel {
             MainActor.assumeIsolated { self?.runKeyboardLayerAction(action, aimsAtPointer: aimsAtPointer) }
         }
         keyboardLayerEventTap.setConfigureHandler { [weak self] layerID, chord, press in
-            MainActor.assumeIsolated { self?.configureKeyboardLayerKey(layerID: layerID, chord: chord, event: press.event) }
+            MainActor.assumeIsolated {
+                // A layer key pressed for the Change a Shortcut window: the key window takes over.
+                self?.dismissShortcutChange()
+                self?.configureKeyboardLayerKey(layerID: layerID, chord: chord, event: press.event)
+            }
         }
         installKeyboardLayerObservers()
         // Also clears a Caps Lock remap left behind by a crash when no layer needs it.

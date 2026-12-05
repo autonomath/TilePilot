@@ -62,6 +62,9 @@ struct KeyboardLayerEngine: Sendable {
     }
 
     private(set) var layers: [Layer] = []
+    /// While the Change a Shortcut window waits for a key, a layer key opens its settings
+    /// instead of acting.
+    var editsKeys = false
     private var hold: Hold?
     /// Keys whose press TilePilot consumed. Their repeats and release are consumed too, even
     /// after the layer ends, so the front app never sees half of a key press.
@@ -145,6 +148,10 @@ struct KeyboardLayerEngine: Sendable {
         if isRepeat { return .pass }
 
         let chord = KeyboardLayerChord(keyCode: keyCode, modifiers: modifiers)
+        // A Hyper layer's unlisted key still presses ⌃⌥⇧⌘ + key: that shortcut is the one to change.
+        if editsKeys, layer.bindings[chord] != nil || !layer.sendsHyperForUnboundKeys {
+            return openSettings(for: chord, hold: current)
+        }
         // In a Hyper layer an unlisted key is a binding that presses ⌃⌥⇧⌘ + key.
         let hyper = KeyboardLayerKey(keyCode: keyCode, modifiers: .hyper, keyLabel: "")
         // A listed key acts the moment it goes down, however fast it follows the trigger.
@@ -161,10 +168,7 @@ struct KeyboardLayerEngine: Sendable {
             // A key left alone is part of what the user is doing, as in a game's right button + W.
             if layer.keysLeftAlone.contains(chord) { return pressHeldButton(layer) }
             // A key the layer doesn't list yet: open its settings.
-            current.used = true
-            ownedKeys[keyCode] = .swallow
-            hold = current
-            return Output(consumesEvent: true, effects: [.configure(layerID: layer.id, chord)])
+            return openSettings(for: chord, hold: current)
         }
 
         // An unassigned key before any action means the user was typing: type the trigger,
@@ -210,6 +214,14 @@ struct KeyboardLayerEngine: Sendable {
         }
         ownedKeys[keyCode] = .swallow
         return [.run(action)]
+    }
+
+    private mutating func openSettings(for chord: KeyboardLayerChord, hold current: Hold) -> Output {
+        var current = current
+        current.used = true
+        ownedKeys[chord.keyCode] = .swallow
+        hold = current
+        return Output(consumesEvent: true, effects: [.configure(layerID: current.layer.id, chord)])
     }
 
     /// Presses the held mouse button for real and lets its release through.

@@ -234,6 +234,9 @@ final class AppModel: ObservableObject {
     @Published var appUpdateLastSuccessfulCheckAt: Date? = UserDefaults.standard.object(forKey: AppModel.appUpdateLastSuccessfulCheckAtDefaultsKey) as? Date
     @Published var dismissedAppUpdateVersion: String? = UserDefaults.standard.string(forKey: AppModel.appUpdateDismissedVersionDefaultsKey)
     @Published var recentWindowTilerState: RecentWindowTilerPresentationState?
+    /// What the Change a Shortcut window shows; nil while it's closed.
+    @Published var shortcutChangeState: ShortcutChangeState?
+    var shortcutChangeCloseTask: Task<Void, Never>?
     @Published var windowLayoutTemplates: [WindowLayoutTemplate] = AppModel.loadWindowLayoutTemplates()
     @Published var workSets: [WorkSet] = AppModel.loadWorkSets() {
         didSet {

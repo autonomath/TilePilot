@@ -125,6 +125,19 @@ final class KeyboardLayerEventTap: @unchecked Sendable {
         }
     }
 
+    /// While the Change a Shortcut window waits for a key, layer keys open their settings.
+    func setEditsKeys(_ value: Bool) {
+        lock.withLock { engine.editsKeys = value }
+    }
+
+    /// Whether a layer takes this key press: its trigger, or any key while a trigger is held.
+    func claimsKeyDown(_ keyCode: UInt16, modifiers: KeyboardLayerModifiers) -> Bool {
+        lock.withLock {
+            guard tap != nil, !suspended else { return false }
+            return engine.heldTriggerKeyCode != nil || (modifiers.isEmpty && engine.startsLayer(keyCode))
+        }
+    }
+
     func stop() {
         let (tap, source, runLoop) = lock.withLock { () -> (CFMachPort?, CFRunLoopSource?, CFRunLoop?) in
             let parts = (self.tap, runLoopSource, tapRunLoop)

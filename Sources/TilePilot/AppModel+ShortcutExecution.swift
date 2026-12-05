@@ -95,6 +95,10 @@ func runFeatureControl(_ featureID: FeatureControlID, source: FeatureRunSource, 
         presentSetupGuide()
         return
     }
+    if featureID == Self.changeShortcutFeatureID {
+        presentShortcutChange()
+        return
+    }
     if featureID.rawValue == "app.refresh-megamap" {
         refreshMegamap()
         return
@@ -180,40 +184,43 @@ func assignShortcut(combo: String, to entry: ShortcutEntry) {
         return
     }
 
-    let expandedPath = NSString(string: entry.sourceFile).expandingTildeInPath
-    Task { [weak self] in
-        guard let self else { return }
-        do {
-            let document = try await self.configFilesService.loadDocument(path: expandedPath)
-            var lines = document.content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
-            let lineIndex = max(0, entry.sourceLine - 1)
-            guard lineIndex < lines.count else {
-                await MainActor.run {
-                    self.lastErrorMessage = "Could not update shortcut: source line \(entry.sourceLine) is out of range."
-                    self.lastActionMessage = nil
-                }
-                return
-            }
+    Task { await saveShortcutCombo(combo, for: entry) }
+}
 
-            let commandPart = self.shortcutCommandSegment(from: lines[lineIndex], fallback: entry.command)
-            lines[lineIndex] = "\(combo) : \(commandPart)"
-            var rewritten = lines.joined(separator: "\n")
-            if document.content.hasSuffix("\n") {
-                rewritten += "\n"
-            }
-            _ = try await self.configFilesService.saveFile(path: expandedPath, content: rewritten)
-            await MainActor.run {
-                self.lastActionMessage = "Shortcut updated for \(self.shortcutTitle(entry))."
-                self.lastErrorMessage = nil
-            }
-            await self.refreshShortcuts()
-            await self.runBestEffortSkhdRestart(afterConfigChange: true)
-        } catch {
-            await MainActor.run {
-                self.lastErrorMessage = "Failed to update shortcut: \(error.localizedDescription)"
-                self.lastActionMessage = nil
-            }
+/// Rewrites the entry's own line with new keys and reloads skhd. Returns whether it was saved.
+@discardableResult
+func saveShortcutCombo(_ combo: String, for entry: ShortcutEntry) async -> Bool {
+    let expandedPath = NSString(string: entry.sourceFile).expandingTildeInPath
+    do {
+        let document = try await configFilesService.loadDocument(path: expandedPath)
+        var lines = document.content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+        let lineIndex = max(0, entry.sourceLine - 1)
+        // The file may have changed since it was read; never rewrite some other line.
+        guard lineIndex < lines.count,
+              let colonIndex = lines[lineIndex].firstIndex(of: ":"),
+              normalizedShortcutCombo(String(lines[lineIndex][..<colonIndex])) == normalizedShortcutCombo(entry.combo) else {
+            lastErrorMessage = "Could not update shortcut: line \(entry.sourceLine) of skhdrc has changed. Try again."
+            lastActionMessage = nil
+            await refreshShortcuts()
+            return false
         }
+
+        let commandPart = shortcutCommandSegment(from: lines[lineIndex], fallback: entry.command)
+        lines[lineIndex] = "\(combo) : \(commandPart)"
+        // The split keeps the empty piece after a final newline, so joining restores it.
+        let rewritten = lines.joined(separator: "\n")
+        _ = try await configFilesService.saveFile(path: expandedPath, content: rewritten)
+        lastActionMessage = "Shortcut updated for \(shortcutTitle(entry))."
+        lastErrorMessage = nil
+        await refreshShortcuts()
+        // A later save from the Config tab starts from this file, not from an older draft.
+        if !isManagedConfigDraftDirty { await reloadManagedConfigDraft() }
+        await runBestEffortSkhdRestart(afterConfigChange: true)
+        return true
+    } catch {
+        lastErrorMessage = "Failed to update shortcut: \(error.localizedDescription)"
+        lastActionMessage = nil
+        return false
     }
 }
 
