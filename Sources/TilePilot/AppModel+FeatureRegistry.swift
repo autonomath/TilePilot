@@ -292,6 +292,19 @@ extension AppModel {
                 isExperimental: false
             ),
             FeatureDefinition(
+                id: Self.changeShortcutFeatureID,
+                group: .apps,
+                title: "Change a Shortcut…",
+                description: "Opens a small window. Press any shortcut or layer key there to change it; it doesn't run.",
+                backend: .tilePilotAction,
+                capabilityGate: .none,
+                commandMatchers: [tilePilotFeatureURL(Self.changeShortcutFeatureID)],
+                matchAllCommandMatchers: false,
+                preferredCommand: tilePilotFeatureCommand(Self.changeShortcutFeatureID),
+                actionID: nil,
+                isExperimental: false
+            ),
+            FeatureDefinition(
                 id: "app.refresh-megamap",
                 group: .desktops,
                 title: "Refresh MegaMap",

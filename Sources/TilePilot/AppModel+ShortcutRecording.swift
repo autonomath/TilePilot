@@ -37,6 +37,9 @@ extension AppModel {
         recordingShortcutStableKey = nil
         keyboardLayerRecordingTarget = nil
         keyboardLayerEventTap.setSuspended(false)
+        keyboardLayerEventTap.setEditsKeys(false)
+        // The Change a Shortcut window can't go on without its session.
+        if shortcutChangeState?.isWaitingForKeys == true { shortcutChangeState = nil }
     }
 
     private func startShortcutRecording(assign: @escaping (String) -> Void) {

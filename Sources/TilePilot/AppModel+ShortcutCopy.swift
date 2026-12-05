@@ -36,6 +36,9 @@ extension AppModel {
         if normalized.contains("tilepilot://feature/app.run-guided-setup") {
             return "Opens the step-by-step setup assistant."
         }
+        if normalized.contains("tilepilot://feature/app.change-shortcut") {
+            return "Opens a small window. Press any shortcut or layer key there to change it; it doesn't run."
+        }
         if normalized.contains("tilepilot://feature/app.refresh-megamap") {
             return "Visibly sweeps desktops and captures fresh MegaMap screenshots."
         }
@@ -214,6 +217,9 @@ extension AppModel {
         }
         if normalized.contains("tilepilot://feature/app.run-guided-setup") {
             return "Run Guided Setup"
+        }
+        if normalized.contains("tilepilot://feature/app.change-shortcut") {
+            return "Change a Shortcut…"
         }
         if normalized.contains("tilepilot://feature/app.refresh-megamap") {
             return "Refresh MegaMap"

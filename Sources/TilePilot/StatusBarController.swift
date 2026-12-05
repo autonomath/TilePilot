@@ -776,6 +776,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var workSetBackdropController: WorkSetBackdropController?
     private var recentWindowTilerWindowController: RecentWindowTilerWindowController?
     private var keyboardLayerEditorWindowController: KeyboardLayerEditorWindowController?
+    private var shortcutChangeWindowController: ShortcutChangeWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if shouldTerminateAsDuplicateInstance() {
@@ -803,6 +804,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         workSetBackdropController = WorkSetBackdropController(model: model)
         recentWindowTilerWindowController = RecentWindowTilerWindowController(model: model)
         keyboardLayerEditorWindowController = KeyboardLayerEditorWindowController(model: model)
+        shortcutChangeWindowController = ShortcutChangeWindowController(model: model)
         model.systemBarController.quickMenuPresenter = { [weak self] view, point in
             self?.statusBarController?.presentQuickMenu(in: view, at: point)
         }
@@ -898,7 +900,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.acknowledgeInitialStatusIfNeeded()
             // Opening a window must not wait for helper queries. MegaMap refreshes
             // its content after presenting and can explain unavailable desktop data.
-            if featureRaw == "app.open-megamap" {
+            if featureRaw == "app.open-megamap" || featureRaw == AppModel.changeShortcutFeatureID.rawValue {
                 model.runFeatureControl(FeatureControlID(rawValue: featureRaw), source: .shortcutsUI)
                 return
             }
@@ -984,11 +986,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tilePilotWindowController?.persistCurrentWindowSize()
         megamapWindowController?.persistCurrentWindowSize()
         model.closeKeyboardLayerEditor()
+        model.dismissShortcutChange()
         model.stop()
         windowBadgeOverlayController = nil
         NotificationCenter.default.removeObserver(self, name: .tilePilotOpenMegamap, object: nil)
         NotificationCenter.default.removeObserver(self, name: .tilePilotHideMegamap, object: nil)
         recentWindowTilerWindowController = nil
         keyboardLayerEditorWindowController = nil
+        shortcutChangeWindowController = nil
     }
 }

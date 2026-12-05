@@ -397,6 +397,72 @@ final class KeyboardLayerEngineTests: XCTestCase {
         XCTAssertEqual(engine.keyDown(k, modifiers: [], isRepeat: false, at: 0.2), output(consuming: true, [.send(chord(k, .hyper))]))
     }
 
+    // MARK: Changing keys from the Change a Shortcut window
+
+    func testWhileEditingAListedKeyOpensItsSettingsInsteadOfRunning() {
+        let layer = tabLayer([chord(c): chrome])
+        var engine = makeEngine(layer)
+        engine.editsKeys = true
+
+        XCTAssertEqual(engine.keyDown(tab, modifiers: [], isRepeat: false, at: 0), .consume)
+        XCTAssertEqual(
+            engine.keyDown(c, modifiers: [], isRepeat: false, at: 0.1),
+            output(consuming: true, [.configure(layerID: layer.id, chord(c))])
+        )
+        XCTAssertEqual(engine.keyUp(c, at: 0.2), .consume)
+        // The trigger was used, so releasing it types nothing.
+        XCTAssertEqual(engine.keyUp(tab, at: 0.3), .consume)
+        XCTAssertFalse(engine.isTrackingKeys)
+    }
+
+    func testWhileEditingAnUnlistedKeyOpensItsSettingsInsteadOfTyping() {
+        let layer = tabLayer([chord(c): chrome])
+        var engine = makeEngine(layer)
+        engine.editsKeys = true
+
+        _ = engine.keyDown(tab, modifiers: [], isRepeat: false, at: 0)
+        XCTAssertEqual(
+            engine.keyDown(k, modifiers: [], isRepeat: false, at: 0.1),
+            output(consuming: true, [.configure(layerID: layer.id, chord(k))])
+        )
+    }
+
+    func testWhileEditingAKeyLeftAloneWithTheRightButtonOpensItsSettings() {
+        let rightClick = layer(trigger: rightButton, leftAlone: [chord(k)], [:])
+        var engine = makeEngine(rightClick)
+        engine.editsKeys = true
+
+        _ = engine.keyDown(rightButton, modifiers: [], isRepeat: false, at: 0)
+        XCTAssertEqual(
+            engine.keyDown(k, modifiers: [], isRepeat: false, at: 0.1),
+            output(consuming: true, [.configure(layerID: rightClick.id, chord(k))])
+        )
+    }
+
+    func testWhileEditingAHyperLayerStillPressesHyperForUnlistedKeys() {
+        let layer = capsLockLayer([chord(c): codex], sendsHyper: true)
+        var engine = makeEngine(layer)
+        engine.editsKeys = true
+
+        _ = engine.keyDown(capsLockTrigger, modifiers: [], isRepeat: false, at: 0)
+        // The Change a Shortcut window catches ⌃⌥⇧⌘K and looks up what it runs.
+        XCTAssertEqual(engine.keyDown(k, modifiers: [], isRepeat: false, at: 0.1), output(consuming: true, [.send(chord(k, .hyper))]))
+        XCTAssertEqual(engine.keyUp(k, at: 0.15), .consume)
+        XCTAssertEqual(
+            engine.keyDown(c, modifiers: [], isRepeat: false, at: 0.2),
+            output(consuming: true, [.configure(layerID: layer.id, chord(c))])
+        )
+    }
+
+    func testEditingEndsWhenTurnedOff() {
+        var engine = makeEngine(tabLayer([chord(c): chrome]))
+        engine.editsKeys = true
+        engine.editsKeys = false
+
+        _ = engine.keyDown(tab, modifiers: [], isRepeat: false, at: 0)
+        XCTAssertEqual(engine.keyDown(c, modifiers: [], isRepeat: false, at: 0.1), output(consuming: true, [.run(chrome)]))
+    }
+
     func testResetMidHoldLetsEveryKeyThrough() {
         var engine = makeEngine(tabLayer([chord(c): chrome]))
 

@@ -1,7 +1,7 @@
 import Foundation
 
 final class ReleaseDefaultsService: @unchecked Sendable {
-    static let currentProfileVersion = "v0.4.24-defaults.4"
+    static let currentProfileVersion = "v0.4.24-defaults.5"
 
     private let fileManager = FileManager.default
 
@@ -201,6 +201,8 @@ enum DefaultShortcutProfile {
         ctrl + shift + alt + cmd - k : \(featureCommand("app.keep-on-top-when-floating"))
         # TILEPILOT_FEATURE app.never-auto-tile
         ctrl + shift + alt + cmd - n : \(featureCommand("app.never-auto-tile"))
+        # TILEPILOT_FEATURE app.change-shortcut
+        ctrl + shift + alt + cmd - e : \(featureCommand("app.change-shortcut"))
 
         # Desktop Move (Experimental)
         shift + alt - 1 : yabai -m window --space 1 --focus
