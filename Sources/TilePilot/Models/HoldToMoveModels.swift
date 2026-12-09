@@ -110,33 +110,20 @@ struct HoldToMoveSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// The window edges a resize moves, picked from where the pointer was in the window when it
-/// started. Each axis splits into thirds: an outer third grabs that edge, both outer thirds grab
-/// the corner, and the middle grabs the bottom-right corner.
-struct HoldToMoveResizeEdges: Equatable, Sendable {
-    var left = false
-    var right = false
-    var top = false
-    var bottom = false
+/// The window corner a resize pulls: the one in the quarter of the window where the pointer was
+/// when it started.
+struct HoldToMoveResizeCorner: Equatable, Sendable {
+    let left: Bool
+    let top: Bool
 
-    init(left: Bool = false, right: Bool = false, top: Bool = false, bottom: Bool = false) {
+    init(left: Bool, top: Bool) {
         self.left = left
-        self.right = right
         self.top = top
-        self.bottom = bottom
     }
 
     init(pointer: CGPoint, in frame: CGRect) {
-        let x = (pointer.x - frame.minX) / max(frame.width, 1)
-        let y = (pointer.y - frame.minY) / max(frame.height, 1)
-        left = x < 1.0 / 3
-        right = x > 2.0 / 3
-        top = y < 1.0 / 3
-        bottom = y > 2.0 / 3
-        if !left, !right, !top, !bottom {
-            right = true
-            bottom = true
-        }
+        left = pointer.x < frame.midX
+        top = pointer.y < frame.midY
     }
 }
 
@@ -151,28 +138,34 @@ enum HoldToMovePlanner {
         start.offsetBy(dx: delta.dx, dy: delta.dy)
     }
 
-    /// Moves the grabbed edges by the pointer's travel; the other edges stay put. A window never
-    /// shrinks below the minimum size, or below its starting size if that was smaller.
-    static func resizedFrame(_ start: CGRect, edges: HoldToMoveResizeEdges, by delta: CGVector) -> CGRect {
+    /// Moves the grabbed corner by the pointer's travel; the opposite corner stays put. A window
+    /// never shrinks below the minimum size, or below its starting size if that was smaller.
+    static func resizedFrame(_ start: CGRect, corner: HoldToMoveResizeCorner, by delta: CGVector) -> CGRect {
         let minimumWidth = min(minimumSize.width, start.width)
         let minimumHeight = min(minimumSize.height, start.height)
         var minX = start.minX
         var maxX = start.maxX
         var minY = start.minY
         var maxY = start.maxY
-        if edges.left { minX = min(start.minX + delta.dx, maxX - minimumWidth) }
-        if edges.right { maxX = max(start.maxX + delta.dx, minX + minimumWidth) }
-        if edges.top { minY = min(start.minY + delta.dy, maxY - minimumHeight) }
-        if edges.bottom { maxY = max(start.maxY + delta.dy, minY + minimumHeight) }
+        if corner.left {
+            minX = min(start.minX + delta.dx, maxX - minimumWidth)
+        } else {
+            maxX = max(start.maxX + delta.dx, minX + minimumWidth)
+        }
+        if corner.top {
+            minY = min(start.minY + delta.dy, maxY - minimumHeight)
+        } else {
+            maxY = max(start.maxY + delta.dy, minY + minimumHeight)
+        }
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
-    /// Apps may refuse a size, for example below their own minimum. Puts the window so the edges
-    /// that weren't grabbed stay where they were with the size the app accepted.
-    static func origin(forAcceptedSize size: CGSize, requested frame: CGRect, edges: HoldToMoveResizeEdges) -> CGPoint {
+    /// Apps may refuse a size, for example below their own minimum. Puts the window so the
+    /// opposite corner stays where it was with the size the app accepted.
+    static func origin(forAcceptedSize size: CGSize, requested frame: CGRect, corner: HoldToMoveResizeCorner) -> CGPoint {
         CGPoint(
-            x: edges.left ? frame.maxX - size.width : frame.minX,
-            y: edges.top ? frame.maxY - size.height : frame.minY
+            x: corner.left ? frame.maxX - size.width : frame.minX,
+            y: corner.top ? frame.maxY - size.height : frame.minY
         )
     }
 }
