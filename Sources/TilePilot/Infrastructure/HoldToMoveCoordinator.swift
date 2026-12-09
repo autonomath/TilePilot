@@ -132,7 +132,7 @@ final class HoldToMoveCoordinator {
         switch phase {
         case .waiting(let anchor):
             guard let heldMode,
-                  hypot(location.x - anchor.x, location.y - anchor.y) >= HoldToMovePlanner.startDistance else {
+                  hypot(location.x - anchor.x, location.y - anchor.y) >= CGFloat(settings.startThreshold) else {
                 return
             }
             grab(mode: heldMode, anchor: anchor)

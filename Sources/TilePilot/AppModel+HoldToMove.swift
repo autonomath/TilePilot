@@ -51,7 +51,8 @@ extension AppModel {
             if desktopScrubEnabled, desktopScrubTriggerCharacter == .none, !keys.isEmpty, Set(keys) == Set(scrubKeys) {
                 warnings.append("Desktop Scrub uses \(HoldToMoveKey.symbolsText(keys)) too and wins. Pick other keys for \(name).")
             }
-            if keys.count == 1, let key = keys.first, key != .fn {
+            // fn and ⇧ alone are the defaults; the others are held for clicks and shortcuts all day.
+            if keys.count == 1, let key = keys.first, key != .fn, key != .shift {
                 warnings.append("\(key.symbol) alone is also held while typing and clicking, so windows can \(name.lowercased()) by surprise. Add a second key.")
             }
         }
@@ -86,6 +87,12 @@ extension AppModel {
     func setHoldToMoveBringsWindowToFront(_ enabled: Bool) {
         var settings = holdToMoveSettings
         settings.bringsWindowToFront = enabled
+        applyHoldToMoveSettings(settings)
+    }
+
+    func setHoldToMoveStartThreshold(_ pixels: Int) {
+        var settings = holdToMoveSettings
+        settings.startThreshold = HoldToMoveSettings.validStartThreshold(pixels)
         applyHoldToMoveSettings(settings)
     }
 
