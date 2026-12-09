@@ -163,6 +163,7 @@ extension AppModel {
         desktopScrubInvertDirection = state.desktopScrubInvertDirection
         persistDesktopScrubSettings()
         refreshDesktopScrubConfiguration()
+        applyHoldToMoveSettings(state.holdToMove)
         raiseOnFloatToggleEnabled = state.raiseOnFloatToggleEnabled
         UserDefaults.standard.set(raiseOnFloatToggleEnabled, forKey: AppModel.raiseOnFloatToggleDefaultsKey)
         performancePreset = state.performanceSettings.preset

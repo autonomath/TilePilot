@@ -71,6 +71,20 @@ final class ReleaseDefaultsTests: XCTestCase {
         XCTAssertEqual(ReleaseDefaultsService().currentProfile().userState.workAreas, [])
     }
 
+    func testReleaseDefaultsUseHoldToMoveInsteadOfYabaiClickDrag() {
+        let profile = ReleaseDefaultsService().currentProfile()
+        XCTAssertEqual(profile.userState.holdToMove, .default)
+        XCTAssertEqual(profile.configState.windowBehaviorPolicy.mouseModifier, .fn)
+    }
+
+    func testUserStateFromBeforeHoldToMoveStillDecodes() throws {
+        let encoded = try JSONEncoder().encode(ReleaseDefaultsService().currentProfile().userState)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "holdToMove")
+        let legacy = try JSONSerialization.data(withJSONObject: object)
+        XCTAssertEqual(try JSONDecoder().decode(ReleaseDefaultsUserState.self, from: legacy).holdToMove, .default)
+    }
+
     func testUserStateFromBeforeWorkAreasStillDecodes() throws {
         let profile = ReleaseDefaultsService().currentProfile()
         let encoded = try JSONEncoder().encode(profile.userState)

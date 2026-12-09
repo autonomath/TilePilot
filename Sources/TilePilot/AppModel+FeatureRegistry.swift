@@ -292,6 +292,19 @@ extension AppModel {
                 isExperimental: false
             ),
             FeatureDefinition(
+                id: Self.holdToMoveToggleFeatureID,
+                group: .apps,
+                title: "Turn Hold to Move & Resize On or Off",
+                description: "Turns moving and resizing the window under the pointer by holding keys on or off.",
+                backend: .tilePilotAction,
+                capabilityGate: .none,
+                commandMatchers: [tilePilotFeatureURL(Self.holdToMoveToggleFeatureID)],
+                matchAllCommandMatchers: false,
+                preferredCommand: tilePilotFeatureCommand(Self.holdToMoveToggleFeatureID),
+                actionID: nil,
+                isExperimental: false
+            ),
+            FeatureDefinition(
                 id: Self.changeShortcutFeatureID,
                 group: .apps,
                 title: "Change a Shortcut…",

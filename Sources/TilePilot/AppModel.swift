@@ -459,6 +459,9 @@ final class AppModel: ObservableObject {
     @Published var desktopScrubInvertDirection: Bool = AppModel.loadDesktopScrubInvertDirection()
     @Published var desktopScrubStatusMessage: String?
     @Published var desktopScrubStatusIsError = false
+    @Published var holdToMoveSettings: HoldToMoveSettings = AppModel.loadHoldToMoveSettings()
+    /// Why Hold to Move & Resize isn't running, when it should be.
+    @Published var holdToMoveStatusMessage: String?
     @Published var keyboardLayers: [KeyboardLayer] = AppModel.loadKeyboardLayers()
     @Published var keyboardLayerRecordingTarget: KeyboardLayerRecordingTarget?
     @Published var keyboardLayerStatus = KeyboardLayerRuntimeStatus()
@@ -478,6 +481,7 @@ final class AppModel: ObservableObject {
     let megamapCaptureService = MegamapCaptureService()
     let appUpdateService = AppUpdateService()
     let nativeSpacesScrubSpikeCoordinator = NativeSpacesScrubSpikeCoordinator()
+    let holdToMoveCoordinator = HoldToMoveCoordinator()
     let keyboardLayerEventTap = KeyboardLayerEventTap()
     let capsLockRemapper = CapsLockRemapper()
     var keyboardLayerObservers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
@@ -605,6 +609,7 @@ final class AppModel: ObservableObject {
         updateStartAtLogonLaunchAgentIfNeeded()
         scheduleAutomaticSetupGuideAfterStartupGrace()
         refreshDesktopScrubConfiguration()
+        refreshHoldToMoveConfiguration()
         startKeyboardLayers()
         Task { [weak self] in
             await self?.ensureReleaseDefaultsInitializedIfNeeded()

@@ -22,6 +22,7 @@ struct ReleaseDefaultsUserState: Codable, Sendable {
     let desktopScrubTriggerCharacter: DesktopScrubCharacterKey
     let desktopScrubSensitivity: Double
     let desktopScrubInvertDirection: Bool
+    let holdToMove: HoldToMoveSettings
     let raiseOnFloatToggleEnabled: Bool
     let appForegroundPolicyByName: [String: AppForegroundPolicy]
     let performanceSettings: PerformanceSettings
@@ -44,6 +45,7 @@ struct ReleaseDefaultsUserState: Codable, Sendable {
         desktopScrubTriggerCharacter: DesktopScrubCharacterKey,
         desktopScrubSensitivity: Double,
         desktopScrubInvertDirection: Bool,
+        holdToMove: HoldToMoveSettings = .default,
         raiseOnFloatToggleEnabled: Bool,
         appForegroundPolicyByName: [String: AppForegroundPolicy],
         performanceSettings: PerformanceSettings,
@@ -65,6 +67,7 @@ struct ReleaseDefaultsUserState: Codable, Sendable {
         self.desktopScrubTriggerCharacter = desktopScrubTriggerCharacter
         self.desktopScrubSensitivity = desktopScrubSensitivity
         self.desktopScrubInvertDirection = desktopScrubInvertDirection
+        self.holdToMove = holdToMove
         self.raiseOnFloatToggleEnabled = raiseOnFloatToggleEnabled
         self.appForegroundPolicyByName = appForegroundPolicyByName
         self.performanceSettings = performanceSettings
@@ -88,6 +91,7 @@ struct ReleaseDefaultsUserState: Codable, Sendable {
         case desktopScrubTriggerCharacter
         case desktopScrubSensitivity
         case desktopScrubInvertDirection
+        case holdToMove
         case raiseOnFloatToggleEnabled
         case appForegroundPolicyByName
         case performanceSettings
@@ -114,6 +118,7 @@ struct ReleaseDefaultsUserState: Codable, Sendable {
         desktopScrubTriggerCharacter = try container.decodeIfPresent(DesktopScrubCharacterKey.self, forKey: .desktopScrubTriggerCharacter) ?? .none
         desktopScrubSensitivity = try container.decodeIfPresent(Double.self, forKey: .desktopScrubSensitivity) ?? 1.0
         desktopScrubInvertDirection = try container.decodeIfPresent(Bool.self, forKey: .desktopScrubInvertDirection) ?? true
+        holdToMove = try container.decodeIfPresent(HoldToMoveSettings.self, forKey: .holdToMove) ?? .default
         raiseOnFloatToggleEnabled = try container.decode(Bool.self, forKey: .raiseOnFloatToggleEnabled)
         appForegroundPolicyByName = try container.decode([String: AppForegroundPolicy].self, forKey: .appForegroundPolicyByName)
         performanceSettings = try container.decodeIfPresent(PerformanceSettings.self, forKey: .performanceSettings) ?? .balanced

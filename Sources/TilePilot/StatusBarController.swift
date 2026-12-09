@@ -326,6 +326,11 @@ final class StatusBarController: NSObject {
         cursorFollowsFocusItem.state = cursorFollowsFocus ? .on : .off
         menu.addItem(cursorFollowsFocusItem)
 
+        let holdToMoveItem = item("Hold to Move & Resize", action: #selector(toggleHoldToMove))
+        holdToMoveItem.state = model.holdToMoveSettings.enabled ? .on : .off
+        holdToMoveItem.toolTip = model.holdToMoveSummaryText
+        menu.addItem(holdToMoveItem)
+
         let badgeItem = item("Window Badges", action: #selector(toggleWindowBadgeOverlay))
         badgeItem.state = model.showWindowBadgeOverlay ? .on : .off
         menu.addItem(badgeItem)
@@ -641,6 +646,11 @@ final class StatusBarController: NSObject {
     @objc private func toggleMouseFollowsFocus() {
         model.acknowledgeInitialStatusIfNeeded()
         model.setMouseFollowsFocusEnabled(!model.windowBehaviorPolicyDraft.mouseFollowsFocusEnabled)
+    }
+
+    @objc private func toggleHoldToMove() {
+        model.acknowledgeInitialStatusIfNeeded()
+        model.setHoldToMoveEnabled(!model.holdToMoveSettings.enabled)
     }
 
     @objc private func enableManualTilingMode() {

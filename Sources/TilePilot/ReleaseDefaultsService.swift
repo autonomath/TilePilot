@@ -1,7 +1,7 @@
 import Foundation
 
 final class ReleaseDefaultsService: @unchecked Sendable {
-    static let currentProfileVersion = "v0.4.24-defaults.5"
+    static let currentProfileVersion = "v0.4.31-defaults.1"
 
     private let fileManager = FileManager.default
 
@@ -38,6 +38,7 @@ final class ReleaseDefaultsService: @unchecked Sendable {
                 desktopScrubTriggerCharacter: .none,
                 desktopScrubSensitivity: 1.0,
                 desktopScrubInvertDirection: true,
+                holdToMove: .default,
                 raiseOnFloatToggleEnabled: true,
                 appForegroundPolicyByName: [:],
                 performanceSettings: .responsive
@@ -50,7 +51,8 @@ final class ReleaseDefaultsService: @unchecked Sendable {
                     mouseFollowsFocusEnabled: false,
                     outerPadding: 0,
                     windowGap: 0,
-                    mouseModifier: .alt,
+                    // Hold to Move & Resize replaced yabai's click-drag; fn is yabai's own default.
+                    mouseModifier: .fn,
                     mouseAction1: .move,
                     mouseAction2: .resize,
                     mouseDropAction: .swap,
@@ -94,6 +96,7 @@ final class ReleaseDefaultsService: @unchecked Sendable {
             "TilePilot.desktopScrubTriggerCharacter",
             "TilePilot.desktopScrubSensitivity",
             "TilePilot.desktopScrubInvertDirection",
+            "TilePilot.holdToMove",
             "TilePilot.raiseOnFloatToggle",
             "TilePilot.appForegroundPolicyByName",
             "TilePilot.desktopTilingPreferencesBySpaceIndex",
