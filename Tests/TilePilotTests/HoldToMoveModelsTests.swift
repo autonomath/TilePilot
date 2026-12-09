@@ -7,7 +7,8 @@ final class HoldToMoveModelsTests: XCTestCase {
     func testKeysMustMatchExactly() {
         let settings = HoldToMoveSettings.default
         XCTAssertEqual(settings.mode(for: .maskSecondaryFn), .move)
-        XCTAssertEqual(settings.mode(for: [.maskSecondaryFn, .maskShift]), .resize)
+        XCTAssertEqual(settings.mode(for: .maskShift), .resize)
+        XCTAssertNil(settings.mode(for: [.maskSecondaryFn, .maskShift]))
         XCTAssertNil(settings.mode(for: [.maskSecondaryFn, .maskCommand]))
         XCTAssertNil(settings.mode(for: []))
     }
@@ -17,7 +18,13 @@ final class HoldToMoveModelsTests: XCTestCase {
     }
 
     func testNoKeysOrOffNeverMatches() {
-        var settings = HoldToMoveSettings(enabled: true, moveKeys: [], resizeKeys: [.option, .control], bringsWindowToFront: true)
+        var settings = HoldToMoveSettings(
+            enabled: true,
+            moveKeys: [],
+            resizeKeys: [.option, .control],
+            bringsWindowToFront: true,
+            startThreshold: 4
+        )
         XCTAssertNil(settings.mode(for: []))
         XCTAssertEqual(settings.mode(for: [.maskControl, .maskAlternate]), .resize)
         settings.enabled = false
@@ -59,8 +66,16 @@ final class HoldToMoveModelsTests: XCTestCase {
         let decoded = try JSONDecoder().decode(HoldToMoveSettings.self, from: Data(#"{"moveKeys":["option","control"]}"#.utf8))
         XCTAssertEqual(decoded.moveKeys, [.control, .option])
         XCTAssertEqual(decoded.resizeKeys, HoldToMoveSettings.default.resizeKeys)
+        XCTAssertEqual(decoded.startThreshold, HoldToMoveSettings.default.startThreshold)
         XCTAssertTrue(decoded.enabled)
         XCTAssertTrue(decoded.bringsWindowToFront)
+    }
+
+    func testSavedThresholdOutsideTheRangeIsBroughtBack() throws {
+        let tooFar = try JSONDecoder().decode(HoldToMoveSettings.self, from: Data(#"{"startThreshold":900}"#.utf8))
+        let negative = try JSONDecoder().decode(HoldToMoveSettings.self, from: Data(#"{"startThreshold":-5}"#.utf8))
+        XCTAssertEqual(tooFar.startThreshold, 200)
+        XCTAssertEqual(negative.startThreshold, 0)
     }
 }
 #endif

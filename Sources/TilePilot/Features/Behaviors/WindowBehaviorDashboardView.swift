@@ -408,6 +408,24 @@ struct WindowBehaviorDashboardView: View {
                 }
                 .opacity(settings.enabled ? 1 : 0.55)
 
+                HStack(spacing: 8) {
+                    Text("Start after the pointer moves")
+                    TextField("Pixels", value: Binding(
+                        get: { model.holdToMoveSettings.startThreshold },
+                        set: { model.setHoldToMoveStartThreshold($0) }
+                    ), format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 52)
+                    Stepper("Pixels", value: Binding(
+                        get: { model.holdToMoveSettings.startThreshold },
+                        set: { model.setHoldToMoveStartThreshold($0) }
+                    ), in: 0...200)
+                    .labelsHidden()
+                    Text("px")
+                        .foregroundStyle(.secondary)
+                }
+
                 Toggle("Bring the window to the front", isOn: Binding(
                     get: { model.holdToMoveSettings.bringsWindowToFront },
                     set: { model.setHoldToMoveBringsWindowToFront($0) }

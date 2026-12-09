@@ -69,19 +69,34 @@ struct HoldToMoveSettings: Codable, Equatable, Sendable {
     var moveKeys: [HoldToMoveKey]
     var resizeKeys: [HoldToMoveKey]
     var bringsWindowToFront: Bool
+    /// How many pixels the pointer travels with the keys held before the window starts to follow,
+    /// so a nudge while pressing a shortcut moves nothing.
+    var startThreshold: Int
 
     static let `default` = HoldToMoveSettings(
         enabled: true,
         moveKeys: [.fn],
-        resizeKeys: [.shift, .fn],
-        bringsWindowToFront: true
+        resizeKeys: [.shift],
+        bringsWindowToFront: true,
+        startThreshold: 4
     )
 
-    init(enabled: Bool, moveKeys: [HoldToMoveKey], resizeKeys: [HoldToMoveKey], bringsWindowToFront: Bool) {
+    init(
+        enabled: Bool,
+        moveKeys: [HoldToMoveKey],
+        resizeKeys: [HoldToMoveKey],
+        bringsWindowToFront: Bool,
+        startThreshold: Int
+    ) {
         self.enabled = enabled
         self.moveKeys = HoldToMoveKey.normalized(moveKeys)
         self.resizeKeys = HoldToMoveKey.normalized(resizeKeys)
         self.bringsWindowToFront = bringsWindowToFront
+        self.startThreshold = Self.validStartThreshold(startThreshold)
+    }
+
+    static func validStartThreshold(_ pixels: Int) -> Int {
+        min(max(pixels, 0), 200)
     }
 
     init(from decoder: Decoder) throws {
@@ -91,7 +106,8 @@ struct HoldToMoveSettings: Codable, Equatable, Sendable {
             enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? fallback.enabled,
             moveKeys: try container.decodeIfPresent([HoldToMoveKey].self, forKey: .moveKeys) ?? fallback.moveKeys,
             resizeKeys: try container.decodeIfPresent([HoldToMoveKey].self, forKey: .resizeKeys) ?? fallback.resizeKeys,
-            bringsWindowToFront: try container.decodeIfPresent(Bool.self, forKey: .bringsWindowToFront) ?? fallback.bringsWindowToFront
+            bringsWindowToFront: try container.decodeIfPresent(Bool.self, forKey: .bringsWindowToFront) ?? fallback.bringsWindowToFront,
+            startThreshold: try container.decodeIfPresent(Int.self, forKey: .startThreshold) ?? fallback.startThreshold
         )
     }
 
@@ -129,9 +145,6 @@ struct HoldToMoveResizeCorner: Equatable, Sendable {
 
 /// Frames for Hold to Move & Resize, in screen points with the origin at the top left.
 enum HoldToMovePlanner {
-    /// How far the pointer travels with the keys held before a window starts to follow it, so a
-    /// nudge while pressing a shortcut moves nothing.
-    static let startDistance: CGFloat = 4
     static let minimumSize = CGSize(width: 160, height: 100)
 
     static func movedFrame(_ start: CGRect, by delta: CGVector) -> CGRect {

@@ -92,6 +92,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
             return [
                 .init("The window under the pointer when it starts moving is the one that follows, even when the pointer passes over others", systemImage: "hand.point.up.left"),
                 .init("Resize pulls the corner of the quarter of the window you start in", systemImage: "arrow.up.left.and.arrow.down.right"),
+                .init("Nothing moves until the pointer travels past the pixel threshold, so a nudge while pressing the keys does nothing", systemImage: "ruler"),
                 .init("A tiled window floats as soon as it moves, and a Work Area pulls it back inside once you let go", systemImage: "macwindow"),
                 .init("The keys must match exactly, so a shortcut that adds a key to them still works; a click ends the move", systemImage: "keyboard"),
                 .init("Use other keys if your keyboard has no fn key, or if 🌐 opens emoji or dictation when you let go", systemImage: "globe"),
