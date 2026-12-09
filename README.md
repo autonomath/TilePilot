@@ -26,6 +26,7 @@ TilePilot is not trying to be a literal i3 clone on macOS. It is a practical tra
 
 - learn and run keyboard actions from a GUI before fully relying on memory
 - keep desktops and window state understandable through `Overview`, badges, and `MegaMap`
+- move or resize the window under the pointer by holding keys and moving the mouse, without clicking or aiming for the title bar
 - scrub between desktops with the mouse by holding a trigger and moving left or right
 - switch windows between floating and tiled states without losing track of what happened
 - rebuild a messy desktop into a usable tiled layout quickly
@@ -57,7 +58,7 @@ If you want to use TilePilot the way it is intended, the path looks like this:
   - shows displays, desktops, windows, focused state, and recovery when live state is degraded
 - `Behaviors`
   - sets the rules behind the workflow
-  - desktop tiling, app rules, mouse dragging, focus and cursor behavior, and desktop scrub
+  - Hold to Move & Resize, desktop tiling, app rules, focus and cursor behavior, and desktop scrub
 - `Work Area`
   - limits where windows go on a large display, without changing its resolution
   - draw the area per display, keep floating windows inside, allow exceptions, and show the menu bar at the top of the area
@@ -155,6 +156,16 @@ This naming is deliberate: the app should tell you where windows will end up, no
 - previews the final placement with app icons and numbered spots
 - in `Floating Grid`, fills spare cells by stretching nearby windows vertically instead of leaving holes
 - defaults to `Floating Grid`; `Template` applies selected windows to compatible saved template slots
+
+## Hold to Move & Resize
+
+Move and resize windows without clicking or aiming for a title bar or edge:
+
+- hold `fn` and move the pointer: the window under it follows
+- hold `⇧ fn` and move the pointer: the nearest edge or corner of the window follows
+- let go of the keys to stop; tiled windows end floating, and a Work Area pulls windows back inside once you let go
+
+Change the keys for Move and Resize, or turn it off, at the top of `Behaviors`. It is also a checkmark in TilePilot's menu bar menu and an action you can give a shortcut or a layer key. It replaces yabai's hold-a-key-and-click-drag, so Option-click and Option-drag go back to your apps.
 
 ## Desktop Scrub
 

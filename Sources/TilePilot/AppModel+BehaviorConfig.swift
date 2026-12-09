@@ -29,10 +29,26 @@ extension AppModel {
         do {
             let state = try await yabaiRulesConfigService.loadConfigDocument()
             applyYabaiConfigDocumentState(state)
+            retireYabaiClickDragIfNeeded()
         } catch {
             lastErrorMessage = "Failed to load yabairc settings: \(error.localizedDescription)"
             lastActionMessage = nil
         }
+    }
+
+    /// Hold to Move & Resize replaced yabai's hold-a-key-and-drag, which yabai can't turn off. Its
+    /// key goes back to yabai's own default, fn, so Option-click and Option-drag reach apps again.
+    private func retireYabaiClickDragIfNeeded() {
+        let draft = windowBehaviorPolicyDraft
+        guard yabaiConfigHasManagedSection,
+              draft.mouseModifier != .fn || draft.mouseAction1 != .move || draft.mouseAction2 != .resize else {
+            return
+        }
+        windowBehaviorPolicyDraft.mouseModifier = .fn
+        windowBehaviorPolicyDraft.mouseAction1 = .move
+        windowBehaviorPolicyDraft.mouseAction2 = .resize
+        recomputeYabaiConfigDiffPreview()
+        scheduleDebouncedWindowBehaviorSave(reason: "retire-click-drag")
     }
 
     func resetManagedConfigDraft() {
@@ -163,24 +179,6 @@ extension AppModel {
         windowBehaviorPolicyDraft.windowGap = clampedGlobalSpacingValue(value)
         recomputeYabaiConfigDiffPreview()
         scheduleDebouncedWindowBehaviorSave(reason: "window-gap")
-    }
-
-    func updateMouseModifierDraft(_ value: MouseModifierKey) {
-        windowBehaviorPolicyDraft.mouseModifier = value
-        recomputeYabaiConfigDiffPreview()
-        scheduleDebouncedWindowBehaviorSave(reason: "mouse-modifier")
-    }
-
-    func updateMouseAction1Draft(_ value: MouseDragAction) {
-        windowBehaviorPolicyDraft.mouseAction1 = value
-        recomputeYabaiConfigDiffPreview()
-        scheduleDebouncedWindowBehaviorSave(reason: "mouse-action1")
-    }
-
-    func updateMouseAction2Draft(_ value: MouseDragAction) {
-        windowBehaviorPolicyDraft.mouseAction2 = value
-        recomputeYabaiConfigDiffPreview()
-        scheduleDebouncedWindowBehaviorSave(reason: "mouse-action2")
     }
 
     func updateMouseDropActionDraft(_ value: MouseDropAction) {

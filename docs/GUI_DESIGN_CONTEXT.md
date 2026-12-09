@@ -191,10 +191,11 @@ Mini-map details:
 
 ### Behaviors
 
-- Order follows the tiling decision, then input: Desktop Auto-Tiling, App Rules, Mouse Dragging & Drop beside Focus & Cursor, Desktop Scrub.
+- Hold to Move & Resize comes first as a full-width card: the live summary sentence and on/off switch, Move and Resize columns of key chips (⇧ fn ⌃ ⌥ ⌘) side by side, a Bring to Front checkbox, then warnings for clashing keys.
+- Then the tiling decision and the rest of input: Desktop Auto-Tiling (with the drop-on-another-window picker), App Rules, Focus & Cursor, Desktop Scrub.
 - App Rules is the only place app rules are edited: the default for new windows (Float or Tile), then every app with a rule and every open app in two columns read top to bottom, each with a Tiling menu and a Keep on Top checkbox, then a field to add a rule for an app that isn't open. Changes save on their own.
 - Rows use `Grid` so pickers sit next to their labels.
-- Mouse dragging copy is intentionally plain-language and gesture-based.
+- Hold to Move & Resize copy is plain-language and gesture-based: hold keys, move the pointer, let go.
 
 ### Actions & Shortcuts
 

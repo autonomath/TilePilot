@@ -2,7 +2,8 @@ import AppKit
 import Foundation
 
 /// Keeps floating windows inside each display's Work Area. Corrections run after live-state
-/// refreshes and right after a mouse drag ends, never while the left mouse button is held.
+/// refreshes and right after a mouse drag ends, never while the left mouse button is held or
+/// Hold to Move & Resize has a window following the pointer.
 @MainActor
 final class WorkAreaContainmentCoordinator {
     private static let cooldownSeconds: TimeInterval = 30
@@ -38,7 +39,7 @@ final class WorkAreaContainmentCoordinator {
             model.updateWorkAreaUnfitWindows([])
             return
         }
-        guard !isEnforcing, !isLeftMouseButtonDown else { return }
+        guard !isEnforcing, !isLeftMouseButtonDown, !model.holdToMoveCoordinator.isMovingWindow else { return }
         isEnforcing = true
         defer { isEnforcing = false }
 
@@ -114,7 +115,7 @@ final class WorkAreaContainmentCoordinator {
 
         for item in pending {
             // The user grabbed a window while this pass was running; let them finish first.
-            if isLeftMouseButtonDown { break }
+            if isLeftMouseButtonDown || model.holdToMoveCoordinator.isMovingWindow { break }
             var frame = item.frame
             var target = item.target
             if let realFrame = realFrames[item.window.id] {

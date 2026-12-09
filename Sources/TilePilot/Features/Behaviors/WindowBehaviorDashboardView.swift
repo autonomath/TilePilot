@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Tiling first (which desktops tile, which apps stay out), then how the mouse, focus, and the
-/// keyboard move windows and desktops. Explanations live behind each section's ⓘ.
+/// Hold to Move & Resize first, then tiling (which desktops tile, which apps stay out), then how
+/// focus and the mouse move between windows and desktops. Explanations live behind each section's ⓘ.
 struct WindowBehaviorDashboardView: View {
     @EnvironmentObject private var model: AppModel
     @State private var newRuleAppName: String = ""
@@ -13,13 +13,10 @@ struct WindowBehaviorDashboardView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
+                    holdToMoveCard
                     desktopBehaviorCard
                     appRulesCard
-                    HStack(alignment: .top, spacing: 16) {
-                        mouseDraggingCard
-                        pointerFocusCard
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
+                    pointerFocusCard
                     desktopScrubCard
                 }
                 .padding()
@@ -54,6 +51,14 @@ struct WindowBehaviorDashboardView: View {
                     Text("These switches appear once TilePilot can read your desktops.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+
+                Divider()
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                    behaviorPickerRow("Tiled window dropped on another", selection: Binding(
+                        get: { model.windowBehaviorPolicyDraft.mouseDropAction },
+                        set: { model.updateMouseDropActionDraft($0) }
+                    ))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -365,39 +370,92 @@ struct WindowBehaviorDashboardView: View {
         return symbols.isEmpty ? nil : symbols
     }
 
-    // MARK: - Mouse and focus
+    // MARK: - Hold to Move & Resize
 
-    private var mouseDraggingCard: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Hold the modifier key, then drag anywhere in a window.")
+    private var holdToMoveCard: some View {
+        let settings = model.holdToMoveSettings
+        return GroupBox {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(model.holdToMoveSummaryText)
+                        .font(.callout)
+                        .foregroundStyle(settings.enabled ? .primary : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Toggle("Use Hold to Move & Resize", isOn: Binding(
+                        get: { model.holdToMoveSettings.enabled },
+                        set: { model.setHoldToMoveEnabled($0) }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
+
+                HStack(alignment: .top, spacing: 0) {
+                    holdToMoveKeysColumn(
+                        .move,
+                        title: "Move",
+                        systemImage: "arrow.up.and.down.and.arrow.left.and.right",
+                        outcome: "The window follows the pointer."
+                    )
+                    Divider()
+                        .padding(.horizontal, 16)
+                    holdToMoveKeysColumn(
+                        .resize,
+                        title: "Resize",
+                        systemImage: "arrow.up.left.and.arrow.down.right",
+                        outcome: "The nearest edge or corner follows the pointer."
+                    )
+                }
+                .opacity(settings.enabled ? 1 : 0.55)
+
+                Toggle("Bring the window to the front", isOn: Binding(
+                    get: { model.holdToMoveSettings.bringsWindowToFront },
+                    set: { model.setHoldToMoveBringsWindowToFront($0) }
+                ))
+                .toggleStyle(.checkbox)
+
+                Text("Windows end floating. No click needed: press the keys, then move the pointer.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-                    behaviorPickerRow("Modifier key", selection: Binding(
-                        get: { model.windowBehaviorPolicyDraft.mouseModifier },
-                        set: { model.updateMouseModifierDraft($0) }
-                    ))
-                    behaviorPickerRow("Modifier + left-click drag", selection: Binding(
-                        get: { model.windowBehaviorPolicyDraft.mouseAction1 },
-                        set: { model.updateMouseAction1Draft($0) }
-                    ))
-                    behaviorPickerRow("Modifier + right-click drag", selection: Binding(
-                        get: { model.windowBehaviorPolicyDraft.mouseAction2 },
-                        set: { model.updateMouseAction2Draft($0) }
-                    ))
-                    behaviorPickerRow("Tiled window dropped on another", selection: Binding(
-                        get: { model.windowBehaviorPolicyDraft.mouseDropAction },
-                        set: { model.updateMouseDropActionDraft($0) }
-                    ))
+
+                ForEach(model.holdToMoveKeyWarnings, id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                if let status = model.holdToMoveStatusMessage {
+                    Label(status, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
-            HelpSectionLabel(title: "Mouse Dragging & Drop", systemImage: "arrow.up.left.and.arrow.down.right", topic: .mouseDragging)
+            HelpSectionLabel(title: "Hold to Move & Resize", systemImage: "hand.point.up.left", topic: .holdToMove)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
+
+    private func holdToMoveKeysColumn(_ mode: HoldToMoveMode, title: String, systemImage: String, outcome: String) -> some View {
+        let keys = model.holdToMoveSettings.keys(for: mode)
+        return VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: systemImage)
+                .font(.headline)
+            HStack(spacing: 6) {
+                ForEach(HoldToMoveKey.allCases) { key in
+                    modifierChip(key.symbol, isSelected: keys.contains(key)) {
+                        model.toggleHoldToMoveKey(key, for: mode)
+                    }
+                    .help(key.displayName)
+                }
+            }
+            Text(keys.isEmpty ? "Off. Pick keys to turn it on." : outcome)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Focus
 
     private var pointerFocusCard: some View {
         GroupBox {
@@ -436,11 +494,10 @@ struct WindowBehaviorDashboardView: View {
                         .foregroundStyle(.orange)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         } label: {
             HelpSectionLabel(title: "Focus & Cursor", systemImage: "cursorarrow.motionlines", topic: .focusAndCursor)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func behaviorPickerRow<Value: CaseIterable & Hashable & BehaviorOptionDisplayable>(
@@ -546,12 +603,14 @@ struct WindowBehaviorDashboardView: View {
     }
 
     private func desktopScrubModifierButton(_ modifier: DesktopScrubModifier) -> some View {
-        let isSelected = model.desktopScrubTriggerModifiers.contains(modifier)
-
-        return Button {
+        modifierChip(modifier.chipLabel, isSelected: model.desktopScrubTriggerModifiers.contains(modifier)) {
             model.toggleDesktopScrubModifier(modifier)
-        } label: {
-            Text(modifier.chipLabel)
+        }
+    }
+
+    private func modifierChip(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
                 .background(

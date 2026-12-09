@@ -6,7 +6,7 @@ import SwiftUI
 enum ContextHelpTopic: String, CaseIterable, Identifiable {
     case desktopAutoTiling
     case appRules
-    case mouseDragging
+    case holdToMove
     case focusAndCursor
     case desktopScrub
     case workArea
@@ -25,7 +25,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         switch self {
         case .desktopAutoTiling: return "Desktop Auto-Tiling"
         case .appRules: return "App Rules"
-        case .mouseDragging: return "Mouse Dragging"
+        case .holdToMove: return "Hold to Move & Resize"
         case .focusAndCursor: return "Focus and Cursor"
         case .desktopScrub: return "Desktop Scrub"
         case .workArea: return "Work Area"
@@ -46,8 +46,8 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
             return "Each desktop either tiles its windows or leaves them floating. The desktop decides first: with tiling Off, every window there floats. With tiling On, app rules pick the apps that stay out."
         case .appRules:
             return "Apps without a rule follow the default for new windows. A rule changes that for one app, on every desktop where tiling is On."
-        case .mouseDragging:
-            return "Hold the modifier key and drag anywhere inside a window, so you don't have to aim for the title bar or an edge."
+        case .holdToMove:
+            return "Hold the Move keys and move the pointer: the window under it follows, so you don't have to click or aim for the title bar. Hold the Resize keys instead to pull the window's nearest edge or corner. Let go of the keys to stop."
         case .focusAndCursor:
             return "Hover focus moves focus to the window under the pointer. Cursor follows focus works the other way: when focus changes from the keyboard, the pointer jumps to the new window."
         case .desktopScrub:
@@ -78,6 +78,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .desktopAutoTiling:
             return [
                 .init("The mini-map on Overview has the same switch on every desktop", systemImage: "rectangle.3.group"),
+                .init("Drag a tiled window by its title bar onto another to swap or stack them", systemImage: "arrow.left.arrow.right"),
             ]
         case .appRules:
             return [
@@ -87,11 +88,13 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
                 .init("Switching a window to floating brings it to the front", systemImage: "arrow.up.forward.square"),
                 .init("Older rules in yabairc, outside TilePilot's section, can also float or tile apps", systemImage: "doc.text"),
             ]
-        case .mouseDragging:
+        case .holdToMove:
             return [
-                .init("Each mouse button gets its own job: move or resize", systemImage: "computermouse"),
-                .init("Drop a tiled window near the center of another to swap or stack them", systemImage: "arrow.left.arrow.right"),
-                .init("Drop actions only apply to tiled windows; floating windows just move", systemImage: "macwindow"),
+                .init("The window under the pointer when it starts moving is the one that follows, even when the pointer passes over others", systemImage: "hand.point.up.left"),
+                .init("Resize splits the window in thirds: near an edge or corner pulls that one; the middle pulls the bottom-right corner", systemImage: "arrow.up.left.and.arrow.down.right"),
+                .init("A tiled window floats as soon as it moves, and a Work Area pulls it back inside once you let go", systemImage: "macwindow"),
+                .init("The keys must match exactly, so a shortcut that adds a key to them still works; a click ends the move", systemImage: "keyboard"),
+                .init("Use other keys if your keyboard has no fn key, or if 🌐 opens emoji or dictation when you let go", systemImage: "globe"),
             ]
         case .focusAndCursor:
             return [
@@ -180,7 +183,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         switch self {
         case .desktopAutoTiling, .appRules, .focusAndCursor, .desktopScrub, .rightClickMenu, .layoutOutcomes:
             return true
-        case .mouseDragging, .workArea, .workAreaMenuBar, .workAreaContainment, .keyboardLayers, .templates, .workSets, .windowPicker:
+        case .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .keyboardLayers, .templates, .workSets, .windowPicker:
             return false
         }
     }
@@ -286,7 +289,7 @@ struct ContextHelpCard: View {
             RightClickMenuExplainerDiagram()
         case .layoutOutcomes:
             LayoutOutcomeExplainerDiagram()
-        case .mouseDragging, .workArea, .workAreaMenuBar, .workAreaContainment, .keyboardLayers, .templates, .workSets, .windowPicker:
+        case .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .keyboardLayers, .templates, .workSets, .windowPicker:
             EmptyView()
         }
     }
