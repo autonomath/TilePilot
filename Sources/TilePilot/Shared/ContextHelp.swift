@@ -47,7 +47,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .appRules:
             return "Apps without a rule follow the default for new windows. A rule changes that for one app, on every desktop where tiling is On."
         case .holdToMove:
-            return "Hold the Move keys and move the pointer: the window under it follows, so you don't have to click or aim for the title bar. Hold the Resize keys instead to pull the window's nearest edge or corner. Let go of the keys to stop."
+            return "Hold the Move keys and move the pointer: the window under it follows, so you don't have to click or aim for the title bar. Hold the Resize keys instead to pull the window's nearest corner. Let go of the keys to stop."
         case .focusAndCursor:
             return "Hover focus moves focus to the window under the pointer. Cursor follows focus works the other way: when focus changes from the keyboard, the pointer jumps to the new window."
         case .desktopScrub:
@@ -91,7 +91,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .holdToMove:
             return [
                 .init("The window under the pointer when it starts moving is the one that follows, even when the pointer passes over others", systemImage: "hand.point.up.left"),
-                .init("Resize splits the window in thirds: near an edge or corner pulls that one; the middle pulls the bottom-right corner", systemImage: "arrow.up.left.and.arrow.down.right"),
+                .init("Resize pulls the corner of the quarter of the window you start in", systemImage: "arrow.up.left.and.arrow.down.right"),
                 .init("A tiled window floats as soon as it moves, and a Work Area pulls it back inside once you let go", systemImage: "macwindow"),
                 .init("The keys must match exactly, so a shortcut that adds a key to them still works; a click ends the move", systemImage: "keyboard"),
                 .init("Use other keys if your keyboard has no fn key, or if 🌐 opens emoji or dictation when you let go", systemImage: "globe"),

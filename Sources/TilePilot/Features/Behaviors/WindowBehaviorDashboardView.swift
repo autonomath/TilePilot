@@ -403,7 +403,7 @@ struct WindowBehaviorDashboardView: View {
                         .resize,
                         title: "Resize",
                         systemImage: "arrow.up.left.and.arrow.down.right",
-                        outcome: "The nearest edge or corner follows the pointer."
+                        outcome: "The nearest corner follows the pointer."
                     )
                 }
                 .opacity(settings.enabled ? 1 : 0.55)
