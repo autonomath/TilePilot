@@ -49,6 +49,7 @@
         <span>TilePilot</span>
       </a>
       <nav class="nav" aria-label="Primary">
+        <a href="#move">Move &amp; Resize</a>
         <a href="#layers">Keyboard Layers</a>
         <a href="#work-area">Work Area</a>
         <a href="#features">Features</a>
@@ -65,7 +66,7 @@
     <section class="hero">
       <div class="shell">
         <div class="hero-copy">
-          <a class="announce" href="#layers"><span class="new-tag">New</span>Keyboard Layers: hold Tab or the right mouse button for a second set of shortcuts</a>
+          <a class="announce" href="#move"><span class="new-tag">New</span>Hold to Move &amp; Resize: hold fn and move the pointer to move any window, no click needed</a>
           <p class="eyebrow">Free · macOS 13 or later · Apple silicon</p>
           <h1>Tile your Mac like i3.<br><em>Learn it like a Mac app.</em></h1>
           <p class="lede">TilePilot is a native app built on yabai and skhd. Tile, float, and arrange windows from a clear interface while you learn the shortcuts. Once the keys become habit, you can leave the mouse alone.</p>
@@ -159,6 +160,43 @@
           </article>
         </div>
         <p class="states-note">Each desktop has its own tiling switch, and optional badges and outlines show each window's state right on screen.</p>
+      </div>
+    </section>
+
+    <section id="move" class="move" aria-labelledby="move-title">
+      <div class="shell">
+        <div class="layers-head">
+          <p class="eyebrow"><span class="new-tag">New</span>Hold to Move &amp; Resize</p>
+          <h2 id="move-title" class="section-title">Hold a key and point.<br>The window follows.</h2>
+          <p class="lede">No title bar to aim for and nothing to click. Hold fn and move the pointer, and the window under it moves with you. Hold ⇧ instead and its nearest corner follows. Let go of the key to stop.</p>
+        </div>
+
+        <figure class="shot move-shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/hold-to-move.webp" width="1120" height="342" loading="lazy" decoding="async" alt="TilePilot Behaviors tab with Hold to Move &amp; Resize turned on: fn selected for Move, Shift selected for Resize, Start after the pointer moves 4 px, and Bring the window to the front checked."></button></figure>
+
+        <ul class="triggers move-keys">
+            <li>
+              <p class="trigger-key"><kbd>fn</kbd><span>+</span><kbd class="kbd-mouse">Move the pointer</kbd></p>
+              <h3>Move any window</h3>
+              <p>Point anywhere inside a window, hold fn, and move. The window keeps up with the pointer, even as it passes over other windows.</p>
+            </li>
+            <li>
+              <p class="trigger-key"><kbd>⇧</kbd><span>+</span><kbd class="kbd-mouse">Move the pointer</kbd></p>
+              <h3>Resize from the nearest corner</h3>
+              <p>Start in any quarter of the window and that corner follows the pointer, while the opposite corner stays put.</p>
+            </li>
+            <li>
+              <p class="trigger-key"><kbd>⇧</kbd><kbd>fn</kbd><kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd></p>
+              <h3>Your keys, your threshold</h3>
+              <p>Pick any mix of keys for moving and for resizing, and how many pixels the pointer travels before a window starts to follow, so a nudge while pressing a shortcut moves nothing.</p>
+            </li>
+        </ul>
+
+        <ul class="layer-promises">
+          <li><b>Tiled windows float.</b> A tiled window floats as soon as it moves, and a Work Area brings it back inside once you let go.</li>
+          <li><b>Shortcuts still work.</b> The keys must match exactly, so a shortcut that adds a key to them runs as usual. A click ends the move.</li>
+          <li><b>Option-click is yours again.</b> It replaces yabai's hold-Option-and-drag, so Option-click and Option-drag reach your apps.</li>
+          <li><b>Reads no typing.</b> It watches only the modifier keys and the pointer, never what you type. Turn it off in Behaviors or from the menu bar.</li>
+        </ul>
       </div>
     </section>
 
@@ -370,7 +408,7 @@
           <div class="feature-text">
             <p class="tab-label">Behaviors</p>
             <h3>Set the rules once.</h3>
-            <p>Choose which desktops tile, which apps never auto-tile or stay on top, and how focus and the pointer behave. Mouse modifiers let you move, resize, or swap windows by dragging.</p>
+            <p>Choose which desktops tile, which apps never auto-tile or stay on top, and how focus and the pointer behave. Drag a tiled window onto another to swap or stack them.</p>
             <ul>
               <li>Desktop Scrub: hold a few keys and move the mouse to slide between desktops.</li>
               <li>Hover focus and cursor-follows-focus, each one switch away.</li>
@@ -547,7 +585,7 @@ alt - l : yabai -m window --focus east
           </details>
           <details>
             <summary>Which permissions does it need?</summary>
-            <p>yabai and skhd need Accessibility, which macOS requests when you start window control. TilePilot itself uses Accessibility for Keyboard Layers and the mirrored menu bar. Screen Recording is only for MegaMap's real screenshots and matching menu bar icons. Start at Login is optional.</p>
+            <p>yabai and skhd need Accessibility, which macOS requests when you start window control. TilePilot itself uses Accessibility for Hold to Move &amp; Resize, Keyboard Layers, and the mirrored menu bar. Screen Recording is only for MegaMap's real screenshots and matching menu bar icons. Start at Login is optional.</p>
           </details>
           <details>
             <summary>What is a keyboard layer?</summary>
