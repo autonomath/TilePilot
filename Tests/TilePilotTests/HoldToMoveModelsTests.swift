@@ -31,12 +31,12 @@ final class HoldToMoveModelsTests: XCTestCase {
         XCTAssertNil(settings.mode(for: [.maskControl, .maskAlternate]))
     }
 
-    func testResizeAlwaysGrabsTheCornerOfTheQuarterItStartsIn() {
+    func testResizeGrabsTheBottomRightCornerUnlessItStartsInTheLeftOrTopThird() {
         let frame = CGRect(x: 0, y: 0, width: 300, height: 300)
-        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 10, y: 140), in: frame), HoldToMoveResizeCorner(left: true, top: true))
-        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 140, y: 290), in: frame), HoldToMoveResizeCorner(left: true, top: false))
-        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 290, y: 10), in: frame), HoldToMoveResizeCorner(left: false, top: true))
-        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 150, y: 150), in: frame), HoldToMoveResizeCorner(left: false, top: false))
+        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 120, y: 120), in: frame), HoldToMoveResizeCorner(left: false, top: false))
+        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 90, y: 90), in: frame), HoldToMoveResizeCorner(left: true, top: true))
+        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 90, y: 250), in: frame), HoldToMoveResizeCorner(left: true, top: false))
+        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 250, y: 90), in: frame), HoldToMoveResizeCorner(left: false, top: true))
     }
 
     func testResizingFromALeftCornerKeepsTheRightEdgeAndTheMinimumWidth() {
