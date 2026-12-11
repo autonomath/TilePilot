@@ -362,6 +362,14 @@ final class ManagedHelperService: @unchecked Sendable {
         }
     }
 
+    /// Starts a managed helper's loaded LaunchAgent if the helper isn't running. Without `-k`,
+    /// kickstart leaves a running helper alone.
+    func startManagedServiceIfStopped(_ helper: ManagedHelperKind) async -> CommandResult {
+        await runner.run(
+            .init("/bin/launchctl", ["kickstart", "\(launchctlDomain())/\(helper.launchAgentLabel)"], timeout: 2.0)
+        )
+    }
+
     func repairPromptLoopingLaunchAgentsIfNeeded(allowServiceStart: Bool) async -> ManagedHelperOperationResult? {
         guard managedLaunchAgentsRequirePromptLoopRepair() else { return nil }
 

@@ -113,6 +113,14 @@ extract_yabai() {
 }
 
 build_skhd() {
+  # Reuse the first build of this source. Each compile differs byte for byte, and a new
+  # checksum in the manifest makes TilePilot reinstall and restart yabai and skhd.
+  local cached_binary="$CACHE_DIR/skhd-${SKHD_VERSION}-${ARCH}-${SKHD_SOURCE_SHA256}"
+  if [[ -f "$cached_binary" ]]; then
+    install -m 755 "$cached_binary" "$OUTPUT_DIR/skhd"
+    return 0
+  fi
+
   local archive="$CACHE_DIR/skhd-${SKHD_VERSION}.tar.gz"
   download_if_needed "$SKHD_SOURCE_URL" "$archive"
   verify_sha256 "$archive" "$SKHD_SOURCE_SHA256"
@@ -137,6 +145,7 @@ build_skhd() {
     exit 1
   }
 
+  install -m 755 "$candidate" "$cached_binary"
   install -m 755 "$candidate" "$OUTPUT_DIR/skhd"
 }
 

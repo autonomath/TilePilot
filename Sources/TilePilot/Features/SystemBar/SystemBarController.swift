@@ -425,7 +425,7 @@ final class SystemBarController: NSObject, NSMenuDelegate {
         guard !bars.isEmpty else { return }
         // While the screen is locked macOS hides the icons and capture stops; keep the last state
         // so the bar comes back unchanged after the unlock.
-        guard !Self.screenIsLocked() else { return }
+        guard !LoginSession.screenIsLocked else { return }
         lastIconScanAt = Date()
         let apps: [AccessibilityMirrorReader.RunningApp]
         if let cachedRunningApps {
@@ -469,11 +469,6 @@ final class SystemBarController: NSObject, NSMenuDelegate {
         guard snapshot != savedIconRow, let data = try? JSONEncoder().encode(snapshot) else { return }
         UserDefaults.standard.set(data, forKey: Self.iconRowDefaultsKey)
         savedIconRow = snapshot
-    }
-
-    private static func screenIsLocked() -> Bool {
-        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
-        return session["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
     /// TilePilot's own menu bar comes straight from AppKit; Accessibility cannot serve a process

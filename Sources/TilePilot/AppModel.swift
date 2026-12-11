@@ -540,6 +540,8 @@ final class AppModel: ObservableObject {
     private var managedHelperAutoUpgradeTask: Task<Void, Never>?
     var hasAttemptedAutomaticManagedHelperInstall = false
     var hasAttemptedAutomaticManagedHelperServiceStart = false
+    var windowControlUnlockObserver: NSObjectProtocol?
+    var windowControlUnlockTask: Task<Void, Never>?
     var shortcutRecordingSession: ShortcutRecordingSession?
     var hasDismissedAutomaticSetupGuideThisSession = false
     var automaticSetupGuideStartupGraceElapsed = false
@@ -608,6 +610,7 @@ final class AppModel: ObservableObject {
         guard autoRefreshTask == nil else { return }
         updateStartAtLogonLaunchAgentIfNeeded()
         scheduleAutomaticSetupGuideAfterStartupGrace()
+        observeUnlockForWindowControl()
         refreshDesktopScrubConfiguration()
         refreshHoldToMoveConfiguration()
         startKeyboardLayers()
@@ -729,14 +732,16 @@ final class AppModel: ObservableObject {
         result = await bootstrapResultAfterAutomaticManagedHelperStartIfNeeded(result)
         bootstrapSnapshot = result.snapshot
         helperBinaries = result.helperBinaries
-        pruneWindowControlStartFailures(using: result.snapshot)
+        updateWindowControlStartFailures(using: result.snapshot)
         managedHelperInstallState = result.managedHelperInstallState
         prependCommandLogs(result.commandLogs)
         megamapScreenRecordingAuthorized = megamapCaptureService.screenRecordingAuthorized()
         refreshSetupGuidePresentationAfterStateChange()
 
+        // An upgrade restarts yabai and skhd, so it waits until they can start cleanly.
         if managedHelperAutoUpgradeTask == nil,
            !isLaunchingSetupInstaller,
+           !LoginSession.blocksHelperStart,
            ManagedHelperService.shared.managedHelpersNeedUpgrade(currentState: result.managedHelperInstallState) {
             managedHelperAutoUpgradeTask = Task { [weak self] in
                 guard let self else { return }

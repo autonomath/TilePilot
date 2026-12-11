@@ -400,6 +400,7 @@ extension AppModel {
     private var shouldAutoPresentSetupGuide: Bool {
         SetupGuideAutomaticPresentationPolicy.shouldPresent(
             startupGraceElapsed: automaticSetupGuideStartupGraceElapsed,
+            screenLocked: LoginSession.screenIsLocked,
             hasBootstrapSnapshot: bootstrapSnapshot != nil,
             hasDoctorSnapshot: doctorSnapshot != nil,
             hasIncompleteEssentialSteps: hasIncompleteEssentialSetupGuideSteps,
