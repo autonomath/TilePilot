@@ -126,21 +126,21 @@ struct HoldToMoveSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// The window corner a resize pulls, from where the pointer was when it started: the left or top
-/// side only from the window's left or top third, so the bottom-right corner covers the other
-/// two thirds of each side and needs no aiming.
-struct HoldToMoveResizeCorner: Equatable, Sendable {
-    let left: Bool
-    let top: Bool
+/// The window sides a resize pulls. Each axis is decided by the pointer's first clear movement
+/// along it: the side it moves toward follows and the opposite side stays put, so nothing needs
+/// aiming. Until then that axis keeps its size.
+struct HoldToMoveResizeSides: Equatable, Sendable {
+    /// Travel along one axis that decides it, so a wobble while moving across picks nothing.
+    static let decidingDistance: CGFloat = 8
 
-    init(left: Bool, top: Bool) {
-        self.left = left
-        self.top = top
-    }
+    /// Whether the left side follows; nil until the pointer has moved clearly left or right.
+    var left: Bool?
+    /// Whether the top side follows; nil until the pointer has moved clearly up or down.
+    var top: Bool?
 
-    init(pointer: CGPoint, in frame: CGRect) {
-        left = pointer.x < frame.minX + frame.width / 3
-        top = pointer.y < frame.minY + frame.height / 3
+    mutating func decide(from delta: CGVector) {
+        if left == nil, abs(delta.dx) >= Self.decidingDistance { left = delta.dx < 0 }
+        if top == nil, abs(delta.dy) >= Self.decidingDistance { top = delta.dy < 0 }
     }
 }
 
@@ -152,34 +152,40 @@ enum HoldToMovePlanner {
         start.offsetBy(dx: delta.dx, dy: delta.dy)
     }
 
-    /// Moves the grabbed corner by the pointer's travel; the opposite corner stays put. A window
+    /// Moves the pulled sides by the pointer's travel; the opposite sides stay put. A window
     /// never shrinks below the minimum size, or below its starting size if that was smaller.
-    static func resizedFrame(_ start: CGRect, corner: HoldToMoveResizeCorner, by delta: CGVector) -> CGRect {
+    static func resizedFrame(_ start: CGRect, sides: HoldToMoveResizeSides, by delta: CGVector) -> CGRect {
         let minimumWidth = min(minimumSize.width, start.width)
         let minimumHeight = min(minimumSize.height, start.height)
         var minX = start.minX
         var maxX = start.maxX
         var minY = start.minY
         var maxY = start.maxY
-        if corner.left {
+        switch sides.left {
+        case true:
             minX = min(start.minX + delta.dx, maxX - minimumWidth)
-        } else {
+        case false:
             maxX = max(start.maxX + delta.dx, minX + minimumWidth)
+        case nil:
+            break
         }
-        if corner.top {
+        switch sides.top {
+        case true:
             minY = min(start.minY + delta.dy, maxY - minimumHeight)
-        } else {
+        case false:
             maxY = max(start.maxY + delta.dy, minY + minimumHeight)
+        case nil:
+            break
         }
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
     /// Apps may refuse a size, for example below their own minimum. Puts the window so the
-    /// opposite corner stays where it was with the size the app accepted.
-    static func origin(forAcceptedSize size: CGSize, requested frame: CGRect, corner: HoldToMoveResizeCorner) -> CGPoint {
+    /// sides that weren't pulled stay where they were with the size the app accepted.
+    static func origin(forAcceptedSize size: CGSize, requested frame: CGRect, sides: HoldToMoveResizeSides) -> CGPoint {
         CGPoint(
-            x: corner.left ? frame.maxX - size.width : frame.minX,
-            y: corner.top ? frame.maxY - size.height : frame.minY
+            x: sides.left == true ? frame.maxX - size.width : frame.minX,
+            y: sides.top == true ? frame.maxY - size.height : frame.minY
         )
     }
 }

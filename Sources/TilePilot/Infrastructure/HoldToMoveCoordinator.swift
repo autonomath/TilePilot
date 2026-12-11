@@ -202,7 +202,7 @@ final class HoldToMoveWindowMover: @unchecked Sendable {
         let mode: HoldToMoveMode
         let anchor: CGPoint
         let startFrame: CGRect
-        let corner: HoldToMoveResizeCorner
+        var sides = HoldToMoveResizeSides()
         var isFollowing = false
     }
 
@@ -242,8 +242,7 @@ final class HoldToMoveWindowMover: @unchecked Sendable {
                     window: window,
                     mode: mode,
                     anchor: anchor,
-                    startFrame: frame,
-                    corner: HoldToMoveResizeCorner(pointer: anchor, in: frame)
+                    startFrame: frame
                 )
                 grabbedWindowID = target.windowID
             }
@@ -284,19 +283,21 @@ final class HoldToMoveWindowMover: @unchecked Sendable {
         if let newestPointer { pointer = newestPointer }
         newestPointer = nil
         newestPointerLock.unlock()
-        guard let grabbed, grabbed.isFollowing, let pointer else { return }
+        guard var grabbed, grabbed.isFollowing, let pointer else { return }
         let delta = CGVector(dx: pointer.x - grabbed.anchor.x, dy: pointer.y - grabbed.anchor.y)
         switch grabbed.mode {
         case .move:
             Self.setOrigin(HoldToMovePlanner.movedFrame(grabbed.startFrame, by: delta).origin, of: grabbed.window)
         case .resize:
-            let frame = HoldToMovePlanner.resizedFrame(grabbed.startFrame, corner: grabbed.corner, by: delta)
-            let movesOrigin = grabbed.corner.left || grabbed.corner.top
+            grabbed.sides.decide(from: delta)
+            self.grabbed = grabbed
+            let frame = HoldToMovePlanner.resizedFrame(grabbed.startFrame, sides: grabbed.sides, by: delta)
+            let movesOrigin = grabbed.sides.left == true || grabbed.sides.top == true
             if movesOrigin { Self.setOrigin(frame.origin, of: grabbed.window) }
             Self.setSize(frame.size, of: grabbed.window)
             if movesOrigin, let accepted = Self.size(of: grabbed.window), accepted != frame.size {
                 Self.setOrigin(
-                    HoldToMovePlanner.origin(forAcceptedSize: accepted, requested: frame, corner: grabbed.corner),
+                    HoldToMovePlanner.origin(forAcceptedSize: accepted, requested: frame, sides: grabbed.sides),
                     of: grabbed.window
                 )
             }

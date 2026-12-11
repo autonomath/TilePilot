@@ -47,7 +47,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .appRules:
             return "Apps without a rule follow the default for new windows. A rule changes that for one app, on every desktop where tiling is On."
         case .holdToMove:
-            return "Hold the Move keys and move the pointer: the window under it follows, so you don't have to click or aim for the title bar. Hold the Resize keys instead to pull a corner of the window. Let go of the keys to stop."
+            return "Hold the Move keys and move the pointer: the window under it follows, so you don't have to click or aim for the title bar. Hold the Resize keys instead and the sides you move toward follow. Let go of the keys to stop."
         case .focusAndCursor:
             return "Hover focus moves focus to the window under the pointer. Cursor follows focus works the other way: when focus changes from the keyboard, the pointer jumps to the new window."
         case .desktopScrub:
@@ -91,7 +91,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .holdToMove:
             return [
                 .init("The window under the pointer when it starts moving is the one that follows, even when the pointer passes over others", systemImage: "hand.point.up.left"),
-                .init("Resize pulls the bottom-right corner. Start in the window's left or top third to pull that side's corner instead", systemImage: "arrow.up.left.and.arrow.down.right"),
+                .init("Resize pulls the sides you move toward first: right and down pulls the bottom-right corner. To shrink a side, move toward it first, then back", systemImage: "arrow.up.left.and.arrow.down.right"),
                 .init("Nothing moves until the pointer travels past the pixel threshold, so a nudge while pressing the keys does nothing", systemImage: "ruler"),
                 .init("A tiled window floats as soon as it moves, and a Work Area pulls it back inside once you let go", systemImage: "macwindow"),
                 .init("The keys must match exactly, so a shortcut that adds a key to them still works; a click ends the move", systemImage: "keyboard"),
