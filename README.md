@@ -162,7 +162,7 @@ This naming is deliberate: the app should tell you where windows will end up, no
 Move and resize windows without clicking or aiming for a title bar or edge:
 
 - hold `fn` and move the pointer: the window under it follows
-- hold `⇧` and move the pointer: the nearest corner of the window follows
+- hold `⇧` and move the pointer: the bottom-right corner of the window follows, or the left or top one when you start in the window's left or top third
 - let go of the keys to stop; tiled windows end floating, and a Work Area pulls windows back inside once you let go
 
 Change the keys for Move and Resize, how far the pointer travels before a window starts to follow (in pixels), or turn it off, at the top of `Behaviors`. It is also a checkmark in TilePilot's menu bar menu and an action you can give a shortcut or a layer key. It replaces yabai's hold-a-key-and-click-drag, so Option-click and Option-drag go back to your apps.

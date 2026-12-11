@@ -126,8 +126,9 @@ struct HoldToMoveSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// The window corner a resize pulls: the one in the quarter of the window where the pointer was
-/// when it started.
+/// The window corner a resize pulls, from where the pointer was when it started: the left or top
+/// side only from the window's left or top third, so the bottom-right corner covers the other
+/// two thirds of each side and needs no aiming.
 struct HoldToMoveResizeCorner: Equatable, Sendable {
     let left: Bool
     let top: Bool
@@ -138,8 +139,8 @@ struct HoldToMoveResizeCorner: Equatable, Sendable {
     }
 
     init(pointer: CGPoint, in frame: CGRect) {
-        left = pointer.x < frame.midX
-        top = pointer.y < frame.midY
+        left = pointer.x < frame.minX + frame.width / 3
+        top = pointer.y < frame.minY + frame.height / 3
     }
 }
 
