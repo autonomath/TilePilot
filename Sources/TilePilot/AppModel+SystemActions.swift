@@ -196,12 +196,55 @@ extension AppModel {
     private func shouldAutomaticallyStartManagedHelperServices(from result: BootstrapRunResult) -> Bool {
         guard !hasAttemptedAutomaticManagedHelperServiceStart else { return false }
         guard !isLaunchingSetupInstaller else { return false }
+        // Wait without using up the attempt; later refreshes and the unlock observer try again.
+        guard !LoginSession.blocksHelperStart else { return false }
         // Automatic starts are only allowed after the user has explicitly started
         // window control once; otherwise macOS permission prompts appear unprompted.
         guard HelperStartConsentPolicy.allowsAutomaticStart() else { return false }
         guard helperService.hasManagedHelperInstall() else { return false }
         guard bootstrapManagedHelperBinariesInstalled(in: result.snapshot) else { return false }
         return !bootstrapWindowControlServicesRunning(in: result.snapshot)
+    }
+
+    /// Runs what waited for an unlock: an automatic helper start or upgrade, and automatic Guided
+    /// Setup. It also starts a skhd that quit because loginwindow held Secure Keyboard Entry on the
+    /// lock screen, since launchd won't start it again.
+    func observeUnlockForWindowControl() {
+        guard windowControlUnlockObserver == nil else { return }
+        windowControlUnlockObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.screenIsUnlocked"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.resumeWindowControlAfterUnlock()
+            }
+        }
+    }
+
+    private func resumeWindowControlAfterUnlock() {
+        windowControlUnlockTask?.cancel()
+        windowControlUnlockTask = Task { [weak self] in
+            // loginwindow can keep Secure Keyboard Entry on for a moment after the unlock.
+            var waitedSeconds = 0
+            while LoginSession.blocksHelperStart, waitedSeconds < 10 {
+                try? await Task.sleep(for: .seconds(1))
+                waitedSeconds += 1
+            }
+            guard let self, !Task.isCancelled else { return }
+
+            let skhdErrorLog = self.helperService.helperErrorLogText(for: .skhd, since: nil)
+            if case .secureKeyboardEntry = HelperStartFailureDiagnosis.failure(for: .skhd, errorLog: skhdErrorLog)?.reason,
+               !LoginSession.blocksHelperStart,
+               HelperStartConsentPolicy.allowsAutomaticStart(),
+               self.helperService.hasManagedHelperInstall() {
+                // Only skhd: restarting yabai would rebuild tiled layouts for no reason.
+                let result = await self.helperService.startManagedServiceIfStopped(.skhd)
+                self.appendCommandLog(from: result)
+            }
+            await self.refreshBootstrapSetup()
+            await self.refreshDoctor()
+        }
     }
 
     func runScriptingAdditionRepairInTerminal() {
@@ -511,15 +554,22 @@ extension AppModel {
         }
     }
 
-    /// Drops start failures for helpers that are running now.
-    func pruneWindowControlStartFailures(using snapshot: SetupBootstrapSnapshot) {
-        guard !windowControlStartFailures.isEmpty else { return }
+    /// Keeps start failures in step with the helpers: none for a helper that runs, and for a managed
+    /// helper that stopped, the newest reason in its error log, whoever started it last (an automatic
+    /// upgrade or launchd at login too).
+    func updateWindowControlStartFailures(using snapshot: SetupBootstrapSnapshot) {
         let itemsByID = Dictionary(uniqueKeysWithValues: snapshot.items.map { ($0.id, $0) })
-        let remaining = windowControlStartFailures.filter {
-            itemsByID["helper-service-\($0.helper.rawValue)"]?.state != .installed
+        // A start in flight reports its own outcome once it settles.
+        let readsErrorLogs = helperService.hasManagedHelperInstall() && !isLaunchingSetupInstaller
+        let failures = ManagedHelperKind.allCases.compactMap { helper -> HelperStartFailure? in
+            guard itemsByID["helper-service-\(helper.rawValue)"]?.state != .installed else { return nil }
+            let logged = readsErrorLogs
+                ? HelperStartFailureDiagnosis.failure(for: helper, errorLog: helperService.helperErrorLogText(for: helper, since: nil))
+                : nil
+            return logged ?? windowControlStartFailures.first { $0.helper == helper }
         }
-        if remaining != windowControlStartFailures {
-            windowControlStartFailures = remaining
+        if failures != windowControlStartFailures {
+            windowControlStartFailures = failures
         }
     }
 

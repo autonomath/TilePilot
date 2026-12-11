@@ -52,7 +52,10 @@ enum HelperStartFailureDiagnosis {
 
         for failure in failures {
             guard case .secureKeyboardEntry(let appName) = failure.reason else { continue }
-            if let appName {
+            if appName == "loginwindow" {
+                // loginwindow holds Secure Keyboard Entry while the screen is locked.
+                problems.append("skhd could not start while the Mac was locked.")
+            } else if let appName {
                 problems.append("skhd could not start because \(appName) has Secure Keyboard Entry on.")
                 fixes.append("Close the password field or turn off Secure Keyboard Entry in \(appName).")
             } else {
@@ -61,7 +64,7 @@ enum HelperStartFailureDiagnosis {
             }
         }
 
-        fixes.append("Then click Start Window Control again.")
+        fixes.append(fixes.isEmpty ? "Click Start Window Control again." : "Then click Start Window Control again.")
         return HelperStartFailureAdvice(
             problem: problems.joined(separator: " "),
             fix: fixes.joined(separator: " ")

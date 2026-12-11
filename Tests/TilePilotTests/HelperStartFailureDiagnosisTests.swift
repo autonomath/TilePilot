@@ -73,5 +73,15 @@ final class HelperStartFailureDiagnosisTests: XCTestCase {
     func testNoAdviceWithoutFailures() {
         XCTAssertNil(HelperStartFailureDiagnosis.advice(for: []))
     }
+
+    func testLockedScreenAdviceOnlyAsksForAnotherStart() {
+        let advice = HelperStartFailureDiagnosis.advice(for: [
+            HelperStartFailure(helper: .skhd, reason: .secureKeyboardEntry(appName: "loginwindow")),
+        ])
+        XCTAssertEqual(advice, HelperStartFailureAdvice(
+            problem: "skhd could not start while the Mac was locked.",
+            fix: "Click Start Window Control again."
+        ))
+    }
 }
 #endif
