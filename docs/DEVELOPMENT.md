@@ -11,31 +11,18 @@
 swift build
 ```
 
-## Recent Window Picker Notes
+## Where the Code Is
 
-The `Pick Windows to Tile...` feature is a first-class action backed by:
+`AppModel` holds the app's state. Each `AppModel+...` file covers one subject. These move windows:
 
-- model/state: `Sources/TilePilot/Models/RecentWindowTilerModels.swift`
-- runtime/apply logic: `Sources/TilePilot/AppModel+RuntimeWindowDesktopActions.swift`
-- panel controller: `Sources/TilePilot/RecentWindowTilerWindowController.swift`
-- SwiftUI panel: `Sources/TilePilot/Features/RecentWindowTiler/RecentWindowTilerPickerView.swift`
-- regression tests: `Tests/TilePilotTests/RecentWindowGridPlannerTests.swift`
+- `AppModel+Focus`: focusing windows and switching desktops
+- `AppModel+ArrangeDesktop`: Tile All, Float All, Floating Grid, and Retile & Balance
+- `AppModel+DesktopTiling`: building a desktop's tiles, its tiling switch, and floating single windows
+- `AppModel+ApplyTemplate`, `AppModel+WorkSetActivation`, and `AppModel+WindowPicker`
+- `AppModel+WindowCommands`: commands from shortcuts and scripts, in yabai's words
+- `AppModel+Tiling`: when yabai runs
 
-Important behavior:
-
-- first open selects 4 windows
-- later opens select the last chosen count from `UserDefaults`
-- picker order is placement order
-- `Floating Grid` is the default mode
-- spare grid cells are filled with vertical spans where possible
-- AX-only windows can be placed by Floating Grid when Accessibility can move and resize them
-- the picker offers `Floating Grid` and `Template` (`RecentWindowTilerMode.pickerModes`); the `autoTiled` mode is not shown
-
-Run the focused picker/grid tests with:
-
-```bash
-swift test --filter RecentWindowGridPlannerTests
-```
+The window picker (`Pick Windows to Tile...`) selects 4 windows the first time and the last chosen number after that. The list's order is the placement order. Its models are in `RecentWindowTilerModels.swift`, and `RecentWindowGridPlannerTests` cover the grid.
 
 ## Run (SwiftPM executable)
 
@@ -124,13 +111,11 @@ For each release that changes defaults:
 
 1. Bump `ReleaseDefaultsService.currentProfileVersion`.
 2. Update `ReleaseDefaultsService.currentProfile()` content (pins/toggles/managed defaults).
-3. Launch the packaged app once and verify snapshot files are written under:
-   - `~/Library/Application Support/TilePilot/Defaults/`
-4. Verify:
+3. Verify:
    - fresh install applies profile on first launch,
    - existing install does not auto-overwrite,
-   - `Reset to Release Defaults` reapplies latest profile.
-5. Put behavior-impacting defaults changes in release notes.
+   - `Restore All Default Settings` reapplies latest profile.
+4. Put behavior-impacting defaults changes in release notes.
 
 ## Rehearsing Installs and Updates
 

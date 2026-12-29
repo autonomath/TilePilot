@@ -575,4 +575,23 @@ extension AppModel {
             await self?.refreshDoctor()
         }
     }
+
+    func openWindowBehaviorSettings() {
+        requestOpenTilePilotTab(.windowBehavior)
+    }
+
+    func openTilePilotDashboard() { bringMainWindowForward(showing: .now) }
+
+    func openShortcutsDashboard() { bringMainWindowForward(showing: .actions) }
+
+    private func bringMainWindowForward(showing tab: TilePilotTab) {
+        acknowledgeInitialStatusIfNeeded()
+        requestOpenTilePilotTab(tab)
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.windows.first { $0.styleMask.contains(.titled) && $0.title == "TilePilot" }?.makeKeyAndOrderFront(nil)
+    }
+
+    func openShortcutSource(_ entry: ShortcutEntry) {
+        requestOpenFile(path: entry.sourceFile, line: entry.sourceLine)
+    }
 }
