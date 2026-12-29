@@ -509,6 +509,12 @@ extension AppModel {
         return true
     }
 
+    /// Solo Window ends before anything arranges the windows. The invisible tile it keeps would take
+    /// part, and later it would put its window back where that one was.
+    private func endSoloWindow() async {
+        if await soloWindow.end() { await refreshLiveState() }
+    }
+
     private func applyVisibleWindowsLayoutOperation(_ operation: VisibleWindowsLayoutOperation) async {
         if let windowControlDisabledReason {
             lastErrorMessage = windowControlDisabledReason
@@ -520,6 +526,7 @@ extension AppModel {
         // many steps several times slower.
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Arrange windows")
         defer { ProcessInfo.processInfo.endActivity(activity) }
+        await endSoloWindow()
         guard var state = await currentDesktopVisibleWindowsForBulkLayout() else { return }
         if operation == .tileAll || operation == .rebuildTileLayout, !RunningYabai.isRunning {
             // yabai knows which windows it tiles, so look again once it runs.
@@ -1204,6 +1211,7 @@ extension AppModel {
         targetSpaceIndex: Int?,
         targetDisplayID: Int?
     ) async {
+        await endSoloWindow()
         if let windowControlDisabledReason {
             lastErrorMessage = windowControlDisabledReason
             lastActionMessage = nil
@@ -1684,6 +1692,7 @@ extension AppModel {
             }
             return
         }
+        await endSoloWindow()
 
         guard !template.slots.isEmpty else {
             await MainActor.run {
@@ -1821,6 +1830,7 @@ extension AppModel {
 
         workSetActivationInProgress = true
         defer { workSetActivationInProgress = false }
+        await endSoloWindow()
 
         let targetScopeVisible = await prepareWorkSetActivationScope(workSet.scopeKey)
         guard isCurrentWorkSetActivation(requestID) else { return }

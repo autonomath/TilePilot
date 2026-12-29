@@ -306,11 +306,19 @@ final class SoloWindowController {
 
     func prepareToQuit() -> Bool {
         guard busy || session != nil else { return false }
-        leave()
         Task {
-            while busy || session != nil { try? await Task.sleep(for: .milliseconds(20)) }
+            await end()
             NSApp.reply(toApplicationShouldTerminate: true)
         }
+        return true
+    }
+
+    /// Returns once the window is back in its place, or false when Solo Window was off.
+    @discardableResult
+    func end() async -> Bool {
+        guard busy || session != nil else { return false }
+        leave()
+        while busy || session != nil { try? await Task.sleep(for: .milliseconds(20)) }
         return true
     }
 }
