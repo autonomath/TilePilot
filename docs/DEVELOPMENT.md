@@ -25,7 +25,7 @@ swift build
 
 `AppModel+FailureNotes` puts the reason on screen when a shortcut does nothing. Actions only set `lastErrorMessage`. What a key, a menu, or a link starts runs with `notesFailures` on, and tasks inherit that.
 
-The window picker (`Pick Windows to Tile...`) selects 4 windows the first time and the last chosen number after that. The list's order is the placement order. Its models are in `RecentWindowTilerModels.swift`, and `RecentWindowGridPlannerTests` cover the grid.
+`Window Picker` selects 4 windows the first time and the last chosen number after that. The list's order is the placement order. Its models are in `RecentWindowTilerModels.swift`, and `RecentWindowGridPlannerTests` cover the grid. Its feature ID is still `screen.pick-windows-to-tile`, because `skhdrc` lines and layer keys have it saved.
 
 ## Tests
 

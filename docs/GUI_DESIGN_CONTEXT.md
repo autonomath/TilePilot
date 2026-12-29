@@ -79,11 +79,11 @@ Supporting modal/window surfaces:
 - `MegaMap`
   - file: `Sources/TilePilot/Features/Megamap/MegamapWindow.swift`
   - separate `NSWindow`, not another tab
-- `Pick Windows to Tile`
+- `Window Picker`
   - files:
     - `Sources/TilePilot/RecentWindowTilerWindowController.swift`
     - `Sources/TilePilot/Features/RecentWindowTiler/RecentWindowTilerPickerView.swift`
-  - separate picker `NSPanel` opened by the `Pick Windows to Tile...` action
+  - separate picker `NSPanel` opened by the `Window Picker` action
   - shows current-desktop recent windows, a reorderable list, and a reorderable preview of the result
 - Notes on screen
   - file: `Sources/TilePilot/Shared/ScreenNotice.swift`
@@ -207,23 +207,23 @@ Mini-map details:
 
 ### Actions & Shortcuts
 
-- A directory of categories, all closed at first, that fits the window without scrolling. Open ones are remembered.
+- A directory of categories that fits the window without scrolling. `Tools` starts open and the others closed. What the user opens or closes is remembered.
 - Category headings are larger than anything inside them (15 pt semibold over 13 pt rows), with an accent-colored icon, a few words on what's inside, and a count. Clicking anywhere on a heading opens or closes it.
-- Solo Window is a tinted card above the categories, always in view, with its shortcut and a link to its settings in Appearance.
+- `Tools` comes first, on a light accent tint: every feature with its own window or mode, all with equal weight (`TilePilotTool`). Each row has the tool's icon and ⓘ, its shortcut, a few words on what it does, and one way in: `Open` for a window, `Settings…` for a mode, and a switch if the mode stays on. A new feature of that kind belongs here, never on a card of its own.
+- The right-click menu always has the tools, so they have no pin.
 - Rows are one 30 pt line: pin, short name, shortcut recorder field, Run. Names, shortcuts, and heading summaries share columns, so everything lines up down the page.
 - Nothing on a row is a sentence. The description and the link to the skhdrc line appear at the end of the row while the pointer is over it.
-- Under Templates and Work Sets, rows leave out what the heading already says: the template's own name, `Activate Writing`.
+- Under Templates and Work Sets, rows leave out what the heading already says: the template's own name, `Activate Writing`. While open, their headings have `Edit…`, which goes to that tab.
 - `Keyboard-Only Tiling` has one row each for Focus, Move, Swap, and Resize, with a recorder per direction. `Go to Desktop` and `Move Window to Desktop` work the same way, one recorder per desktop.
 - `Your Own Shortcuts` holds skhdrc lines TilePilot doesn't recognize, named by what they run.
-- `Shortcut Settings`, second in the list, holds what applies to every shortcut: apps where they are off, as chips with an Add App menu, ⌘Q twice as a switch, and remapped keys as pairs of recorder fields.
+- `Shortcut Settings` holds what applies to every shortcut: apps where they are off, as chips with an Add App menu, ⌘Q twice as a switch, and remapped keys as pairs of recorder fields.
 - A shortcut's own options open in a sheet from the ⋯ on its row or by right-clicking its keys: pressed once, twice, or followed by another key, and the apps it works in. A row that doesn't work everywhere says so in a small tag after Run.
-- The first category mirrors the right-click menu and is explicitly named `Right-Click Menu`; its heading holds the ⓘ and the `Reorder…` button. `Pin More Shortcuts…` opens the page with it open.
+- `Right-Click Menu`, below Tools, lists what is pinned to that menu; its heading holds the ⓘ and the `Reorder…` button. `Pin More Shortcuts…` opens the page with it open.
 - Search shows matching rows with their categories open. Names, categories, and shortcuts come first; descriptions count only when nothing else matches.
 - Messages appear below the list so rows don't move under the pointer.
 - First-class actions include dynamic template apply actions and Work Set actions.
-- `Pick Windows to Tile...` belongs with layout actions and should stay discoverable from this surface.
 
-### Pick Windows to Tile
+### Window Picker
 
 - Separate compact panel, not a full tab.
 - Modes are `Tiled`, `Floating Grid`, and `Template`. It opens with the mode used last, at first `Floating Grid`.
@@ -370,7 +370,7 @@ Badge behavior:
   - `Enable Screen Recording`
   - `Pin More Shortcuts...`
   - `Float All Windows`
-  - `Pick Windows to Tile...`
+  - `Window Picker`
   - `Floating Grid`
   - `Undo Last Arrangement` (in menus, what it undoes: `Undo Floating Grid`)
   - `Tile Work Set`

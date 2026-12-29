@@ -29,6 +29,10 @@ struct WindowBadgeView: View {
         model.featureControlRow(forID: FeatureControlID(rawValue: "app.open-megamap"))
     }
 
+    private var windowPickerRow: FeatureControlRow? {
+        model.featureControlRow(forID: TilePilotTool.windowPicker.featureID)
+    }
+
     var body: some View {
         Button {
             guard runtimeEnabled else { return }
@@ -143,6 +147,13 @@ struct WindowBadgeView: View {
                 Button("Open MegaMap") {
                     model.presentMegamap()
                 }
+            }
+
+            if let row = windowPickerRow {
+                Button(featureMenuTitle(row)) {
+                    model.runFeatureControl(TilePilotTool.windowPicker.featureID)
+                }
+                .disabled(row.disabledReason != nil)
             }
 
             Button("Pin More Shortcuts") {

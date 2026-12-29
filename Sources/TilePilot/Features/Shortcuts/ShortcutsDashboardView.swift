@@ -91,7 +91,7 @@ struct ShortcutsDashboardView: View {
             .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
 
             Button(expandedSections == .all ? "Collapse All" : "Expand All") {
-                expandedSections = expandedSections == .all ? ExpandedShortcutSections() : .all
+                expandedSections = expandedSections == .all ? .none : .all
             }
             .disabled(isSearching || isReordering)
         }
@@ -147,27 +147,12 @@ struct ShortcutsDashboardView: View {
         let sections = model.shortcutsCatalogSections(query: searchText)
         return ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                if case .featureRow(let solo)? = sections.first(where: { $0.group == .soloWindow })?.items.first {
-                    soloWindowCard(solo)
-                }
+                sections.first { $0.group == .tools }.map(categoryCard)
                 if !isSearching {
                     rightClickMenuCard
                     ShortcutSettingsCard(isExpanded: $expandedSections[ExpandedShortcutSections.shortcutSettingsID])
                 }
-                ForEach(sections.filter { $0.group != .soloWindow }) { section in
-                    CatalogCard(
-                        title: section.group.title,
-                        summary: section.group.summary,
-                        systemImage: section.group.systemImage,
-                        helpTopic: section.group.helpTopic,
-                        count: section.items.count,
-                        isExpanded: isSearching ? .constant(true) : $expandedSections[section.id]
-                    ) {
-                        EmptyView()
-                    } rows: {
-                        ForEach(section.items) { catalogRow($0) }
-                    }
-                }
+                ForEach(sections.filter { $0.group != .tools }) { categoryCard($0) }
                 if isSearching, sections.isEmpty {
                     EmptyStateView(title: "No matches", systemImage: "keyboard", message: "Try fewer or shorter words.")
                 }
@@ -177,36 +162,24 @@ struct ShortcutsDashboardView: View {
         }
     }
 
-    /// Solo Window is a feature of its own, so it stays in view above the categories. It has no Run
-    /// button: it works on the window you're using, which on this page is always TilePilot's.
-    private func soloWindowCard(_ row: FeatureControlRow) -> some View {
-        HStack(spacing: CatalogMetrics.spacing) {
-            Image(systemName: UnifiedControlGroup.soloWindow.systemImage)
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: CatalogMetrics.chevronWidth + CatalogMetrics.spacing + CatalogMetrics.iconWidth)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(row.title)
-                        .font(CatalogMetrics.headingFont)
-                    ContextHelpButton(topic: .soloWindow)
-                }
-                Text(UnifiedControlGroup.soloWindow.summary)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+    private func categoryCard(_ section: ShortcutsCatalogSection) -> some View {
+        CatalogCard(
+            title: section.group.title,
+            summary: section.group.summary,
+            systemImage: section.group.systemImage,
+            helpTopic: section.group.helpTopic,
+            count: section.items.count,
+            isTinted: section.group == .tools,
+            isExpanded: isSearching ? .constant(true) : $expandedSections[section.id]
+        ) {
+            if let tab = section.group.editingTab, expandedSections[section.id] || isSearching {
+                Button("Edit…") { model.requestOpenTilePilotTab(tab) }
+                    .controlSize(.small)
+                    .help("In \(tab.title)")
             }
-            .frame(width: CatalogMetrics.titleWidth, alignment: .leading)
-
-            recorder(featureID: row.featureID, entry: row.shortcutEntry)
-            alsoLinks(row.featureID.map(model.otherShortcutEntries(for:)) ?? [])
-            Spacer(minLength: 0)
-            Button("Settings…") { model.requestOpenTilePilotTab(.appearance) }
-                .help("Backdrop, peek, and follow focus, in Appearance")
+        } rows: {
+            ForEach(section.items) { catalogRow($0) }
         }
-        .padding(.horizontal, CatalogMetrics.inset)
-        .padding(.vertical, 9)
-        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: CatalogMetrics.cornerRadius))
     }
 
     private var rightClickMenuCard: some View {
@@ -225,7 +198,7 @@ struct ShortcutsDashboardView: View {
         } rows: {
             ForEach(pinned) { pinnedRow($0) }
             CatalogNote {
-                Text(pinned.isEmpty ? "Nothing is pinned yet. Click the pin beside an action to add it." : "Click the pin beside any action to add it or take it out.")
+                Text("Click the pin beside any action to add it or take it out. Tools are always in the menu.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -237,7 +210,11 @@ struct ShortcutsDashboardView: View {
     private func catalogRow(_ item: ShortcutsDisplayItem) -> some View {
         switch item {
         case .featureRow(let row):
-            actionRow(row, title: row.shortTitle ?? row.title)
+            if let tool = TilePilotTool(row.featureID) {
+                toolRow(tool, row)
+            } else {
+                actionRow(row, title: row.shortTitle ?? row.title)
+            }
         case .directionalFamily(let group, let bindings):
             directionRow(group, bindings, title: group.title)
         case .desktopJumpFamily(let entries):
@@ -263,6 +240,58 @@ struct ShortcutsDashboardView: View {
             directionRow(group, bindings, title: group.menuTitle)
         case .shortcut(let entry):
             actionRow(title: model.shortcutTitle(entry), description: model.shortcutSecondaryText(entry), featureID: nil, entry: entry, disabledReason: nil)
+        }
+    }
+
+    /// A tool is more than one action, so its row says what it does and ends with a way into its own
+    /// window or settings.
+    private func toolRow(_ tool: TilePilotTool, _ row: FeatureControlRow) -> some View {
+        let name = row.shortTitle ?? row.title
+        let entrance = tool.settingsTab == nil ? "Open" : tool == .workArea && model.workAreas.isEmpty ? "Set Up…" : "Settings…"
+        return CatalogRow(title: name, description: nil, systemImage: tool.systemImage, helpTopic: tool.helpTopic) {
+            recorder(featureID: row.featureID, entry: row.shortcutEntry)
+            if let reach = row.shortcutEntry.flatMap(model.shortcutReachText) { CatalogTag(text: reach) }
+            alsoLinks(row.featureID.map(model.otherShortcutEntries(for:)) ?? [])
+            Text(tool.summary)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+            toolSwitch(tool)
+            Button {
+                if let tab = tool.settingsTab {
+                    model.requestOpenTilePilotTab(tab)
+                } else {
+                    model.runFeatureControl(tool.featureID)
+                }
+            } label: {
+                Text(entrance)
+                    .frame(width: 64)
+            }
+            .controlSize(.small)
+            .disabled(tool.settingsTab == nil && row.disabledReason != nil)
+            .help(tool.settingsTab.map { "In \($0.title)" } ?? row.disabledReason ?? row.title)
+            .accessibilityLabel("\(entrance) \(name)")
+        }
+    }
+
+    /// Work Area and Hold to Move & Resize stay on until they are turned off.
+    @ViewBuilder
+    private func toolSwitch(_ tool: TilePilotTool) -> some View {
+        switch tool {
+        case .workArea where !model.workAreas.isEmpty:
+            Toggle("Use Work Areas", isOn: Binding(get: { model.hasEnabledWorkArea }, set: { _ in model.toggleAllWorkAreas() }))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+        case .holdToMove:
+            Toggle("Use Hold to Move & Resize", isOn: Binding(get: { model.holdToMoveSettings.enabled }, set: { model.setHoldToMoveEnabled($0) }))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+        case .soloWindow, .windowPicker, .megamap, .workArea:
+            EmptyView()
         }
     }
 
@@ -510,11 +539,19 @@ struct ShortcutsDashboardView: View {
 private extension UnifiedControlGroup {
     var helpTopic: ContextHelpTopic? {
         switch self {
-        case .soloWindow: return .soloWindow
         case .tilingLayout: return .layoutOutcomes
         case .templates: return .templates
         case .workSets: return .workSets
-        case .focusedWindow, .desktops, .keyboardTiling, .tilePilot, .custom: return nil
+        case .tools, .focusedWindow, .desktops, .keyboardTiling, .tilePilot, .custom: return nil
+        }
+    }
+
+    /// The tab where the items in this category are made.
+    var editingTab: TilePilotTab? {
+        switch self {
+        case .templates: return .templates
+        case .workSets: return .workSets
+        default: return nil
         }
     }
 }
@@ -543,6 +580,7 @@ struct CatalogCard<Accessory: View, Rows: View>: View {
     let systemImage: String
     let helpTopic: ContextHelpTopic?
     let count: Int
+    var isTinted = false
     @Binding var isExpanded: Bool
     @ViewBuilder let accessory: Accessory
     @ViewBuilder let rows: Rows
@@ -556,7 +594,7 @@ struct CatalogCard<Accessory: View, Rows: View>: View {
             }
         }
         .padding(.bottom, isExpanded ? 6 : 0)
-        .background(Color.secondary.opacity(0.07))
+        .background(isTinted ? Color.accentColor.opacity(0.10) : Color.secondary.opacity(0.07))
         .clipShape(RoundedRectangle(cornerRadius: CatalogMetrics.cornerRadius))
     }
 
@@ -623,6 +661,9 @@ struct CatalogCard<Accessory: View, Rows: View>: View {
 struct CatalogRow<Shortcuts: View>: View {
     let title: String
     let description: String?
+    /// Takes the pin's place, for rows that are always in the right-click menu.
+    var systemImage: String?
+    var helpTopic: ContextHelpTopic?
     var isPinned = false
     /// Nil leaves out the pin, for rows that can't go in the right-click menu.
     var togglePin: (() -> Void)?
@@ -638,7 +679,12 @@ struct CatalogRow<Shortcuts: View>: View {
             ZStack {
                 // Holds the width when there's no pin.
                 Color.clear.frame(height: 1)
-                if let togglePin {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                } else if let togglePin {
                     CatalogIconButton(
                         systemImage: isPinned ? "pin.fill" : "pin",
                         help: isPinned ? "Remove from the right-click menu" : "Add to the right-click menu",
@@ -649,11 +695,16 @@ struct CatalogRow<Shortcuts: View>: View {
             }
             .frame(width: CatalogMetrics.iconWidth)
 
-            Text(title)
-                .lineLimit(1)
-                .frame(width: CatalogMetrics.titleWidth, alignment: .leading)
-                .help([title, description].compactMap { $0 }.joined(separator: "\n"))
-                .accessibilityHint(description ?? "")
+            HStack(spacing: 5) {
+                Text(title)
+                    .lineLimit(1)
+                    .help([title, description].compactMap { $0 }.joined(separator: "\n"))
+                    .accessibilityHint(description ?? "")
+                if let helpTopic {
+                    ContextHelpButton(topic: helpTopic)
+                }
+            }
+            .frame(width: CatalogMetrics.titleWidth, alignment: .leading)
 
             shortcuts
 
@@ -672,8 +723,8 @@ struct CatalogRow<Shortcuts: View>: View {
                         .accessibilityHidden(true)
                 }
             }
-            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, CatalogMetrics.titleX - CatalogMetrics.spacing - CatalogMetrics.iconWidth)
         .padding(.trailing, CatalogMetrics.inset)
         .frame(minHeight: CatalogMetrics.rowHeight)

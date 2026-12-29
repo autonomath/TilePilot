@@ -66,8 +66,9 @@ If you want to use TilePilot the way it is intended, the path looks like this:
   - draw the area per display, keep floating windows inside, allow exceptions, and show the menu bar at the top of the area
 - `Actions & Shortcuts`
   - the action catalog and shortcut learning surface
-  - categories that open and close, with Solo Window at the top and the i3-style direction keys under Keyboard-Only Tiling
-  - record shortcuts, edit them, pin frequent ones to the right-click menu, and run the recent-window picker
+  - categories that open and close, with TilePilot's tools at the top and the i3-style direction keys under Keyboard-Only Tiling
+  - `Tools` has the features with their own window or mode: Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move & Resize
+  - record shortcuts, edit them, and pin frequent ones to the right-click menu
 - `Keyboard Layers`
   - hold a trigger such as Tab or the right mouse button and press a second key to run an action
   - each trigger has its own keys, kept apart from the shortcuts in `Actions & Shortcuts`
@@ -118,10 +119,10 @@ New installs and `Restore All Default Settings` start with no gaps between windo
 
 ![Actions & Shortcuts](assets/screenshots/actions-shortcuts.png)
 
-### Pick Windows to Tile
+### Window Picker
 
 <p align="center">
-  <img src="assets/screenshots/pick-windows-to-tile.png" alt="Pick Windows to Tile" width="58%">
+  <img src="assets/screenshots/pick-windows-to-tile.png" alt="Window Picker" width="58%">
 </p>
 
 ### Behaviors
@@ -140,7 +141,7 @@ TilePilot now names layout actions by their outcome:
   - tiles the eligible windows on the current desktop and leaves `Never Auto-Tile` apps floating
 - `Floating Grid`
   - places windows into a grid-like arrangement and leaves them floating
-- `Pick Windows to Tile...`
+- `Window Picker`
   - opens a picker for the current desktop's recent windows, lets you choose and reorder the set, previews the placement, and tiles them, puts them in a Floating Grid, or fills a saved Template
 - `Undo Last Arrangement`
   - puts windows back where they were before any of these, a template, or a Work Set, up to 20 steps back
@@ -154,9 +155,9 @@ This naming is deliberate: the app should tell you where windows will end up, no
 
 When a shortcut can't do anything, a short note at the top of the screen says why, for example that there is no Desktop 5.
 
-## Pick Windows to Tile
+## Window Picker
 
-`Pick Windows to Tile...` is for the common case where the whole desktop is too much, but the last few windows are exactly the task you want to arrange.
+`Window Picker` is for the common case where the whole desktop is too much, but the last few windows are exactly the task you want to arrange.
 
 - opens with current-desktop windows in front-to-back order
 - starts by selecting your last-used count, with `4` as the first-use default
@@ -170,7 +171,7 @@ When a shortcut can't do anything, a short note at the top of the screen says wh
 
 ## Solo Window
 
-Right-click the TilePilot menu bar icon and choose **Solo Window**. The focused window moves to the center of its Work Area or visible screen at its current size. Press **Esc**, click the backdrop, or use the action again to return. New installs and resets use **⌃⌥F** (F for Focus). Existing setups can assign it in **Actions & Shortcuts → Solo Window** or **Keyboard Layers → Windows → Solo**.
+Right-click the TilePilot menu bar icon and choose **Solo Window**. The focused window moves to the center of its Work Area or visible screen at its current size. Press **Esc**, click the backdrop, or use the action again to return. New installs and resets use **⌃⌥F** (F for Focus). Existing setups can assign it in **Actions & Shortcuts → Tools** or **Keyboard Layers → Windows → Tools**.
 
 Hold **⌥** to peek. Switching windows on the same desktop puts the previous window back and brings the next one into Solo. **Appearance → Solo Window** controls these options, the backdrop color and opacity, and whether to cover other displays.
 

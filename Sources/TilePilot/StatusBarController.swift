@@ -299,6 +299,12 @@ final class StatusBarController: NSObject {
             applyMenuShortcut(to: solo, comboRaw: row.shortcutEntry?.combo ?? row.assignedCombo)
         }
         menu.addItem(solo)
+        let picker = item("Window Picker", action: #selector(runPinnedFeature(_:)))
+        picker.representedObject = TilePilotTool.windowPicker.rawValue
+        if let row = model.featureControlRow(forID: TilePilotTool.windowPicker.featureID) {
+            applyMenuShortcut(to: picker, comboRaw: row.shortcutEntry?.combo ?? row.assignedCombo)
+        }
+        menu.addItem(picker)
         addArrangementHistoryItems(to: menu)
         menu.addItem(.separator())
 
@@ -460,7 +466,7 @@ final class StatusBarController: NSObject {
         for item in pinnedItems {
             switch item {
             case .feature(let row):
-                guard let featureID = row.featureID, featureID != AppModel.soloWindowFeatureID else { continue }
+                guard let featureID = row.featureID else { continue }
                 let disabledReason = pinnedFeatureDisabledReason(row)
                 let leftLabel = disabledReason == nil ? row.title : "\(row.title) (\(disabledReason!))"
                 let menuItem = self.item(

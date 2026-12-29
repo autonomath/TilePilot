@@ -11,7 +11,7 @@ final class ShortcutsCatalogTests: XCTestCase {
         _ = NSApplication.shared
     }
 
-    func testSoloWindowHasItsOwnCategoryAndDirectionKeysShareRows() throws {
+    func testToolsComeFirstAndDirectionKeysShareRows() throws {
         let model = model(
             "alt - j : yabai -m window --focus west || /usr/bin/open -g \"tilepilot://feature/action.focus-left\"",
             "shift + alt - j : yabai -m window --warp west",
@@ -19,10 +19,24 @@ final class ShortcutsCatalogTests: XCTestCase {
         )
         let sections = model.shortcutsCatalogSections()
 
-        XCTAssertEqual(sections.map(\.group), [.soloWindow, .tilingLayout, .focusedWindow, .workSets, .desktops, .keyboardTiling, .tilePilot])
-        XCTAssertEqual(rowIDs(sections[0]), ["feature.action.solo-window"])
+        XCTAssertEqual(sections.map(\.group), [.tools, .tilingLayout, .focusedWindow, .workSets, .desktops, .keyboardTiling, .tilePilot])
+        XCTAssertEqual(titles(sections[0]), ["Solo Window", "Window Picker", "MegaMap", "Work Area", "Hold to Move & Resize"])
         // Focus stays when keys are missing, so they can be recorded. Swap and Resize have none here.
         XCTAssertEqual(rowIDs(try section(.keyboardTiling, in: model)), ["directional.focusWindow", "directional.moveWindow"])
+    }
+
+    func testEveryToolIsAnActionInTools() {
+        let grouped = model().featureDefinitions.filter { $0.group == .tools }.map(\.id.rawValue)
+
+        XCTAssertEqual(Set(grouped), Set(TilePilotTool.allCases.map(\.rawValue)))
+    }
+
+    func testAToolPinnedEarlierIsNotListedTwiceInTheMenus() {
+        let model = model()
+        model.pinnedFeatureControlIDs = ["screen.pick-windows-to-tile", "screen.grid-floating", "action.solo-window"]
+        model.rebuildShortcutPresentationCaches()
+
+        XCTAssertEqual(model.pinnedShortcutContextItems.map(\.id), ["feature.screen.grid-floating"])
     }
 
     func testTwoLinesForOneDirectionStayInTheSameRow() throws {
@@ -48,7 +62,7 @@ final class ShortcutsCatalogTests: XCTestCase {
         XCTAssertEqual(jump.map(\.combo), ["alt - 1", "alt - 2"])
         guard case .desktopMoveFamily(let move) = desktops.items[1] else { return XCTFail("No Move Window to Desktop row") }
         XCTAssertEqual(move.map(\.combo), ["shift + alt - 1"])
-        XCTAssertEqual(titles(desktops), ["Open MegaMap", "Refresh MegaMap", "Work Area On/Off", "Focus Another Display", "Next Desktop"])
+        XCTAssertEqual(titles(desktops), ["Refresh MegaMap", "Focus Another Display", "Next Desktop"])
     }
 
     func testALineForADeletedTemplateStaysInTemplates() throws {
@@ -82,6 +96,8 @@ final class ShortcutsCatalogTests: XCTestCase {
 
         XCTAssertEqual(found("i3"), ["directional.focusWindow"])
         XCTAssertEqual(found("SOLO"), ["feature.action.solo-window"])
+        XCTAssertEqual(found("window picker"), ["feature.screen.pick-windows-to-tile"])
+        XCTAssertEqual(found("pick windows to tile"), ["feature.screen.pick-windows-to-tile"], "The name it had before")
         for query in ["rotate", "⇧⌥R", "shift + option + r", "option r", "arrange rotate"] {
             XCTAssertEqual(found(query), ["feature.screen.rotate-layout"], query)
         }
@@ -119,8 +135,8 @@ final class ShortcutsCatalogTests: XCTestCase {
         let arrange = rowIDs(try section(.tilingLayout, in: model))
         XCTAssertEqual(arrange.first, "feature.screen.set-floating-all-visible")
         XCTAssertEqual(arrange.last, "feature.screen.rotate-layout")
-        let picker = try XCTUnwrap(arrange.firstIndex(of: "feature.screen.pick-windows-to-tile"))
-        XCTAssertEqual(arrange[(picker + 1)...(picker + 2)], ["feature.screen.undo-arrangement", "feature.screen.redo-arrangement"])
+        let retile = try XCTUnwrap(arrange.firstIndex(of: "feature.screen.grid-auto-tiled"))
+        XCTAssertEqual(arrange[(retile + 1)...(retile + 2)], ["feature.screen.undo-arrangement", "feature.screen.redo-arrangement"])
     }
 
     func testActionNamesAreShort() {
@@ -130,8 +146,17 @@ final class ShortcutsCatalogTests: XCTestCase {
         }
     }
 
-    func testOpenSectionsAreSavedAsAList() throws {
+    func testOpenSectionsAreSavedAsAListAndToolsStartOpen() throws {
         XCTAssertEqual(ExpandedShortcutSections().ids, [])
+        XCTAssertTrue(ExpandedShortcutSections(rawValue: "tilingLayout")["tools"], "Also for a list saved before Tools existed")
+        XCTAssertTrue(ExpandedShortcutSections.all["tools"])
+        XCTAssertFalse(ExpandedShortcutSections.none["tools"])
+        var tools = ExpandedShortcutSections()
+        tools["tools"] = false
+        XCTAssertEqual(tools, .none)
+        tools["tools"] = true
+        XCTAssertEqual(tools.rawValue, "")
+
         var sections = ExpandedShortcutSections(rawValue: "templates,desktops")
         sections["templates"] = false
         sections["workSets"] = true

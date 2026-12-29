@@ -67,10 +67,11 @@ final class KeyboardLayerActionCatalogTests: XCTestCase {
         XCTAssertEqual(items.filter { $0.title == "Notes" }.map(\.section), ["All Apps"])
     }
 
-    func testSoloWindowComesFirstAndApartFromTheFocusKeys() {
+    func testToolsComeFirstAndApartFromTheFocusKeys() {
         let items = sampleItems()
 
-        XCTAssertEqual(items.first?.title, "Solo Window")
+        XCTAssertEqual(items.filter { $0.section == "Tools" }.map(\.gridTitle), ["Solo Window", "MegaMap", "Work Area", "Hold to Move"])
+        XCTAssertEqual(items.first?.section, "Tools")
         XCTAssertEqual(items.filter { $0.section == "Focus" }.map(\.title), ["Focus Left"])
     }
 
@@ -139,8 +140,11 @@ final class KeyboardLayerActionCatalogTests: XCTestCase {
         KeyboardLayerActionCatalog.items(
             features: [
                 .init(id: "action.focus-left", title: "Focus Left", group: .keyboardTiling),
-                .init(id: "action.solo-window", title: "Solo Window", group: .soloWindow),
-                .init(id: "app.open-megamap", title: "Open MegaMap", group: .desktops),
+                .init(id: "app.toggle-hold-to-move", title: "Hold to Move & Resize On/Off", group: .tools),
+                .init(id: "app.open-megamap", title: "Open MegaMap", group: .tools),
+                .init(id: "app.toggle-work-area", title: "Work Area On/Off", group: .tools),
+                .init(id: "action.solo-window", title: "Solo Window", group: .tools),
+                .init(id: "app.open-tilepilot", title: "Open TilePilot", group: .tilePilot),
                 .init(id: "layout.balance", title: "Balance", group: .tilingLayout),
             ],
             runningApps: [safari],

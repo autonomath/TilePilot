@@ -185,7 +185,7 @@ struct RecentWindowTilerPickerView: View {
 
     private func header(state: RecentWindowTilerPresentationState) -> some View {
         HStack(alignment: .center, spacing: 10) {
-            Text("Pick Windows to Tile")
+            Text("Window Picker")
                 .font(.title3.weight(.semibold))
             Text("Drag to reorder")
                 .font(.caption.weight(.semibold))

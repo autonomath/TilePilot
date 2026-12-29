@@ -38,7 +38,7 @@ enum KeyboardLayerActionCategory: String, CaseIterable, Identifiable, Sendable {
     /// The sections inside the category, in order.
     var sections: [String] {
         switch self {
-        case .windows: return ["Solo", "Focus", "Snap", "Arrange", "Resize", "State", "Move To", "More"]
+        case .windows: return ["Tools", "Focus", "Snap", "Arrange", "Resize", "State", "Move To", "More"]
         case .desktops: return ["Go To"]
         case .layouts: return ["Tiling", "Templates", "Work Sets"]
         case .apps: return ["Front App", "Running", "All Apps"]
@@ -199,13 +199,14 @@ struct KeyboardLayerPickerItem: Identifiable, Equatable {
     var keywords: [String] = []
     let choice: Choice
 
-    /// The section heading already names Focus or Snap. Corner diagrams show the quarter.
+    /// The section heading already names Focus or Snap. Corner diagrams show the quarter. Tools go
+    /// by a name that fits on one line.
     var gridTitle: String {
         if title.hasPrefix("Focus ") { return String(title.dropFirst("Focus ".count)) }
         if title.hasPrefix("Snap ") {
             return String(title.dropFirst("Snap ".count)).replacingOccurrences(of: " Quarter", with: "")
         }
-        return title
+        return ["Open ", " & Resize", " On/Off"].reduce(title) { $0.replacingOccurrences(of: $1, with: "") }
     }
 
     /// Whether this row is the key's current action.
@@ -263,7 +264,9 @@ enum KeyboardLayerActionCatalog {
         appExists: (String) -> Bool,
         unmetNote: (KeyboardLayerRequirement) -> String?
     ) -> [KeyboardLayerPickerItem] {
-        var items: [KeyboardLayerPickerItem] = features.map { feature in
+        let toolIDs = TilePilotTool.allCases.map(\.rawValue)
+        let tools = toolIDs.compactMap { id in features.first { $0.id == id } }
+        var items: [KeyboardLayerPickerItem] = (tools + features.filter { !toolIDs.contains($0.id) }).map { feature in
             let place = placement(featureID: feature.id, group: feature.group)
             return KeyboardLayerPickerItem(
                 id: "feature.\(feature.id)", category: place.category, section: place.section, title: feature.title,
@@ -368,9 +371,9 @@ enum KeyboardLayerActionCatalog {
     }
 
     static func featureIcon(id: String, fallback: String) -> KeyboardLayerPickerItem.Icon {
+        if let tool = TilePilotTool(rawValue: id) { return .symbol(tool.systemImage) }
         switch id {
         case "action.focus-left": return .symbol("arrow.left")
-        case "action.solo-window": return .symbol("rectangle.center.inset.filled")
         case "action.focus-right": return .symbol("arrow.right")
         case "action.focus-up": return .symbol("arrow.up")
         case "action.focus-down": return .symbol("arrow.down")
@@ -384,8 +387,6 @@ enum KeyboardLayerActionCatalog {
     /// Where a TilePilot feature sits in the key window.
     static func placement(featureID: String, group: UnifiedControlGroup) -> (category: KeyboardLayerActionCategory, section: String) {
         switch featureID {
-        case "action.solo-window":
-            return (.windows, "Solo")
         case "action.focus-left", "action.focus-right", "action.focus-up", "action.focus-down":
             return (.windows, "Focus")
         case "screen.fill-work-area":
@@ -398,10 +399,11 @@ enum KeyboardLayerActionCatalog {
             break
         }
         switch group {
+        case .tools: return (.windows, "Tools")
         case .tilingLayout: return (.layouts, "Tiling")
         case .templates: return (.layouts, "Templates")
         case .workSets: return (.layouts, "Work Sets")
-        case .soloWindow, .focusedWindow, .keyboardTiling: return (.windows, "More")
+        case .focusedWindow, .keyboardTiling: return (.windows, "More")
         case .desktops, .tilePilot, .custom: return (.tilePilot, "TilePilot")
         }
     }

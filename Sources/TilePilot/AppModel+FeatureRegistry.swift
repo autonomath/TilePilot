@@ -14,7 +14,7 @@ extension AppModel {
         let matchAllCommandMatchers: Bool
         let preferredCommand: String?
         let actionID: TilePilotActionID?
-        /// The title inside its own category, where the heading already says Templates or Work Sets.
+        /// The title inside its own category, where the heading or the controls beside it say the rest.
         var shortTitle: String? = nil
     }
 
@@ -130,8 +130,8 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: "screen.pick-windows-to-tile",
-                group: .tilingLayout,
-                title: "Pick Windows to Tile…",
+                group: .tools,
+                title: "Window Picker",
                 description: "Choose some of the windows on this desktop, then tile them, put them in a grid, or fill a template.",
                 capabilityGate: .windowControl,
                 commandMatchers: [tilePilotFeatureURL("screen.pick-windows-to-tile")],
@@ -237,14 +237,15 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: "app.open-megamap",
-                group: .desktops,
+                group: .tools,
                 title: "Open MegaMap",
                 description: "Opens the large screenshot-based view of all desktops.",
                 capabilityGate: .none,
                 commandMatchers: [tilePilotFeatureURL("app.open-megamap")],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("app.open-megamap"),
-                actionID: nil
+                actionID: nil,
+                shortTitle: "MegaMap"
             ),
             FeatureDefinition(
                 id: Self.workAreaFillFeatureID,
@@ -259,14 +260,15 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: Self.workAreaToggleFeatureID,
-                group: .desktops,
+                group: .tools,
                 title: "Work Area On/Off",
                 description: "Turns every saved Work Area off, or back on when they are all off.",
                 capabilityGate: .none,
                 commandMatchers: [tilePilotFeatureURL(Self.workAreaToggleFeatureID)],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand(Self.workAreaToggleFeatureID),
-                actionID: nil
+                actionID: nil,
+                shortTitle: "Work Area"
             ),
             FeatureDefinition(
                 id: "app.run-guided-setup",
@@ -281,14 +283,15 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: Self.holdToMoveToggleFeatureID,
-                group: .tilePilot,
+                group: .tools,
                 title: "Hold to Move & Resize On/Off",
                 description: "Turns moving and resizing the window under the pointer by holding keys on or off.",
                 capabilityGate: .none,
                 commandMatchers: [tilePilotFeatureURL(Self.holdToMoveToggleFeatureID)],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand(Self.holdToMoveToggleFeatureID),
-                actionID: nil
+                actionID: nil,
+                shortTitle: "Hold to Move & Resize"
             ),
             FeatureDefinition(
                 id: Self.changeShortcutFeatureID,
@@ -336,7 +339,7 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: Self.soloWindowFeatureID,
-                group: .soloWindow,
+                group: .tools,
                 title: "Solo Window",
                 description: "Center the focused window at its current size and cover the others. Run again to return.",
                 capabilityGate: .none,

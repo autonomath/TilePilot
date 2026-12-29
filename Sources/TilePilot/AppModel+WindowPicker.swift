@@ -406,8 +406,8 @@ extension AppModel {
         lastActionMessage = nil
         // With the picker gone, only a note on screen can say what went wrong.
         Self.$notesFailures.withValue(true) {
-            arrange("Pick Windows to Tile", everyTime: true) {
-                await self.undoably("Pick Windows to Tile", desktop: targetSpaceIndex ?? self.activeDesktopIndex) {
+            arrange("Window Picker", everyTime: true) {
+                await self.undoably("Window Picker", desktop: targetSpaceIndex ?? self.activeDesktopIndex) {
                     await self.applyRecentWindowTilerSelectionInternal(
                         orderedWindowIDs: orderedWindowIDs,
                         mode: mode,

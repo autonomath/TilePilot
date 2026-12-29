@@ -8,6 +8,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
     case appRules
     case holdToMove
     case soloWindow
+    case megamap
     case focusAndCursor
     case desktopScrub
     case workArea
@@ -29,6 +30,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .appRules: return "App Rules"
         case .holdToMove: return "Hold to Move & Resize"
         case .soloWindow: return "Solo Window"
+        case .megamap: return "MegaMap"
         case .focusAndCursor: return "Focus and Cursor"
         case .desktopScrub: return "Desktop Scrub"
         case .workArea: return "Work Area"
@@ -40,12 +42,14 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .layoutOutcomes: return "Floating or Tiled Results"
         case .templates: return "Templates"
         case .workSets: return "Work Sets"
-        case .windowPicker: return "Pick Windows to Tile"
+        case .windowPicker: return "Window Picker"
         }
     }
 
     var summary: String {
         switch self {
+        case .megamap:
+            return "Every desktop on every display in one large view, so you can see what is where and go there."
         case .soloWindow:
             return "Right-click TilePilot in the menu bar and choose Solo Window, or assign it in Actions & Shortcuts. Press Esc, click the backdrop, or run Solo Window again to return."
         case .desktopAutoTiling:
@@ -83,6 +87,14 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
 
     var points: [ContextHelpPoint] {
         switch self {
+        case .megamap:
+            return [
+                .init("Click a desktop to go there, or a window's icon to go straight to that window", systemImage: "cursorarrow.click"),
+                .init("Right-click an icon to float, tile, or focus its window", systemImage: "contextualmenu.and.cursorarrow"),
+                .init("Refresh visits each desktop once to take new screenshots", systemImage: "arrow.clockwise"),
+                .init("Without Screen Recording, you see each window's outline and icon instead", systemImage: "photo"),
+                .init("Screenshots stay in memory and are gone when TilePilot quits", systemImage: "lock"),
+            ]
         case .soloWindow:
             return [
                 .init("Solo centers the window in its Work Area without resizing. If it can’t reserve a tile, the window stays in place.", systemImage: "rectangle.center.inset.filled"),
@@ -211,7 +223,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         switch self {
         case .desktopAutoTiling, .appRules, .focusAndCursor, .desktopScrub, .rightClickMenu, .layoutOutcomes:
             return true
-        case .soloWindow, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
+        case .soloWindow, .megamap, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
             return false
         }
     }
@@ -317,7 +329,7 @@ struct ContextHelpCard: View {
             RightClickMenuExplainerDiagram()
         case .layoutOutcomes:
             LayoutOutcomeExplainerDiagram()
-        case .soloWindow, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
+        case .soloWindow, .megamap, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
             EmptyView()
         }
     }

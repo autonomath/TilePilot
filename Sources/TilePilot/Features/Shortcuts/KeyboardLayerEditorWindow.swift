@@ -341,7 +341,7 @@ struct KeyboardLayerEditorView: View {
                             if entries.isEmpty {
                                 Text(loadingShortcuts ? "Loading…" : "No shortcuts found.")
                                     .foregroundStyle(.secondary)
-                            } else if category == .windows && (section == "Focus" || section == "Snap") {
+                            } else if category == .windows, ["Tools", "Focus", "Snap"].contains(section) {
                                 actionGrid(entries, binding)
                             } else {
                                 ForEach(entries) { item in row(item, binding) }

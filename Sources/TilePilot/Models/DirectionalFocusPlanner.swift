@@ -1,7 +1,7 @@
 import CoreGraphics
 
 /// Picks the window to focus in a direction from where windows sit. yabai only finds neighbours
-/// among tiled windows, so floating grids (Windows picker, Templates) need this. Frames use
+/// among tiled windows, so floating grids (Window Picker, Templates) need this. Frames use
 /// yabai's top-left origin.
 enum DirectionalFocusPlanner {
     /// `windows` run front to back. A window hidden behind ones in front of it (checked on a 5×5 grid

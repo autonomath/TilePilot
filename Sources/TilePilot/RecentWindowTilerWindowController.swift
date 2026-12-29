@@ -36,7 +36,7 @@ final class RecentWindowTilerWindowController: NSWindowController, NSWindowDeleg
             backing: .buffered,
             defer: false
         )
-        panel.title = "Windows picker"
+        panel.title = "Window Picker"
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.level = .floating

@@ -174,9 +174,10 @@ func buildFeatureControlRows(from baseRows: [UnifiedControlRow]) -> [FeatureCont
     }
 }
 
-/// Layout actions have a set order, and Work Sets go one set at a time. Other categories go by
-/// name, with TilePilot's own actions ahead of other skhdrc lines.
+/// Tools and layout actions have a set order, and Work Sets go one set at a time. Other categories
+/// go by name, with TilePilot's own actions ahead of other skhdrc lines.
 func featureControlRowSortPriority(_ row: FeatureControlRow) -> Int {
+    if let tool = TilePilotTool(row.featureID) { return TilePilotTool.allCases.firstIndex(of: tool) ?? 0 }
     if row.group == .workSets, let featureID = row.featureID {
         if let id = workSetID(from: featureID) ?? workSetIDForAssignWindowFeature(from: featureID) {
             return 1 + (workSets.firstIndex { $0.id == id } ?? workSets.count)
@@ -191,7 +192,6 @@ func featureControlRowSortPriority(_ row: FeatureControlRow) -> Int {
         case "screen.bring-floating-front": return 25
         case "screen.grid-floating": return 30
         case "screen.grid-auto-tiled": return 40
-        case "screen.pick-windows-to-tile": return 45
         case "screen.undo-arrangement": return 46
         case "screen.redo-arrangement": return 47
         case "screen.balance-current-desktop": return 50

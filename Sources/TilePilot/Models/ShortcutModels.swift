@@ -100,7 +100,7 @@ struct DirectionalShortcutBinding: Identifiable, Sendable {
 
 /// The categories in Actions & Shortcuts, in the order they appear.
 enum UnifiedControlGroup: String, CaseIterable, Sendable {
-    case soloWindow
+    case tools
     case tilingLayout
     case focusedWindow
     case templates
@@ -112,7 +112,7 @@ enum UnifiedControlGroup: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .soloWindow: return "Solo Window"
+        case .tools: return "Tools"
         case .tilingLayout: return "Arrange Windows"
         case .focusedWindow: return "Focused Window"
         case .templates: return "Templates"
@@ -127,12 +127,12 @@ enum UnifiedControlGroup: String, CaseIterable, Sendable {
     /// What's inside, in a few words, so a closed category says whether to open it.
     var summary: String {
         switch self {
-        case .soloWindow: return "Center one window, cover the rest"
+        case .tools: return "Features with their own window or mode"
         case .tilingLayout: return "Grids, tiles, and floating"
         case .focusedWindow: return "Float, fill, or keep on top"
         case .templates: return "Your saved floating layouts"
         case .workSets: return "Windows grouped by task"
-        case .desktops: return "Switch desktops, MegaMap, Work Area"
+        case .desktops: return "Switch desktops or move windows there"
         case .keyboardTiling: return "i3-style keys to focus, move, and resize"
         case .tilePilot: return "Open, set up, change a shortcut"
         case .custom: return "Other lines in your skhdrc"
@@ -141,7 +141,7 @@ enum UnifiedControlGroup: String, CaseIterable, Sendable {
 
     var systemImage: String {
         switch self {
-        case .soloWindow: return "rectangle.center.inset.filled"
+        case .tools: return "wrench.and.screwdriver"
         case .tilingLayout: return "square.grid.3x3"
         case .focusedWindow: return "macwindow"
         case .templates: return "rectangle.3.offgrid"
@@ -156,6 +156,64 @@ enum UnifiedControlGroup: String, CaseIterable, Sendable {
     var sortRank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
+/// A feature with its own window or mode, in the order Tools lists them. Raw values are feature IDs.
+/// The right-click menu always has all of them, so they can't be pinned.
+enum TilePilotTool: String, CaseIterable, Sendable {
+    case soloWindow = "action.solo-window"
+    case windowPicker = "screen.pick-windows-to-tile"
+    case megamap = "app.open-megamap"
+    case workArea = "app.toggle-work-area"
+    case holdToMove = "app.toggle-hold-to-move"
+
+    init?(_ featureID: FeatureControlID?) {
+        guard let featureID else { return nil }
+        self.init(rawValue: featureID.rawValue)
+    }
+
+    var featureID: FeatureControlID { FeatureControlID(rawValue: rawValue) }
+
+    /// What it does, short enough to stay in view.
+    var summary: String {
+        switch self {
+        case .soloWindow: return "Centers one window and covers the rest"
+        case .windowPicker: return "Arranges only the windows you choose"
+        case .megamap: return "Shows every desktop at once"
+        case .workArea: return "Keeps windows in part of a display"
+        case .holdToMove: return "Moves or resizes the window under the pointer without a click"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .soloWindow: return "rectangle.center.inset.filled"
+        case .windowPicker: return "checklist"
+        case .megamap: return "map"
+        case .workArea: return "rectangle.inset.filled"
+        case .holdToMove: return "hand.point.up.left"
+        }
+    }
+
+    var helpTopic: ContextHelpTopic {
+        switch self {
+        case .soloWindow: return .soloWindow
+        case .windowPicker: return .windowPicker
+        case .megamap: return .megamap
+        case .workArea: return .workArea
+        case .holdToMove: return .holdToMove
+        }
+    }
+
+    /// The tab with its settings. Nil for a tool that opens a window of its own.
+    var settingsTab: TilePilotTab? {
+        switch self {
+        case .soloWindow: return .appearance
+        case .windowPicker, .megamap: return nil
+        case .workArea: return .workArea
+        case .holdToMove: return .windowBehavior
+        }
+    }
+}
+
 struct ShortcutsCatalogSection: Identifiable, Sendable {
     let group: UnifiedControlGroup
     let items: [ShortcutsDisplayItem]
@@ -163,13 +221,16 @@ struct ShortcutsCatalogSection: Identifiable, Sendable {
     var id: String { group.rawValue }
 }
 
-/// Which sections of Actions & Shortcuts are open, saved as a comma-separated list. All start closed.
+/// Which sections of Actions & Shortcuts are open, saved as a comma-separated list. Tools start
+/// open, so for them the list says when they were closed. The others start closed.
 struct ExpandedShortcutSections: RawRepresentable, Equatable, Sendable {
     static let defaultsKey = "TilePilot.expandedShortcutSections"
     static let rightClickMenuID = "rightClickMenu"
     static let shortcutSettingsID = "shortcutSettings"
-    /// Solo Window is always in view, so it has nothing to open.
-    static let all = Self(rawValue: ([rightClickMenuID, shortcutSettingsID] + UnifiedControlGroup.allCases.filter { $0 != .soloWindow }.map(\.rawValue)).joined(separator: ","))
+    static let toolsID = UnifiedControlGroup.tools.rawValue
+    private static let closedToolsID = "closedTools"
+    static let all = Self(rawValue: ([rightClickMenuID, shortcutSettingsID] + UnifiedControlGroup.allCases.filter { $0 != .tools }.map(\.rawValue)).joined(separator: ","))
+    static let none = Self(rawValue: closedToolsID)
 
     var ids: Set<String>
 
@@ -180,9 +241,14 @@ struct ExpandedShortcutSections: RawRepresentable, Equatable, Sendable {
     var rawValue: String { ids.sorted().joined(separator: ",") }
 
     subscript(id: String) -> Bool {
-        get { ids.contains(id) }
+        get { id == Self.toolsID ? !ids.contains(Self.closedToolsID) : ids.contains(id) }
         set {
-            if newValue { ids.insert(id) } else { ids.remove(id) }
+            switch (id == Self.toolsID, newValue) {
+            case (true, true): ids.remove(Self.closedToolsID)
+            case (true, false): ids.insert(Self.closedToolsID)
+            case (false, true): ids.insert(id)
+            case (false, false): ids.remove(id)
+            }
         }
     }
 

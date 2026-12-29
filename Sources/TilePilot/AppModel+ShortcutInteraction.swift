@@ -69,7 +69,8 @@ func buildPinnedShortcutContextItems(
 ) -> [PinnedShortcutContextItem] {
     var items: [PinnedShortcutContextItem] = []
 
-    items.append(contentsOf: pinnedFeatureRows.map(PinnedShortcutContextItem.feature))
+    // The menus have the tools anyway, so one pinned earlier would show twice.
+    items.append(contentsOf: pinnedFeatureRows.filter { TilePilotTool($0.featureID) == nil }.map(PinnedShortcutContextItem.feature))
     items.append(contentsOf: pinnedDirectionalBindings.map { PinnedShortcutContextItem.directional(group: $0.group, bindings: $0.bindings) })
 
     let nonFeaturePinnedShortcuts = pinnedEntries.filter { featureControlRow(forShortcutEntry: $0)?.featureID == nil }
