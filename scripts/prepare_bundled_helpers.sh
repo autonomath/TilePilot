@@ -97,7 +97,9 @@ download_if_needed() {
   local url="$1"
   local destination="$2"
   if [[ ! -f "$destination" ]]; then
-    curl -L --fail --silent --show-error "$url" -o "$destination"
+    # A download that breaks off must not pass for the file next time.
+    curl -L --fail --silent --show-error "$url" -o "$destination.part"
+    mv "$destination.part" "$destination"
   fi
 }
 

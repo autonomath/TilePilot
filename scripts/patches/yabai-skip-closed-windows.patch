@@ -1,11 +1,9 @@
 --- a/src/window_manager.c
 +++ b/src/window_manager.c
-@@ -1602,6 +1602,35 @@
-     }
- 
+@@ -1604,6 +1604,35 @@
      return space_list ? space_window_list_for_connection(space_list, space_count, application ? application->connection : 0, window_count, true) : NULL;
-+}
-+
+ }
+ 
 +//
 +// NOTE(TilePilot): Whether looking for an element id can lead to a window that the AX API left out.
 +// The AX API lists every open window on a visible space. Elsewhere, only a window that its application
@@ -33,23 +31,27 @@
 +    CFRelease(window_ref);
 +
 +    return result;
- }
- 
++}
++
  bool window_manager_add_existing_application_windows(struct space_manager *sm, struct window_manager *wm, struct application *application, int refresh_index)
-@@ -1649,11 +1678,14 @@
+ {
+     bool result = false;
+@@ -1648,12 +1677,15 @@
+             for (int i = 0; i < global_window_count; ++i) {
                  struct window *window = window_manager_find_window(wm, global_window_list[i]);
                  if (!window) {
-                     missing_window = true;
+-                    missing_window = true;
 -                    ts_buf_push(app_window_list, global_window_list[i]);
 +                    if (window_manager_can_resolve_window(global_window_list[i])) {
 +                        ts_buf_push(app_window_list, global_window_list[i]);
++                    } else {
++                        missing_window = true;
 +                    }
                  }
              }
  
 -            if (missing_window) {
-+            bool search_window = ts_buf_len(app_window_list) > 0;
-+            if (search_window) {
++            if (ts_buf_len(app_window_list) > 0) {
                  debug("%s: %s has %d windows that are not yet resolved, attempting workaround\n", __FUNCTION__, application->name, ts_buf_len(app_window_list));
  
                  //
@@ -58,7 +60,7 @@
              }
  
 -            if (ts_buf_len(app_window_list) > 0) {
-+            if (ts_buf_len(app_window_list) > 0 || (missing_window && !search_window)) {
++            if (ts_buf_len(app_window_list) > 0 || missing_window) {
                  debug("%s: workaround failed to resolve all windows for %s\n", __FUNCTION__, application->name);
                  buf_push(wm->applications_to_refresh, application);
              } else {
