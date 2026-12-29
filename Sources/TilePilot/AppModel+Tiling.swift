@@ -82,8 +82,9 @@ extension AppModel {
 
     /// Starts yabai unless it runs already. The first time, it explains the macOS prompt that follows.
     func startYabai() async -> Bool {
-        if RunningYabai.isRunning { return true }
+        // It answers before it has read yabairc.
         if let yabaiStartTask { return await yabaiStartTask.value }
+        if RunningYabai.isRunning { return true }
         let task = Task { await performYabaiStart() }
         yabaiStartTask = task
         let started = await task.value

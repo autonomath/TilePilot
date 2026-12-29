@@ -485,6 +485,10 @@ final class AppModel: ObservableObject {
     var desktopLayoutChangeCount = 0
     /// Tiling a desktop from scratch turns its tiling off for a moment, which is no change to undo.
     var desktopBeingTiled: Int?
+    /// What settings were before TilePilot changed them to tile a desktop, until yabai has them back.
+    var borrowedYabaiSettings: (yabai: pid_t, values: [String: String])?
+    /// The last Tile All, Float All, Floating Grid, or Retile & Balance, while it is under way.
+    var arrangement: (id: UUID, kind: DesktopArrangement, desktop: Int?, task: Task<Void, Never>)?
     var windowCommandTask: Task<CommandResult, Never>?
     var desktopSwitchTask: Task<Void, Never>?
     /// The focused window a command just sent to another desktop. Going there next takes it along.
@@ -887,6 +891,7 @@ final class AppModel: ObservableObject {
         if layoutChanges == desktopLayoutChangeCount, await yabaiIsReadyToTile() {
             await applyPersistedDesktopTilingPreferencesIfNeeded(using: snapshot)
         }
+        if desktopBeingTiled == nil { await returnYabaiSettings() }
         await matchYabaiToTiling()
         await applyWorkAreaRuntimeIfNeeded(using: snapshot)
         if lastLiveStateContentSignature == contentSignature {

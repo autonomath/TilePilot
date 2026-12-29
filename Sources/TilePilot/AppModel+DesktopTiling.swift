@@ -317,8 +317,8 @@ extension AppModel {
         }
         // Whenever a window leaves or joins, yabai resizes the ones around it, and every app takes a
         // moment to follow. With tiling off, it only notes which windows float and moves nothing.
-        guard await runBestEffortYabaiCommand(["-m", "space", String(spaceIndex), "--layout", "float"], timeout: 1.5, log: true),
-              let before = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex) else {
+        guard let before = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex),
+              await runBestEffortYabaiCommand(["-m", "space", String(spaceIndex), "--layout", "float"], timeout: 1.5, log: true) else {
             return (0, packable.count)
         }
         // The last snapshot may be from before the windows were moved.
@@ -338,30 +338,39 @@ extension AppModel {
 
         let area = tilingAreaSize(spaceIndex: spaceIndex)
         let joining = TileJoinOrder.joining(packable.map(\.id), focused: before.first(where: \.hasFocus)?.id, in: area)
-        // Balancing after each window would move all the others every time.
-        let settings = await changeYabaiSettings([("auto_balance", "off"), ("window_insertion_point", "focused")])
-        for windowID in joining { await toggleFloating(windowID: windowID) }
+        await borrowYabaiSettings([
+            // Balancing after each window would move all the others every time.
+            ("auto_balance", "off"),
+            // These decide where a joining window goes.
+            ("window_insertion_point", "focused"), ("window_placement", "second_child"),
+        ])
+        // yabai tiles a window on the desktop with the keyboard, so stop once that is another one.
+        for windowID in joining where activeDesktopIndex == spaceIndex { await toggleFloating(windowID: windowID) }
         var joined = await tiledWindows(among: joining, spaceIndex: spaceIndex)
-        if joined.count < joining.count {
+        if let first = joined, first.count < joining.count {
             // An app that was busy gets a second chance.
-            let missed = Set(joining).subtracting(joined)
-            for window in packable where missed.contains(window.id) {
+            let missed = Set(joining).subtracting(first)
+            for window in packable where missed.contains(window.id) && activeDesktopIndex == spaceIndex {
                 _ = await setWindowFloatingSilently(window: window, shouldFloat: false)
             }
-            joined += await tiledWindows(among: joining.filter(missed.contains), spaceIndex: spaceIndex)
+            joined = first + (await tiledWindows(among: joining.filter(missed.contains), spaceIndex: spaceIndex) ?? [])
         }
-        let wanted = packable.map(\.id).filter(joined.contains)
-        for (one, other) in TileJoinOrder.swaps(joined: joined, wanted: wanted, in: area) {
-            await runBestEffortYabaiCommand(["-m", "window", String(one), "--swap", String(other)], timeout: 1.5, log: true)
+        if let joined {
+            let wanted = packable.map(\.id).filter(joined.contains)
+            for (one, other) in TileJoinOrder.swaps(joined: joined, wanted: wanted, in: area) {
+                await runBestEffortYabaiCommand(["-m", "window", String(one), "--swap", String(other)], timeout: 1.5, log: true)
+            }
         }
-        _ = await changeYabaiSettings(settings)
-        await runBestEffortYabaiCommand(["-m", "space", "--balance"], timeout: 1.5, log: true)
-        return (joined.count, packable.count - joined.count)
+        await returnYabaiSettings()
+        await runBestEffortYabaiCommand(["-m", "space", String(spaceIndex), "--balance"], timeout: 1.5, log: true)
+        // Without an answer, an app that hangs holds yabai up. It tiles the windows once it can.
+        let count = joined?.count ?? packable.count
+        return (count, packable.count - count)
     }
 
-    /// Those of these windows that have a tile, in the same order.
-    private func tiledWindows(among windowIDs: [Int], spaceIndex: Int) async -> [Int] {
-        let now = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex) ?? []
+    /// Those of these windows that have a tile, in the same order, or nil when yabai doesn't answer.
+    private func tiledWindows(among windowIDs: [Int], spaceIndex: Int) async -> [Int]? {
+        guard let now = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex) else { return nil }
         let tiles = Set(now.filter(\.hasNeighborTile).map(\.id))
         // A window that has the desktop to itself has no neighbor to tell by.
         let alone = tiles.isEmpty ? now.first { windowIDs.contains($0.id) && !$0.isFloating }?.id : nil
@@ -381,28 +390,45 @@ extension AppModel {
         return (resolvedWorkArea(for: display) ?? workAreaVisibleFrame(for: display) ?? workAreaDisplayFrame(for: display)).size
     }
 
-    /// Changes the yabai settings that differ, and returns what those were before.
-    private func changeYabaiSettings(_ settings: [(name: String, value: String)]) async -> [(name: String, value: String)] {
-        var before: [(name: String, value: String)] = []
+    /// Changes yabai settings for a moment and remembers what they were.
+    private func borrowYabaiSettings(_ settings: [(name: String, value: String)]) async {
+        guard let yabai = RunningYabai.pid else { return }
+        if borrowedYabaiSettings?.yabai != yabai { borrowedYabaiSettings = (yabai, [:]) }
         for (name, value) in settings {
             let result = await doctorService.runSupportCommand(yabaiCommand(["-m", "config", name], timeout: 1.0))
-            let current = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            let current = YabaiSetting.input(name, from: result.stdout)
             // An older yabai may not have the setting.
             guard result.isSuccess, !current.isEmpty, current != value else { continue }
-            if await runBestEffortYabaiCommand(["-m", "config", name, value], timeout: 1.0, log: false) {
-                before.append((name, current))
-            }
+            if borrowedYabaiSettings?.values[name] == nil { borrowedYabaiSettings?.values[name] = current }
+            await runBestEffortYabaiCommand(["-m", "config", name, value], timeout: 1.0, log: false)
         }
-        return before
+    }
+
+    /// Puts borrowed settings back. Those yabai doesn't take now get another try with the next look at
+    /// the windows.
+    func returnYabaiSettings() async {
+        guard let borrowed = borrowedYabaiSettings else { return }
+        // A new yabai has read its own settings.
+        guard borrowed.yabai == RunningYabai.pid else {
+            borrowedYabaiSettings = nil
+            return
+        }
+        for (name, value) in borrowed.values
+        where await runBestEffortYabaiCommand(["-m", "config", name, value], timeout: 1.0, log: false) {
+            borrowedYabaiSettings?.values[name] = nil
+        }
+        if borrowedYabaiSettings?.values.isEmpty == true { borrowedYabaiSettings = nil }
     }
 
     private func setWindowFloatingSilently(window: WindowState, shouldFloat: Bool) async -> Bool {
         // Without yabai every window floats.
         guard RunningYabai.isRunning else { return shouldFloat }
-        if let current = await queryRuntimeWindow(windowID: window.id)?.isFloating, current == shouldFloat {
-            return true
-        }
-
+        let answer = await doctorService.runSupportCommand(
+            yabaiCommand(["-m", "query", "--windows", "--window", String(window.id)], timeout: 1.0)
+        )
+        // While yabai is held up, toggling could just as well undo what is right.
+        guard answer.errorType != .timeout else { return false }
+        if let current = Self.runtimeWindow(in: answer), current.isFloating == shouldFloat { return true }
         return await toggleWindowFloatingSilently(window: window)
     }
 
@@ -432,11 +458,13 @@ extension AppModel {
     }
 
     func queryRuntimeWindow(windowID: Int) async -> RuntimeLayoutWindow? {
-        let result = await doctorService.runSupportCommand(
+        Self.runtimeWindow(in: await doctorService.runSupportCommand(
             yabaiCommand(["-m", "query", "--windows", "--window", String(windowID)], timeout: 1.0)
-        )
-        guard result.isSuccess, let data = result.stdout.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(RuntimeLayoutWindow.self, from: data)
+        ))
+    }
+
+    private static func runtimeWindow(in answer: CommandResult) -> RuntimeLayoutWindow? {
+        answer.isSuccess ? try? JSONDecoder().decode(RuntimeLayoutWindow.self, from: Data(answer.stdout.utf8)) : nil
     }
 
     @discardableResult

@@ -1,6 +1,6 @@
 import Foundation
 
-private enum VisibleWindowsLayoutOperation {
+enum DesktopArrangement {
     case floatAll
     case tileAll
     case gridFloating
@@ -9,28 +9,31 @@ private enum VisibleWindowsLayoutOperation {
 
 @MainActor
 extension AppModel {
-    func setVisibleWindowsFloatingCurrentDesktop() {
-        Task { [weak self] in
-            await self?.applyVisibleWindowsLayoutOperation(.floatAll)
-        }
-    }
+    func setVisibleWindowsFloatingCurrentDesktop() { arrangeCurrentDesktop(.floatAll) }
 
-    func setVisibleWindowsTiledCurrentDesktop() {
-        Task { [weak self] in
-            await self?.applyVisibleWindowsLayoutOperation(.tileAll)
-        }
-    }
+    func setVisibleWindowsTiledCurrentDesktop() { arrangeCurrentDesktop(.tileAll) }
 
-    func applyFloatingGridToCurrentDesktop() {
-        Task { [weak self] in
-            await self?.applyVisibleWindowsLayoutOperation(.gridFloating)
-        }
-    }
+    func applyFloatingGridToCurrentDesktop() { arrangeCurrentDesktop(.gridFloating) }
 
-    func rebuildTileLayoutCurrentDesktop() {
-        Task { [weak self] in
-            await self?.applyVisibleWindowsLayoutOperation(.rebuildTileLayout)
-        }
+    func rebuildTileLayoutCurrentDesktop() { arrangeCurrentDesktop(.rebuildTileLayout) }
+
+    /// One arrangement after the other, each starting from what the last one left.
+    private func arrangeCurrentDesktop(_ kind: DesktopArrangement) {
+        let desktop = activeDesktopIndex
+        // Holding the keys asks again and again.
+        guard arrangement?.kind != kind || arrangement?.desktop != desktop else { return }
+        let previous = arrangement?.task
+        let id = UUID()
+        arrangement = (id, kind, desktop, Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            if previous != nil { await self.refreshLiveState() }
+            // Whoever has gone to another desktop since didn't mean that one.
+            if previous == nil || self.activeDesktopIndex == desktop {
+                await self.applyVisibleWindowsLayoutOperation(kind)
+            }
+            if self.arrangement?.id == id { self.arrangement = nil }
+        })
     }
 
     /// Solo Window ends before anything arranges the windows. The invisible tile it keeps would take
@@ -39,7 +42,7 @@ extension AppModel {
         if await soloWindow.end() { await refreshLiveState() }
     }
 
-    private func applyVisibleWindowsLayoutOperation(_ operation: VisibleWindowsLayoutOperation) async {
+    private func applyVisibleWindowsLayoutOperation(_ operation: DesktopArrangement) async {
         if let windowControlDisabledReason {
             lastErrorMessage = windowControlDisabledReason
             lastActionMessage = nil
@@ -57,6 +60,11 @@ extension AppModel {
             guard await startYabai() else { return }
             await refreshLiveState()
             guard let refreshed = await currentDesktopVisibleWindowsForBulkLayout() else { return }
+            guard refreshed.spaceIndex == state.spaceIndex else {
+                lastErrorMessage = "Desktop \(state.spaceIndex) wasn’t tiled, because you went to another one meanwhile."
+                lastActionMessage = nil
+                return
+            }
             state = refreshed
         }
         let totalVisibleCount = state.windows.count
@@ -92,7 +100,7 @@ extension AppModel {
         case .gridFloating:
             let floatResult = await stopTilingDesktop(state.spaceIndex, windows: state.windows)
             await refreshLiveState()
-            guard let refreshed = await currentDesktopVisibleWindowsForBulkLayout() else { return }
+            guard let refreshed = await currentDesktopVisibleWindowsForBulkLayout(), refreshed.spaceIndex == state.spaceIndex else { return }
             state = refreshed
             let gridResult = await applyGridFrames(
                 to: state.windows.filter { $0.isRuntimeManageable },
@@ -113,9 +121,8 @@ extension AppModel {
             )
 
         case .tileAll, .rebuildTileLayout:
-            // Holding the keys asks again and again.
-            guard desktopBeingTiled == nil else { return }
-            if operation == .tileAll, !tilingEligibleWindows.contains(where: \.isRuntimeManageable) {
+            // yabai never tiles TilePilot's own windows.
+            if operation == .tileAll, !tilingEligibleWindows.contains(where: { $0.isRuntimeManageable && $0.pid != Int(getpid()) }) {
                 // Windows that open later tile.
                 guard await setDesktopLayout("bsp", spaceIndex: state.spaceIndex) else { return }
             }
@@ -265,7 +272,7 @@ extension AppModel {
     }
 
     private func finishVisibleWindowsLayoutOperation(
-        _ operation: VisibleWindowsLayoutOperation,
+        _ operation: DesktopArrangement,
         totalVisibleCount: Int,
         updatedCount: Int,
         ruleExceptionCount: Int,
