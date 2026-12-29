@@ -20,12 +20,13 @@ is_newer() { [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail 
 
 sha256_of() { curl -fsSL "$1" | shasum -a 256 | cut -d' ' -f1; }
 
-# Arguments: helper, bundled version, new tag, release date, link, new pin lines.
+# Arguments: helper, bundled version, new tag, release date, link, new pin lines, what else to check.
 # shellcheck disable=SC2016 # the backticks are Markdown
 issue_body() {
     printf '%s %s came out on %s: %s\n\n' "$1" "$3" "$4" "$5"
     printf 'TilePilot bundles %s %s. To update, set these in `scripts/prepare_bundled_helpers.sh`:\n\n```sh\n%s\n```\n\n' "$1" "$2" "$6"
     printf 'Then update the version in `AGENTS.md` and `Tests/TilePilotTests/HelperStartFailureDiagnosisTests.swift`, build with `scripts/package_dev_app.sh`, and check window control and shortcuts on a Mac with SIP on before releasing.\n\n'
+    [[ -z "${7:-}" ]] || printf '%s\n\n' "$7"
     printf "Close this issue to skip this version; the monthly check won't open it again.\n"
 }
 
@@ -44,7 +45,7 @@ open_issue() {
 }
 
 check_yabai() {
-    local pinned release tag published version url pins
+    local pinned release tag published version commit url pins checks
     pinned="$(pin YABAI_VERSION)"
     release="$(gh api repos/asmvik/yabai/releases/latest --jq '.tag_name + " " + .published_at[:10]')"
     read -r tag published <<<"$release"
@@ -53,11 +54,15 @@ check_yabai() {
         echo "yabai: bundled $pinned, latest release $version"
         return
     fi
-    url="https://github.com/asmvik/yabai/releases/download/$tag/yabai-$tag.tar.gz"
+    # TilePilot builds yabai from source with a patch, so the ready-made program of a release won't do.
+    commit="$(gh api "repos/asmvik/yabai/commits/$tag" --jq '.sha')"
+    url="https://codeload.github.com/asmvik/yabai/tar.gz/refs/tags/$tag"
     pins="$(printf 'YABAI_VERSION="%s"\nYABAI_SOURCE_REVISION="%s"\nYABAI_SOURCE_URL="%s"\nYABAI_SOURCE_SHA256="%s"' \
-        "$version" "$tag" "$url" "$(sha256_of "$url")")"
+        "$version" "$commit" "$url" "$(sha256_of "$url")")"
+    # shellcheck disable=SC2016 # the backticks are Markdown
+    checks='Compare three things with the new source first: whether `scripts/patches/yabai-skip-closed-windows.patch` still applies and still makes sense, whether `YabaiSocket.swift` still matches `client_send_message` in `src/yabai.c`, and whether `TileJoinOrder.swift` still matches how `src/view.c` splits and balances.'
     open_issue "Bundle yabai $version" \
-        "$(issue_body yabai "$pinned" "$tag" "$published" "https://github.com/asmvik/yabai/releases/tag/$tag" "$pins")"
+        "$(issue_body yabai "$pinned" "$tag" "$published" "https://github.com/asmvik/yabai/releases/tag/$tag" "$pins" "$checks")"
 }
 
 check_skhd_zig() {
