@@ -161,7 +161,9 @@ It misses properties used only as `$name` in SwiftUI and methods macOS calls by 
 - **TilePilot** reads displays, desktops, and windows from the window server (`WindowServer`) and from apps through Accessibility (`WindowAttributeReader`), and acts on windows itself (`WindowControl`). No scripting addition or SIP change is involved.
 - **TilePilot** also listens for shortcuts (`ShortcutListener`): an event tap takes them first, and macOS hotkeys behind it cover password fields, except ⌥ or ⇧⌥ with a letter or digit, which types there.
 - **skhd.zig** runs as TilePilot's child for lines TilePilot can't listen for, or for all of them when picked in System. `scripts/prepare_bundled_helpers.sh` builds it, which takes about two minutes the first time.
-- **yabai** tiles. `AppModel+Tiling` starts it with the first tiled desktop and stops it five minutes after the last. Starting can take ten seconds with many apps open. `TilingNeed` holds the rules, including what keeps it running with nothing tiled.
+- **yabai** tiles. `AppModel+Tiling` starts it with the first tiled desktop and stops it five minutes after the last. Starting takes about a second. `TilingNeed` holds the rules, including what keeps it running with nothing tiled.
+
+`scripts/prepare_bundled_helpers.sh` builds yabai with `scripts/patches/yabai-skip-closed-windows.patch`. Without it, yabai looks for windows that apps closed but keep, with 32,767 tries per app, and starting took up to 49 seconds. Before moving to a new yabai version, check that the patch still applies and that `YabaiSocket` still matches `client_send_message` in `src/yabai.c`.
 
 Shortcuts find a `yabai` script of TilePilot's own first on their `PATH`, in `~/Library/Application Support/TilePilot/commands`, next to a link to skhd.zig for lines that press keys with `skhd -k`. It runs the real yabai while that answers and otherwise passes the command to TilePilot over `tilepilot.socket` in the same folder. Layout changes and desktop switches always go to TilePilot first, because it remembers which desktops are tiled and yabai can't switch desktops on macOS 27. Try one from a shell:
 
