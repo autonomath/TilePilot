@@ -199,11 +199,19 @@ Mini-map details:
 
 ### Actions & Shortcuts
 
-- More table-like than form-like.
-- Rows: pin, title and description, a shortcut recorder field, then fixed Test and Edit slots so every row lines up. No per-row category icons; the section header names the category.
-- The top pinned section mirrors the right-click menu and is explicitly named `Right-Click Menu`; its header holds the ⓘ and the `Reorder…` button.
-- Pinned section headers are opaque so rows don't show through while scrolling.
-- Many rows use small semantic chips for state such as pinned or default.
+- A directory of categories, all closed at first, that fits the window without scrolling. Open ones are remembered.
+- Category headings are larger than anything inside them (15 pt semibold over 13 pt rows), with an accent-colored icon, a few words on what's inside, and a count. Clicking anywhere on a heading opens or closes it.
+- Solo Window is a tinted card above the categories, always in view, with its shortcut and a link to its settings in Appearance.
+- Rows are one 30 pt line: pin, short name, shortcut recorder field, Run. Names, shortcuts, and heading summaries share columns, so everything lines up down the page.
+- Nothing on a row is a sentence. The description and the link to the skhdrc line appear at the end of the row while the pointer is over it.
+- Under Templates and Work Sets, rows leave out what the heading already says: the template's own name, `Activate Writing`.
+- `Keyboard-Only Tiling` has one row each for Focus, Move, Swap, and Resize, with a recorder per direction. `Go to Desktop` and `Move Window to Desktop` work the same way, one recorder per desktop.
+- `Your Own Shortcuts` holds skhdrc lines TilePilot doesn't recognize, named by what they run.
+- `Shortcut Settings`, second in the list, holds what applies to every shortcut: apps where they are off, as chips with an Add App menu, ⌘Q twice as a switch, and remapped keys as pairs of recorder fields.
+- A shortcut's own options open in a sheet from the ⋯ on its row or by right-clicking its keys: pressed once, twice, or followed by another key, and the apps it works in. A row that doesn't work everywhere says so in a small tag after Run.
+- The first category mirrors the right-click menu and is explicitly named `Right-Click Menu`; its heading holds the ⓘ and the `Reorder…` button. `Pin More Shortcuts…` opens the page with it open.
+- Search shows matching rows with their categories open. Names, categories, and shortcuts come first; descriptions count only when nothing else matches.
+- Messages appear below the list so rows don't move under the pointer.
 - First-class actions include dynamic template apply actions and Work Set actions.
 - `Pick Windows to Tile...` belongs with layout actions and should stay discoverable from this surface.
 
@@ -352,15 +360,15 @@ Badge behavior:
   - `Run Guided Setup`
   - `Enable Screen Recording`
   - `Pin More Shortcuts...`
-  - `Float Windows on This Desktop`
+  - `Float All Windows`
   - `Pick Windows to Tile...`
   - `Floating Grid`
   - `Tile Work Set`
   - `Apply Template`
   - `Launch Missing Apps`
   - `Never Auto-Tile App`
-  - `Retile and Rebalance Windows`
-- When scope matters, labels use `on This Desktop` rather than abstract terms like `visible`.
+  - `Retile & Balance`
+- Action names are 30 characters or fewer. When scope matters, the description says `on this desktop` rather than abstract terms like `visible`.
 - Important buttons are expected to be visibly prominent. Tiny faint CTA text is contrary to the current direction.
 - If a feature may be hard to discover, the UI names the entry literally:
   - `Right-Click Menu`
@@ -419,7 +427,8 @@ Visual primitives:
   - fullscreen dialog or backdrop junk should not create giant overlays
   - hovering app icons should visibly strengthen window outlines
 - Shortcuts:
-  - pinned right-click menu items and `Actions & Shortcuts` names and order should stay aligned
+  - pinned right-click menu items and `Actions & Shortcuts` should use the same names
+  - reordering the right-click menu should not move rows inside the categories, and should survive a relaunch
   - the `Right-Click Menu` section should remain part of the same page scroll as the full catalog
 - Setup:
   - guided setup should remain the primary recovery path when essentials are missing

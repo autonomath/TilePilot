@@ -10,21 +10,21 @@
 
 ## 1) Product Summary
 
-TilePilot is a native macOS menu bar app that makes `yabai` + `skhd` practical for daily use through:
+TilePilot is a native macOS menu bar app for controlling windows and desktops, through:
 - live visibility into desktops and windows
 - click-first actions
 - safe config management
 - guided setup and recovery
 
 ### North Star
-- Keep `yabai` and `skhd` as the runtime engine.
+- TilePilot lists, moves, and focuses windows and listens for shortcuts itself. `yabai` only tiles, and runs only while something is tiled. `skhd.zig` is a fallback for shortcuts.
 - Make the product usable without terminal-first habits.
 - Prefer truthful degraded states over optimistic but wrong UI.
 - Use user language first: desktops, windows, floating, tiled, right-click menu.
 
 ### Locked Product Decisions
 - End users should not need Homebrew or Xcode Command Line Tools.
-- TilePilot ships bundled `yabai` and `skhd` helpers and installs/manages them per-user.
+- TilePilot ships a bundled `yabai` and installs/manages it per-user. It also ships `skhd.zig`, which it runs only for shortcuts it can't listen for, or when the user picks it.
 - Guided Setup is the primary onboarding and recovery flow.
 - Unsupported scripting-addition / SIP-dependent features are not part of the supported product path.
 - MegaMap screenshots are memory-only. They are not persisted to disk.
@@ -60,7 +60,7 @@ TilePilot is a native macOS menu bar app that makes `yabai` + `skhd` practical f
   - covers helper install, helper services, Accessibility, Start at Login, Mission Control review, and optional Screen Recording for MegaMap
 - Live state:
   - displays, desktops, windows
-  - degraded-mode handling when `yabai` is unavailable or unreliable
+  - read from macOS directly, with tiling state from `yabai` while it runs
   - desktop overlays and mini-map views
 - MegaMap:
   - screenshot-based desktop view
@@ -73,13 +73,15 @@ TilePilot is a native macOS menu bar app that makes `yabai` + `skhd` practical f
   - app rules
   - hover focus
   - cursor follows focus
-  - yabai mouse dragging/drop settings
+  - what dropping one tiled window on another does
   - global tiling spacing controls
 - Unified actions and shortcuts:
   - feature-backed actions
   - imported `skhdrc` entries
   - pinning to the right-click menu
-  - shortcut recording and editing
+  - shortcut recording and editing, including mouse buttons
+  - a shortcut can be pressed twice, followed by a second key, or limited to some apps
+  - apps where every shortcut is off, ⌘Q twice to quit, and keys that press other keys
 - Pick Windows to Tile:
   - first-class action in `Actions & Shortcuts`
   - current-desktop recent-window picker
@@ -117,11 +119,11 @@ TilePilot is a native macOS menu bar app that makes `yabai` + `skhd` practical f
 
 ## 2.2 Important Recent Behavior Decisions
 - Main layout actions now use outcome-based naming:
-  - `Float All Windows on This Desktop`
-  - `Tile All Windows on This Desktop`
-  - `Arrange Windows into a Floating Grid`
-  - `Retile Windows into a Balanced Tiled Layout`
-- `Rebalance Tiled Window Sizes`
+  - `Float All Windows`
+  - `Tile All Windows`
+  - `Floating Grid`
+  - `Retile & Balance`
+- `Rebalance Tile Sizes`
 - `Pick Windows to Tile...`
   - chooses a subset first, then applies Floating Grid or a compatible Template to that subset
 - Legacy `Auto Layout` naming is no longer a primary concept.
@@ -162,7 +164,8 @@ TilePilot is a native macOS menu bar app that makes `yabai` + `skhd` practical f
 
 ## 3.2 Live State and Degraded Truthfulness
 - TilePilot must prefer correct live state over stale or optimistic assumptions.
-- If `yabai` is unavailable or unreliable, the UI must say so directly and route users to Guided Setup or recovery actions.
+- `yabai` being off is normal while nothing is tiled. If a desktop is set to tile and `yabai` doesn't answer, the UI must say so and offer to start it.
+- Without Accessibility access for TilePilot, the UI must say that windows can't be moved and route users to Guided Setup.
 - Windows shown in maps/overlays should exclude obvious junk surfaces when the cleanup setting is enabled:
   - minimized windows
   - app-hidden windows
@@ -196,9 +199,17 @@ TilePilot is a native macOS menu bar app that makes `yabai` + `skhd` practical f
   - imported shortcuts
   - right-click menu pinning
 - User-facing action naming must describe outcomes, especially final floating vs tiled state.
+- Action names are short, never sentences. What an action does shows while the pointer is over its row.
+- Actions are grouped into categories that open and close and start closed. Category headings are larger than the rows inside.
+- Solo Window stays in view above the categories.
+- Direction keys for focus, move, swap, and resize are one category, `Keyboard-Only Tiling`, with one row each.
 - The right-click menu should be curated around frequent actions and clearly represented in-app.
 - Legacy shortcut/script entries should resolve to current user-facing names where TilePilot can confidently map them.
-- Unknown custom commands may remain visible, but should not degrade the clarity of first-class actions.
+- Unknown custom commands stay together in `Your Own Shortcuts`, apart from first-class actions.
+- `Shortcut Settings` holds what applies to every shortcut. Options of a single shortcut open from its row.
+- Everything about shortcuts is saved in `skhdrc`, in a form skhd.zig can read too.
+- All shortcut options are off by default. A shortcut nobody changed works as it did.
+- While a shortcut waits for its next press, a short reminder says what to press.
 - The recent-window picker must be represented as a first-class action:
   - shortcut-assignable
   - pinnable to the right-click menu
@@ -237,7 +248,7 @@ TilePilot is a native macOS menu bar app that makes `yabai` + `skhd` practical f
   - desktop tiling
   - app rules/defaults
   - focus/cursor behavior
-  - yabai mouse drag/drop behavior
+  - mouse drop behavior for tiled windows
 - `Appearance` owns visual and layout presentation controls:
   - badges
   - outline overlay
@@ -349,11 +360,7 @@ Why:
 - It improves discoverability without expanding setup complexity
 
 ## 5.2 Priority 2 - Actions & Shortcuts Curation
-- Tighten grouping and reduce wording drift
-- Distinguish clearly between:
-  - first-class TilePilot actions
-  - imported custom shortcuts
-  - legacy aliases
+- Distinguish legacy aliases from first-class TilePilot actions
 - Add better descriptions/examples for high-value layout actions and mouse controls
 - Keep the recent-window picker prominent as the bridge between manual selection and keyboard-triggered tiling
 - Keep right-click menu editing obvious and bounded

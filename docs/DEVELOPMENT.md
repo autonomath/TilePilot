@@ -5,12 +5,6 @@
 - GUI and design context: `docs/GUI_DESIGN_CONTEXT.md`
 - Product requirements: `PRD.md`
 
-## Breaking Shortcut Change (Directional Cluster)
-
-As of 2026-02-26, TilePilot's recommended directional shortcut layout is `IJKL` (instead of `HJKL`) for focus/move/resize patterns.
-
-If you are testing against an older local setup that still uses `HJKL`, expect mismatches in screenshots, docs, and shortcut-learning UI until `skhdrc` is updated.
-
 ## Build
 
 ```bash
@@ -116,6 +110,8 @@ security find-identity -v -p codesigning
 
 Developer ID signing alone is not enough to avoid Gatekeeper warnings. Release artifacts must also be notarized.
 
+`scripts/TilePilot.entitlements` lets the commands in shortcuts control other apps. They run as part of TilePilot, and without it macOS refuses them without asking.
+
 ## Config Markers
 
 TilePilot-managed blocks use:
@@ -136,33 +132,39 @@ For each release that changes defaults:
    - `Reset to Release Defaults` reapplies latest profile.
 5. Put behavior-impacting defaults changes in release notes.
 
-## Scripting Addition / SIP Support Notes (for TilePilot UX)
+## Rehearsing Installs and Updates
 
-Desktop shortcuts that feel "basic" to users often depend on `yabai`'s scripting addition, including:
-- desktop switching (e.g. `Option + 1`)
-- moving a window to another desktop (e.g. `Shift + Option + 1`)
+Copy the packaged app, give the copy another bundle ID, take out its URL scheme, and run it with a made-up home folder:
 
-If those shortcuts fail but `skhd` is clearly firing, check for errors like:
-- `cannot focus space due to an error with the scripting-addition.`
+```bash
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.example.rehearsal" -c "Delete :CFBundleURLTypes" Copy.app/Contents/Info.plist
+codesign --force --deep --sign - Copy.app
+open -n -g --env CFFIXED_USER_HOME=/private/tmp/home Copy.app --args --tilepilot-login-launch
+```
 
-### Why TilePilot treats this as core UX now
+The variable moves files, not preferences, so never use the real bundle ID. Put an older version's files in the folder first to rehearse an update. The copy has no Accessibility access. Remove it afterwards with `lsregister -u` and `defaults delete`.
 
-Even though scripting-addition setup is technically an advanced `yabai` capability, the user-visible features it unlocks (switching desktops / moving windows between desktops) are common workflows. TilePilot Health/Setup should surface this as a core capability, not hide it behind "advanced features" wording.
+## Unused Code
 
-### Version-specific command reality
+[Periphery](https://github.com/peripheryapp/periphery) finds it. It needs an index from Xcode's compiler, so run it on a copy of the project:
 
-Do not assume a single scripting-addition install command exists across all `yabai` versions.
+```bash
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+swift build --build-system native --build-tests --enable-index-store
+periphery scan --skip-build --index-store-path .build/debug/index/store
+```
 
-Examples:
-- `yabai v7.1.17` exposes `--load-sa` and `--uninstall-sa`
-- some guides/versions reference separate `--install-sa` and `--load-sa`
+It misses properties used only as `$name` in SwiftUI and methods macOS calls by name.
 
-TilePilot's repair script should inspect `yabai --help` and choose the supported command automatically.
+## Who Does What
 
-### SIP guidance in docs/UI
+- **TilePilot** reads displays, desktops, and windows from the window server (`WindowServer`) and from apps through Accessibility (`WindowAttributeReader`), and acts on windows itself (`WindowControl`). No scripting addition or SIP change is involved.
+- **TilePilot** also listens for shortcuts (`ShortcutListener`): an event tap takes them first, and macOS hotkeys behind it cover password fields, except ⌥ or ⇧⌥ with a letter or digit, which types there.
+- **skhd.zig** runs as TilePilot's child for lines TilePilot can't listen for, or for all of them when picked in System. `scripts/prepare_bundled_helpers.sh` builds it, which takes about two minutes the first time.
+- **yabai** tiles. `AppModel+Tiling` starts it with the first tiled desktop and stops it five minutes after the last. Starting can take ten seconds with many apps open. `TilingNeed` holds the rules, including what keeps it running with nothing tiled.
 
-When documenting or surfacing fixes:
-- explain that SIP changes are a security tradeoff
-- explain that TilePilot cannot modify SIP itself
-- point users to Recovery Mode + official yabai documentation
-- explain that macOS updates may break scripting-addition support
+Shortcuts find a `yabai` script of TilePilot's own first on their `PATH`, in `~/Library/Application Support/TilePilot/commands`, next to a link to skhd.zig for lines that press keys with `skhd -k`. It runs the real yabai while that answers and otherwise passes the command to TilePilot over `tilepilot.socket` in the same folder. Layout changes and desktop switches always go to TilePilot first, because it remembers which desktops are tiled and yabai can't switch desktops on macOS 27. Try one from a shell:
+
+```bash
+"$HOME/Library/Application Support/TilePilot/commands/yabai" -m query --spaces
+```

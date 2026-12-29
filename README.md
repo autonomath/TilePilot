@@ -8,7 +8,7 @@ TilePilot is a native macOS productivity tool inspired by i3.
 
 **Website:** [autonomath.github.io/TilePilot](https://autonomath.github.io/TilePilot/) · **Download:** [latest release](https://github.com/autonomath/TilePilot/releases/latest)
 
-It helps regular Mac users move toward a predictable, keyboard-driven window workflow without starting from a terminal-first setup. Under the hood it uses `yabai` and `skhd`, but the product goal is broader than “make the helpers run”: TilePilot is meant to make an i3-style way of working feel learnable on macOS.
+It helps regular Mac users move toward a predictable, keyboard-driven window workflow without starting from a terminal-first setup. TilePilot moves windows and listens for your shortcuts itself, and `yabai` runs only while a desktop is tiled. The goal is to make an i3-style way of working feel learnable on macOS.
 
 ## What That Means
 
@@ -25,6 +25,7 @@ TilePilot is not trying to be a literal i3 clone on macOS. It is a practical tra
 ## What TilePilot Helps You Do
 
 - learn and run keyboard actions from a GUI before fully relying on memory
+- turn shortcuts off in some apps, press one twice or two in a row, use the side buttons of a mouse, and let one key press another
 - keep desktops and window state understandable through `Overview`, badges, and `MegaMap`
 - move or resize the window under the pointer by holding keys and moving the mouse, without clicking or aiming for the title bar
 - scrub between desktops with the mouse by holding a trigger and moving left or right
@@ -64,14 +65,15 @@ If you want to use TilePilot the way it is intended, the path looks like this:
   - draw the area per display, keep floating windows inside, allow exceptions, and show the menu bar at the top of the area
 - `Actions & Shortcuts`
   - the action catalog and shortcut learning surface
+  - categories that open and close, with Solo Window at the top and the i3-style direction keys under Keyboard-Only Tiling
   - record shortcuts, edit them, pin frequent ones to the right-click menu, and run the recent-window picker
 - `Keyboard Layers`
   - hold a trigger such as Tab or the right mouse button and press a second key to run an action
   - each trigger has its own keys, kept apart from the shortcuts in `Actions & Shortcuts`
   - each key opens a searchable action picker: windows, desktops, layouts, apps, macOS controls, URLs and files, typed text, Apple Shortcuts, and shell commands
 - `Appearance`
-  - controls visual feedback and tiling spacing
-  - badges, outlines, outline width and colors, screen edge padding, and gap between tiled windows, with a live preview
+  - previews window badges, outlines, colors, and tiled spacing
+  - sets separate gaps for tiled windows and Floating Grid
 - `Templates`
   - manages exact floating layouts for the current display shape
   - draw slots, split and duplicate them, import the current desktop layout, constrain slots to specific apps, and auto-fit the template when the display shape changes slightly
@@ -103,6 +105,8 @@ Each section has an ⓘ button beside its title that explains what it does, with
 
 ### Default Template Library
 
+New installs and `Restore All Default Settings` start with no gaps between windows in the starter templates, Floating Grid, and tiled layouts. Updates keep your saved templates and spacing. To change the grid gap without resetting anything, use `Appearance` → `Window Spacing` → `Gap in Floating Grid`.
+
 ![Default Template Library](docs/assets/template-mockup.png)
 
 ### Work Sets
@@ -129,17 +133,17 @@ Each section has an ⓘ button beside its title that explains what it does, with
 
 TilePilot now names layout actions by their outcome:
 
-- `Float All Windows on This Desktop`
+- `Float All Windows`
   - stops tiling the eligible windows on the current desktop so you can move and overlap them freely
-- `Tile All Windows on This Desktop`
+- `Tile All Windows`
   - tiles the eligible windows on the current desktop and leaves `Never Auto-Tile` apps floating
-- `Arrange Windows into a Floating Grid`
+- `Floating Grid`
   - places windows into a grid-like arrangement and leaves them floating
 - `Pick Windows to Tile...`
   - opens a picker for the current desktop's recent windows, lets you choose and reorder the set, previews the placement, and applies either Floating Grid or a saved Template
-- `Retile Windows into a Balanced Tiled Layout`
+- `Retile & Balance`
   - rebuilds the current desktop into a more even tiled layout
-- `Rebalance Tiled Window Sizes`
+- `Rebalance Tile Sizes`
   - redistributes space across the tiled windows that are already on the current desktop
 
 This naming is deliberate: the app should tell you where windows will end up, not force you to guess.
@@ -156,6 +160,14 @@ This naming is deliberate: the app should tell you where windows will end up, no
 - previews the final placement with app icons and numbered spots
 - in `Floating Grid`, fills spare cells by stretching nearby windows vertically instead of leaving holes
 - defaults to `Floating Grid`; `Template` applies selected windows to compatible saved template slots
+
+## Solo Window
+
+Right-click the TilePilot menu bar icon and choose **Solo Window**. The focused window moves to the center of its Work Area or visible screen at its current size. Press **Esc**, click the backdrop, or use the action again to return. New installs and resets use **⌃⌥F** (F for Focus). Existing setups can assign it in **Actions & Shortcuts → Solo Window** or **Keyboard Layers → Windows → Solo**.
+
+Hold **⌥** to peek. Switching windows on the same desktop puts the previous window back and brings the next one into Solo. **Appearance → Solo Window** controls these options, the backdrop color and opacity, and whether to cover other displays.
+
+Floating windows return to their original position and keep manual size changes. On a split desktop, TilePilot temporarily reserves the tile while you read. If it cannot reserve the tile, the window stays in place with the backdrop. If you resize the window so it no longer fits its original tile, it stays floating.
 
 ## Hold to Move & Resize
 
@@ -204,6 +216,8 @@ On a TV or a very wide display, the corners are far away and the menu bar sits a
 - `Floating Grid`, `Templates`, `Work Sets`, and `Fill Work Area` all use the same rectangle
 - `Apps Allowed Outside`, `Allow Outside`, and `Undo Last Fit` cover windows that should stay where they are
 
+In `Work Area` → `Background`, turn on `Hide desktop` to cover the selected display's wallpaper, icons, and widgets behind your windows. The color starts out black. Turning off the Work Area reveals the desktop again and keeps your color choice.
+
 Turn on `Show the menu bar at the top of the Work Area` to get the frontmost app's menus and that display's menu bar icons directly above your windows:
 
 - menus open right under the mirrored bar, and choosing an item uses the real menu, so the app you're working in stays in front
@@ -218,7 +232,8 @@ The Dock, notifications, and the real menu bar keep using the whole display, and
 
 ### Requirements
 
-- macOS 13+
+- macOS 13 or later
+- a Mac with Apple silicon
 
 ### Install
 
@@ -229,13 +244,14 @@ The Dock, notifications, and the real menu bar keep using the whole display, and
 
 ### First-Time Setup
 
-TilePilot ships with bundled `yabai` and `skhd` helpers and installs/manages them for you.
+macOS asks for one approval in Accessibility, for `TilePilot`, so it can see and move windows and take your shortcuts before other apps do.
+
+TilePilot includes `yabai` and installs and manages it for you. It asks for the same approval the first time you turn on tiling for a desktop. It stops again five minutes after the last tiled desktop floats, and everything else works without it. With many apps open, starting it can take ten seconds.
 
 Optional approvals depend on the features you use:
 
-- Accessibility only if macOS prompts for `TilePilot`, `yabai`, or `skhd`, if a focus/bring-to-front fallback does not work, or if you use the Work Area menu bar
 - Screen Recording only if you want real `MegaMap` screenshots instead of fallback previews, or menu bar icons that match the real ones
-- Start at Login if you want TilePilot available after sign-in
+- Start at Login so your shortcuts work as soon as you sign in. Updating from 0.4 turns it on if your shortcuts already started by themselves
 
 For the most predictable desktop-navigation behavior on macOS, review these Mission Control settings:
 
@@ -282,6 +298,12 @@ Advanced scripting-addition / SIP-dependent desktop-control workflows are intent
 TilePilot still exposes the underlying tools when you want them:
 
 - `Config Files` lets you edit `yabairc`, `skhdrc`, and referenced scripts directly.
+- Your shortcuts live in `~/.config/skhd/skhdrc`, a text file you can edit yourself. A line is keys and a command, as in `alt - j : yabai -m window --focus west`. It can also have a list of apps, keys in a row (`cmd - k, cmd - s : …`), mouse buttons (`mouse4 : …`), and keys that press others (`ctrl - h | left`). A line TilePilot can't read doesn't stop the others.
+- TilePilot includes `skhd.zig` for what it can't listen for itself, such as modes. You can also hand it every shortcut in `System`.
+- Shortcuts can keep using `yabai -m …` commands. While `yabai` is off, TilePilot carries out the window, desktop, and display commands and answers queries. Commands that rearrange tiles need a tiled desktop.
+- `yabai` keeps running when you need it for more than that: a `yabairc` that tiles by default, adds signals, or has rules that place windows, Hover Focus, a cursor that follows focus, or a shortcut only `yabai` can carry out, such as `yabai -m space --focus recent`.
+- Shortcuts that control other apps, for example with AppleScript, make macOS ask once per app whether TilePilot may.
+- A `yabai` you installed and run yourself is never stopped.
 - Legacy aliases are kept where compatibility matters, but the product surfaces use clearer outcome-based names.
 - `bootstrap.sh` is treated as a legacy reset helper, not a normal day-to-day layout action.
 
