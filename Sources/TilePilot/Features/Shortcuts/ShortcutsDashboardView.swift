@@ -1,15 +1,18 @@
 import AppKit
 import SwiftUI
 
-/// Every action and shortcut, in categories that open and close. A row is one line, a short
-/// name and its shortcut, and says what it does while the pointer is over it.
+/// The right-click menu's pins, then every action and shortcut in categories that open and close,
+/// then what applies to all shortcuts. A row is one line, a short name and its shortcut, and says
+/// what it does while the pointer is over it.
 struct ShortcutsDashboardView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(ExpandedShortcutSections.defaultsKey) private var expandedSections = ExpandedShortcutSections()
     @State private var searchText = ""
-    @State private var isReordering = false
     @State private var optionsEntry: ShortcutEntry?
-    @State private var reorderPinnedDraftIDs: [String] = []
+    /// The row a pin was clicked for, marked for a moment.
+    @State private var shownRowID: String?
+    /// Where to scroll once the page has what's there.
+    @State private var destination: String?
 
     var body: some View {
         NavigationStack {
@@ -20,11 +23,7 @@ struct ShortcutsDashboardView: View {
                     issuesCard
                 }
 
-                if isReordering, !isSearching {
-                    reorderPage
-                } else {
-                    catalog
-                }
+                catalog
 
                 // Below the list, so a message doesn't move the rows out from under the pointer.
                 shortcutFeedback
@@ -40,23 +39,6 @@ struct ShortcutsDashboardView: View {
             }
             .onAppear {
                 model.ensureShortcutPresentationCachesIfNeeded()
-            }
-            .onChange(of: searchText) { _ in
-                if isSearching {
-                    isReordering = false
-                }
-            }
-            .onChange(of: isReordering) { enabled in
-                if enabled {
-                    syncPinnedReorderDraft()
-                } else {
-                    reorderPinnedDraftIDs = []
-                }
-            }
-            .onChange(of: model.pinnedShortcutContextItems.map(\.id)) { _ in
-                if isReordering {
-                    syncPinnedReorderDraft()
-                }
             }
             .onDisappear {
                 model.stopShortcutRecording()
@@ -93,7 +75,7 @@ struct ShortcutsDashboardView: View {
             Button(expandedSections == .all ? "Collapse All" : "Expand All") {
                 expandedSections = expandedSections == .all ? .none : .all
             }
-            .disabled(isSearching || isReordering)
+            .disabled(isSearching)
         }
     }
 
@@ -145,21 +127,51 @@ struct ShortcutsDashboardView: View {
 
     private var catalog: some View {
         let sections = model.shortcutsCatalogSections(query: searchText)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                sections.first { $0.group == .tools }.map(categoryCard)
-                if !isSearching {
-                    rightClickMenuCard
-                    ShortcutSettingsCard(isExpanded: $expandedSections[ExpandedShortcutSections.shortcutSettingsID])
+        return ScrollViewReader { page in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !isSearching {
+                        RightClickMenuPanel(sections: sections) { show($0, in: sections) }
+                            .padding(.bottom, 6)
+                            .id(Self.pinsID)
+                    }
+                    ForEach(sections) { categoryCard($0) }
+                    if !isSearching {
+                        ShortcutSettingsCard(isExpanded: $expandedSections[ExpandedShortcutSections.shortcutSettingsID])
+                            .padding(.top, 6)
+                    } else if sections.isEmpty {
+                        EmptyStateView(title: "No matches", systemImage: "keyboard", message: "Try fewer or shorter words.")
+                    }
                 }
-                ForEach(sections.filter { $0.group != .tools }) { categoryCard($0) }
-                if isSearching, sections.isEmpty {
-                    EmptyStateView(title: "No matches", systemImage: "keyboard", message: "Try fewer or shorter words.")
-                }
+                // Clear of the scroll bar when macOS always shows it.
+                .padding(.trailing, 4)
             }
-            // Clear of the scroll bar when macOS always shows it.
-            .padding(.trailing, 4)
+            .onChange(of: destination) { id in
+                guard let id else { return }
+                withAnimation { page.scrollTo(id, anchor: id == Self.pinsID ? .top : .center) }
+                destination = nil
+            }
+            .onChange(of: model.editPinsRequests) { _ in
+                searchText = ""
+                destination = Self.pinsID
+            }
         }
+        .task(id: shownRowID) {
+            guard shownRowID != nil, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
+            withAnimation { shownRowID = nil }
+        }
+    }
+
+    private static let pinsID = "pins"
+    /// Not the row's own ID, which its pin has too.
+    private static func anchor(forRow id: String) -> String { "row.\(id)" }
+
+    /// Opens the row's category, goes there, and marks the row for a moment.
+    private func show(_ rowID: String, in sections: [ShortcutsCatalogSection]) {
+        guard let section = sections.first(where: { $0.items.contains { $0.id == rowID } }) else { return }
+        expandedSections[section.id] = true
+        shownRowID = rowID
+        destination = Self.anchor(forRow: rowID)
     }
 
     private func categoryCard(_ section: ShortcutsCatalogSection) -> some View {
@@ -169,7 +181,6 @@ struct ShortcutsDashboardView: View {
             systemImage: section.group.systemImage,
             helpTopic: section.group.helpTopic,
             count: section.items.count,
-            isTinted: section.group == .tools,
             isExpanded: isSearching ? .constant(true) : $expandedSections[section.id]
         ) {
             if let tab = section.group.editingTab, expandedSections[section.id] || isSearching {
@@ -178,28 +189,10 @@ struct ShortcutsDashboardView: View {
                     .help("In \(tab.title)")
             }
         } rows: {
-            ForEach(section.items) { catalogRow($0) }
-        }
-    }
-
-    private var rightClickMenuCard: some View {
-        let pinned = model.pinnedShortcutContextItems
-        return CatalogCard(
-            title: "Right-Click Menu",
-            summary: "Pinned actions on the menu bar icon and window badges",
-            systemImage: "pin.fill",
-            helpTopic: .rightClickMenu,
-            count: pinned.count,
-            isExpanded: $expandedSections[ExpandedShortcutSections.rightClickMenuID]
-        ) {
-            if pinned.count > 1, expandedSections[ExpandedShortcutSections.rightClickMenuID] {
-                reorderToggleButton
-            }
-        } rows: {
-            ForEach(pinned) { pinnedRow($0) }
-            CatalogNote {
-                Text("Use the pins to change Pinned Actions. Quick Settings and TilePilot controls stay in the menu.")
-                    .foregroundStyle(.secondary)
+            ForEach(section.items) { item in
+                catalogRow(item)
+                    .background(Color.accentColor.opacity(shownRowID == item.id ? 0.18 : 0))
+                    .id(Self.anchor(forRow: item.id))
             }
         }
     }
@@ -228,22 +221,6 @@ struct ShortcutsDashboardView: View {
             }
         case .desktopMoveFamily(let entries):
             desktopRow("Move Window to Desktop", entries, desktop: model.desktopMoveTarget(from:))
-        }
-    }
-
-    @ViewBuilder
-    private func pinnedRow(_ item: PinnedShortcutContextItem) -> some View {
-        switch item {
-        case .feature(let row):
-            if let tool = TilePilotTool(row.featureID) {
-                toolRow(tool, row)
-            } else {
-                actionRow(row, title: row.title)
-            }
-        case .directional(let group, let bindings):
-            directionRow(group, bindings, title: group.menuTitle)
-        case .shortcut(let entry):
-            actionRow(title: model.shortcutTitle(entry), description: model.shortcutSecondaryText(entry), featureID: nil, entry: entry, disabledReason: nil)
         }
     }
 
@@ -440,108 +417,6 @@ struct ShortcutsDashboardView: View {
             .fixedSize()
         }
     }
-
-    // MARK: Reordering the right-click menu
-
-    private var reorderPage: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 5) {
-                Label("Right-Click Menu", systemImage: "pin.fill")
-                    .font(CatalogMetrics.headingFont)
-                ContextHelpButton(topic: .rightClickMenu)
-                Text("Drag to reorder")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 6)
-                Spacer(minLength: 0)
-                reorderToggleButton
-            }
-            .padding(.horizontal, 8)
-
-            List {
-                ForEach(pinnedReorderItems) { item in
-                    HStack(spacing: 10) {
-                        Image(systemName: "line.3.horizontal")
-                            .foregroundStyle(.secondary)
-                        Text(pinnedTitle(item))
-                        Spacer(minLength: 8)
-                        Text(pinnedShortcut(item) ?? "")
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 8)
-                    .frame(maxWidth: .infinity, minHeight: CatalogMetrics.rowHeight)
-                    .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
-                    .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-                    .listRowSeparator(.hidden)
-                }
-                .onMove(perform: movePinnedReorderItems)
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-        }
-    }
-
-    private var reorderToggleButton: some View {
-        Button {
-            isReordering.toggle()
-        } label: {
-            if isReordering {
-                Label("Done", systemImage: "checkmark")
-            } else {
-                Label("Reorder…", systemImage: "arrow.up.arrow.down")
-            }
-        }
-        .controlSize(.small)
-        .help(isReordering ? "Finish reordering the right-click menu" : "Change the order of pinned items in the right-click menu")
-    }
-
-    private var pinnedReorderItems: [PinnedShortcutContextItem] {
-        let baseItems = model.pinnedShortcutContextItems
-        let byID = Dictionary(uniqueKeysWithValues: baseItems.map { ($0.id, $0) })
-        let ids = reorderPinnedDraftIDs.isEmpty ? baseItems.map(\.id) : reorderPinnedDraftIDs
-        return ids.compactMap { byID[$0] }
-    }
-
-    private func pinnedTitle(_ item: PinnedShortcutContextItem) -> String {
-        switch item {
-        case .feature(let row): return row.title
-        case .directional(let group, _): return group.menuTitle
-        case .shortcut(let entry): return model.shortcutTitle(entry)
-        }
-    }
-
-    private func pinnedShortcut(_ item: PinnedShortcutContextItem) -> String? {
-        switch item {
-        case .feature(let row): return row.assignedCombo.map { model.displayShortcutComboSymbols(from: $0) }
-        case .directional: return nil
-        case .shortcut(let entry): return model.displayShortcutComboSymbols(entry)
-        }
-    }
-
-    private func syncPinnedReorderDraft() {
-        let allIDs = model.pinnedShortcutContextItems.map(\.id)
-        let kept = reorderPinnedDraftIDs.filter(allIDs.contains)
-        reorderPinnedDraftIDs = kept + allIDs.filter { !kept.contains($0) }
-    }
-
-    private func movePinnedReorderItems(fromOffsets: IndexSet, toOffset: Int) {
-        var nextIDs = reorderPinnedDraftIDs
-        nextIDs.move(fromOffsets: fromOffsets, toOffset: toOffset)
-        guard nextIDs != reorderPinnedDraftIDs else { return }
-        reorderPinnedDraftIDs = nextIDs
-
-        let pinnedSet = Set(nextIDs)
-        var remainingPinned = nextIDs[...]
-        let mergedIDs = model.flatShortcutsItems().map(\.id).map { id in
-            if pinnedSet.contains(id), let replacement = remainingPinned.popFirst() {
-                return replacement
-            }
-            return id
-        }
-
-        model.applyShortcutsCustomOrderIDs(mergedIDs)
-        syncPinnedReorderDraft()
-    }
 }
 
 private extension UnifiedControlGroup {
@@ -588,7 +463,6 @@ struct CatalogCard<Accessory: View, Rows: View>: View {
     let systemImage: String
     let helpTopic: ContextHelpTopic?
     let count: Int
-    var isTinted = false
     @Binding var isExpanded: Bool
     @ViewBuilder let accessory: Accessory
     @ViewBuilder let rows: Rows
@@ -602,7 +476,7 @@ struct CatalogCard<Accessory: View, Rows: View>: View {
             }
         }
         .padding(.bottom, isExpanded ? 6 : 0)
-        .background(isTinted ? Color.accentColor.opacity(0.10) : Color.secondary.opacity(0.07))
+        .background(Color.secondary.opacity(0.07))
         .clipShape(RoundedRectangle(cornerRadius: CatalogMetrics.cornerRadius))
     }
 

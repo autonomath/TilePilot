@@ -40,7 +40,7 @@ struct WindowBadgeView: View {
         .contextMenu {
             Section("Pinned Actions") {
                 pinnedActions
-                Button("Edit Pins…") { model.openShortcutsDashboard() }
+                Button("Edit Pins…") { model.editPins() }
             }
 
             if !assignableWorkSets.isEmpty {

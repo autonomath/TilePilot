@@ -66,9 +66,9 @@ If you want to use TilePilot the way it is intended, the path looks like this:
   - draw the area per display, keep floating windows inside, allow exceptions, and show the menu bar at the top of the area
 - `Actions & Shortcuts`
   - the action catalog and shortcut learning surface
-  - categories that open and close, with TilePilot's tools at the top and the i3-style direction keys under Keyboard-Only Tiling
-  - `Tools` has the features with their own window or mode: Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move & Resize
-  - record and edit shortcuts. Tools start pinned. Use the pin beside each row to change both right-click menus, then use **Right-Click Menu → Reorder** to choose their order
+  - `Right-Click Menu`, at the top, shows what you've pinned in the menu's order. Drag a pin to move it, click it to see its shortcut, take it out with the ×, or pin more with **Add** or the pin beside any action. Tools start pinned
+  - below it, every action in categories that open and close. `Tools` has the features with their own window or mode: Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move & Resize. The i3-style direction keys are under Keyboard-Only Tiling
+  - record and edit shortcuts. `Shortcut Settings`, at the end, apply to all of them
 - `Keyboard Layers`
   - hold a trigger such as Tab or the right mouse button and press a second key to run an action
   - each trigger has its own keys, kept apart from the shortcuts in `Actions & Shortcuts`

@@ -678,7 +678,7 @@ final class StatusBarController: NSObject {
 
     @objc private func openShortcuts() {
         model.acknowledgeInitialStatusIfNeeded()
-        ExpandedShortcutSections.open(ExpandedShortcutSections.rightClickMenuID)
+        model.editPinsRequests += 1
         model.requestOpenTilePilotTab(.actions)
         onOpenTilePilot()
     }

@@ -204,13 +204,14 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - right-click menu pinning
 - User-facing action naming must describe outcomes, especially final floating vs tiled state.
 - Action names are short, never sentences. What an action does shows while the pointer is over its row.
+- What the user has pinned to the right-click menu comes first. It is their own selection and not a category, so it looks different and is always in view, in the menu's order, where pins can be moved, removed, and added.
 - Actions are grouped into categories that open and close. Category headings are larger than the rows inside.
 - Features with their own window or mode share the first category, `Tools`, with equal weight: Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move & Resize. It starts open, the others closed.
 - Direction keys for focus, move, swap, and resize are one category, `Keyboard-Only Tiling`, with one row each.
 - The menu bar icon separates Pinned Actions, contextual Undo & Redo, Quick Settings, and TilePilot controls. Quick Settings includes Desktop Scrub and a tiling switch that names and affects only the desktop with the keyboard.
 - Legacy shortcut/script entries should resolve to current user-facing names where TilePilot can confidently map them.
 - Unknown custom commands stay together in `Your Own Shortcuts`, apart from first-class actions.
-- `Shortcut Settings` holds what applies to every shortcut. Options of a single shortcut open from its row.
+- `Shortcut Settings`, after the categories, holds what applies to every shortcut. Options of a single shortcut open from its row.
 - Everything about shortcuts is saved in `skhdrc`, in a form skhd.zig can read too.
 - All shortcut options are off by default. A shortcut nobody changed works as it did.
 - While a shortcut waits for its next press, a short reminder says what to press.

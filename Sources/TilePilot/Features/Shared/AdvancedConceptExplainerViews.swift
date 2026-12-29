@@ -457,7 +457,7 @@ private struct ExplainerDesktopThumbnail: View {
 
 struct RightClickMenuExplainerDiagram: View {
     var body: some View {
-        ExplainerStage(title: "Pin items here") {
+        ExplainerStage(title: "Your pins come first") {
             VStack(alignment: .trailing, spacing: 0) {
                 HStack(spacing: 10) {
                     Spacer(minLength: 0)
@@ -484,10 +484,12 @@ struct RightClickMenuExplainerDiagram: View {
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 1) {
-                    menuRow("Float All Windows", pinned: true)
+                    menuHeading("Pinned Actions")
+                    menuRow("Solo Window", pinned: true)
                     menuRow("Floating Grid", pinned: true)
                     Divider().padding(.vertical, 2)
-                    menuRow("Open MegaMap", pinned: false)
+                    menuHeading("Quick Settings")
+                    menuRow("Desktop Scrub", pinned: false)
                 }
                 .padding(5)
                 .frame(width: 300)
@@ -500,9 +502,17 @@ struct RightClickMenuExplainerDiagram: View {
         }
     }
 
+    private func menuHeading(_ title: String) -> some View {
+        Text(title)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(ExplainerPalette.titleText.opacity(0.7))
+            .padding(.horizontal, 8)
+            .padding(.top, 2)
+    }
+
     private func menuRow(_ title: String, pinned: Bool) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: pinned ? "pin.fill" : "pin")
+            Image(systemName: pinned ? "pin.fill" : "checkmark.square")
                 .font(.caption2)
                 .foregroundStyle(pinned ? ExplainerPalette.tiled : ExplainerPalette.titleText.opacity(0.6))
             Text(title)

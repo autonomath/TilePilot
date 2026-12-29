@@ -153,6 +153,78 @@ final class ShortcutsCatalogTests: XCTestCase {
         XCTAssertFalse(relaunched.isFeaturePinned(TilePilotTool.megamap.featureID))
     }
 
+    func testANewPinGoesLastAndMovingPinsLeavesThePageAlone() {
+        let keys = ["TilePilot.pinnedFeatureControlIDs", "TilePilot.pinnedDirectionalGroupIDs", "TilePilot.shortcutsCustomOrderIDs"]
+        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { UserDefaults.standard.set(value, forKey: key) } }
+        let model = model()
+        model.shortcutsCustomOrderIDs = []
+        model.pinnedDirectionalGroupIDs = []
+        model.pinnedFeatureControlIDs = ["screen.rotate-layout", "app.open-megamap"]
+        model.rebuildShortcutPresentationCaches()
+        let page = model.shortcutsCatalogSections().map(rowIDs)
+        func pins() -> [String] { model.pinnedShortcutContextItems.map(\.id) }
+
+        model.toggleFeaturePinned("action.solo-window")
+        model.toggleDirectionalGroupPinned(.focusWindow)
+        model.toggleFeaturePinned("screen.grid-floating")
+        let megamap = "feature.app.open-megamap", rotate = "feature.screen.rotate-layout", solo = "feature.action.solo-window"
+        let focus = "directional.focusWindow", grid = "feature.screen.grid-floating"
+        XCTAssertEqual(pins(), [megamap, rotate, solo, focus, grid])
+
+        model.setPinOrder(pins().moving(grid, to: 0))
+        XCTAssertEqual(pins(), [grid, megamap, rotate, solo, focus])
+        model.setPinOrder(["feature.gone"] + pins().moving(megamap, to: 4))
+        XCTAssertEqual(pins(), [grid, rotate, solo, megamap, focus])
+        XCTAssertEqual(model.shortcutsCatalogSections().map(rowIDs), page)
+
+        // One that comes back goes last again, too.
+        model.toggleFeaturePinned("screen.rotate-layout")
+        XCTAssertEqual(model.lastActionMessage, "Removed Rotate Layout from the right-click menu.")
+        model.toggleFeaturePinned("screen.rotate-layout")
+        XCTAssertEqual(pins(), [grid, solo, megamap, focus, rotate])
+    }
+
+    func testEveryRowCanBePinnedExceptTheNumberedDesktops() {
+        let keys = ["TilePilot.pinnedFeatureControlIDs", "TilePilot.pinnedDirectionalGroupIDs", "TilePilot.pinnedShortcutKeys", "TilePilot.shortcutsCustomOrderIDs"]
+        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { UserDefaults.standard.set(value, forKey: key) } }
+        let model = model("alt - 1 : yabai -m space --focus 1", "alt - j : yabai -m window --focus west", "alt - d : open ~/Downloads")
+        model.pinnedFeatureControlIDs = []
+        model.pinnedDirectionalGroupIDs = []
+        model.pinnedShortcutKeys = []
+        model.shortcutsCustomOrderIDs = []
+        model.rebuildShortcutPresentationCaches()
+
+        let rows = model.shortcutsCatalogSections().flatMap(\.items)
+        XCTAssertEqual(rows.filter { model.isPinned($0) == nil }.map(\.id), ["family.desktop-jump"])
+        let pinnable = rows.filter { model.isPinned($0) == false }
+        for row in pinnable.reversed() { model.togglePin(row) }
+        // In the order they were pinned, each under the ID its row has, which is how a pin finds its row.
+        XCTAssertEqual(model.pinnedShortcutContextItems.map(\.id), pinnable.reversed().map(\.id))
+        for pin in model.pinnedShortcutContextItems { model.unpin(pin) }
+        XCTAssertTrue(model.pinnedShortcutContextItems.isEmpty)
+    }
+
+    func testADraggedPinLandsInTheNearestGap() {
+        // Three pins on the first line and one on the second.
+        let frames = [CGRect(x: 0, y: 0, width: 100, height: 26), CGRect(x: 106, y: 0, width: 60, height: 26),
+                      CGRect(x: 172, y: 0, width: 80, height: 26), CGRect(x: 0, y: 32, width: 90, height: 26)]
+        func drop(_ x: CGFloat, _ y: CGFloat) -> PinDrop? { PinDrop(at: CGPoint(x: x, y: y), frames: frames, spacing: 6) }
+
+        XCTAssertEqual(drop(20, 10)?.index, 0)
+        XCTAssertEqual(drop(60, 10)?.index, 1)
+        XCTAssertEqual(drop(60, 10)?.mark, CGPoint(x: 103, y: 13))
+        // The end of one line and the start of the next are the same place in the order.
+        XCTAssertEqual(drop(260, 10)?.index, 3)
+        XCTAssertEqual(drop(260, 10)?.mark, CGPoint(x: 255, y: 13))
+        XCTAssertEqual(drop(10, 50)?.index, 3)
+        XCTAssertEqual(drop(10, 50)?.mark, CGPoint(x: -3, y: 45))
+        XCTAssertEqual(drop(80, 50)?.index, 4)
+        XCTAssertNil(drop(150, 200))
+        XCTAssertNil(PinDrop(at: .zero, frames: [], spacing: 6))
+    }
+
     func testTwoLinesForOneDirectionStayInTheSameRow() throws {
         let model = model("alt - j : yabai -m window --focus west", "cmd - h : yabai -m window --focus west")
         let keyboard = try section(.keyboardTiling, in: model)
@@ -260,7 +332,7 @@ final class ShortcutsCatalogTests: XCTestCase {
         }
     }
 
-    func testOpenSectionsAreSavedAsAListAndToolsStartOpen() throws {
+    func testOpenSectionsAreSavedAsAListAndToolsStartOpen() {
         XCTAssertEqual(ExpandedShortcutSections().ids, [])
         XCTAssertTrue(ExpandedShortcutSections(rawValue: "tilingLayout")["tools"], "Also for a list saved before Tools existed")
         XCTAssertTrue(ExpandedShortcutSections.all["tools"])
@@ -276,13 +348,6 @@ final class ShortcutsCatalogTests: XCTestCase {
         sections["workSets"] = true
         XCTAssertEqual(sections.rawValue, "desktops,workSets")
         XCTAssertEqual(ExpandedShortcutSections(rawValue: ExpandedShortcutSections.all.rawValue), .all)
-
-        let suite = "TilePilotTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(sections.rawValue, forKey: ExpandedShortcutSections.defaultsKey)
-        ExpandedShortcutSections.open(ExpandedShortcutSections.rightClickMenuID, in: defaults)
-        XCTAssertEqual(defaults.string(forKey: ExpandedShortcutSections.defaultsKey), "desktops,rightClickMenu,workSets")
     }
 
     // MARK: Helpers

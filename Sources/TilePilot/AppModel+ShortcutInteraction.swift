@@ -61,6 +61,59 @@ var pinnedShortcutContextItems: [PinnedShortcutContextItem] {
     cachedPinnedShortcutContextItems
 }
 
+/// Puts the pins in this order, for both right-click menus. Other rows keep their saved places.
+func setPinOrder(_ ids: [String]) {
+    let saved = flatShortcutsItems().map(\.id)
+    var pins = ids.filter(Set(saved).contains)[...]
+    let places = Set(pins)
+    let order = saved.map { places.contains($0) ? pins.removeFirst() : $0 }
+    guard order != shortcutsCustomOrderIDs else { return }
+    shortcutsCustomOrderIDs = order
+    persistShortcutsCustomOrderIDs()
+    rebuildShortcutPresentationCaches()
+}
+
+/// A new pin goes after the others.
+func movePinLast(_ id: String) {
+    setPinOrder(pinnedShortcutContextItems.map(\.id).filter { $0 != id } + [id])
+}
+
+/// Says which pin came or went, so that one removed by accident is easy to put back.
+func notePin(_ name: String, isNew: Bool) {
+    lastActionMessage = isNew ? "Added \(name) to the right-click menu." : "Removed \(name) from the right-click menu."
+    lastErrorMessage = nil
+}
+
+/// Nil for rows that can't be pinned: the ones with a key for each desktop.
+func isPinned(_ item: ShortcutsDisplayItem) -> Bool? {
+    switch item {
+    case .featureRow(let row): return row.featureID.map(isFeaturePinned) ?? row.shortcutEntry.map(isShortcutPinned)
+    case .directionalFamily(let group, _): return isDirectionalGroupPinned(group)
+    case .desktopJumpFamily, .desktopMoveFamily: return nil
+    }
+}
+
+func togglePin(_ item: ShortcutsDisplayItem) {
+    switch item {
+    case .featureRow(let row):
+        if let featureID = row.featureID {
+            toggleFeaturePinned(featureID)
+        } else if let entry = row.shortcutEntry {
+            toggleShortcutPinned(entry)
+        }
+    case .directionalFamily(let group, _): toggleDirectionalGroupPinned(group)
+    case .desktopJumpFamily, .desktopMoveFamily: break
+    }
+}
+
+func unpin(_ item: PinnedShortcutContextItem) {
+    switch item {
+    case .feature(let row): row.featureID.map(toggleFeaturePinned)
+    case .directional(let group, _): toggleDirectionalGroupPinned(group)
+    case .shortcut(let entry): toggleShortcutPinned(entry)
+    }
+}
+
 func pinnedMenuTitle(_ row: FeatureControlRow, appName: String? = nil) -> String {
     if let appName, !appName.isEmpty {
         switch row.featureID?.rawValue {
@@ -148,31 +201,29 @@ func toggleShortcutPinned(_ entry: ShortcutEntry) {
         toggleFeaturePinned(featureID)
         return
     }
-    if isShortcutPinned(entry) {
-        pinnedShortcutKeys.removeAll { $0 == entry.stableKey }
-        lastActionMessage = "Removed shortcut from right-click menu."
-    } else {
+    let isNew = !isShortcutPinned(entry)
+    if isNew {
         pinnedShortcutKeys.append(entry.stableKey)
-        pinnedShortcutKeys = Array(NSOrderedSet(array: pinnedShortcutKeys)) as? [String] ?? pinnedShortcutKeys
-        lastActionMessage = "Pinned shortcut to right-click menu."
+    } else {
+        pinnedShortcutKeys.removeAll { $0 == entry.stableKey }
     }
     persistPinnedShortcutKeys()
     rebuildShortcutPresentationCaches()
-    lastErrorMessage = nil
+    if isNew { movePinLast(flatOrderID(for: entry)) }
+    notePin(shortcutTitle(entry), isNew: isNew)
 }
 
 func toggleDirectionalGroupPinned(_ group: DirectionalShortcutGroup) {
-    if isDirectionalGroupPinned(group) {
-        pinnedDirectionalGroupIDs.removeAll { $0 == group.rawValue }
-        lastActionMessage = "Removed \(group.menuTitle) from right-click menu."
-    } else {
+    let isNew = !isDirectionalGroupPinned(group)
+    if isNew {
         pinnedDirectionalGroupIDs.append(group.rawValue)
-        pinnedDirectionalGroupIDs = Array(NSOrderedSet(array: pinnedDirectionalGroupIDs)) as? [String] ?? pinnedDirectionalGroupIDs
-        lastActionMessage = "Pinned \(group.menuTitle) to right-click menu."
+    } else {
+        pinnedDirectionalGroupIDs.removeAll { $0 == group.rawValue }
     }
     persistPinnedDirectionalGroupIDs()
     rebuildShortcutPresentationCaches()
-    lastErrorMessage = nil
+    if isNew { movePinLast(flatOrderID(for: group)) }
+    notePin(group.menuTitle, isNew: isNew)
 }
 
 func runShortcut(_ entry: ShortcutEntry) {

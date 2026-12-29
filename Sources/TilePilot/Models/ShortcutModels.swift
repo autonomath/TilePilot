@@ -224,11 +224,10 @@ struct ShortcutsCatalogSection: Identifiable, Sendable {
 /// open, so for them the list says when they were closed. The others start closed.
 struct ExpandedShortcutSections: RawRepresentable, Equatable, Sendable {
     static let defaultsKey = "TilePilot.expandedShortcutSections"
-    static let rightClickMenuID = "rightClickMenu"
     static let shortcutSettingsID = "shortcutSettings"
     static let toolsID = UnifiedControlGroup.tools.rawValue
     private static let closedToolsID = "closedTools"
-    static let all = Self(rawValue: ([rightClickMenuID, shortcutSettingsID] + UnifiedControlGroup.allCases.filter { $0 != .tools }.map(\.rawValue)).joined(separator: ","))
+    static let all = Self(rawValue: ([shortcutSettingsID] + UnifiedControlGroup.allCases.filter { $0 != .tools }.map(\.rawValue)).joined(separator: ","))
     static let none = Self(rawValue: closedToolsID)
 
     var ids: Set<String>
@@ -249,13 +248,6 @@ struct ExpandedShortcutSections: RawRepresentable, Equatable, Sendable {
             case (false, false): ids.remove(id)
             }
         }
-    }
-
-    /// Opens a section from outside the page, as the right-click menu does.
-    static func open(_ id: String, in defaults: UserDefaults = .standard) {
-        var sections = Self(rawValue: defaults.string(forKey: defaultsKey) ?? "")
-        sections[id] = true
-        defaults.set(sections.rawValue, forKey: defaultsKey)
     }
 }
 

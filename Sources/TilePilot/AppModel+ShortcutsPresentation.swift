@@ -280,18 +280,6 @@ func flatShortcutsItems() -> [ShortcutsDisplayItem] {
     applyShortcutsCustomOrder(buildFlatShortcutsItemsBaseOrder())
 }
 
-func applyShortcutsCustomOrderIDs(_ ids: [String]) {
-    let normalized = Array(NSOrderedSet(array: ids)) as? [String] ?? ids
-    guard normalized != shortcutsCustomOrderIDs else { return }
-    var transaction = Transaction()
-    transaction.disablesAnimations = true
-    withTransaction(transaction) {
-        shortcutsCustomOrderIDs = normalized
-    }
-    persistShortcutsCustomOrderIDs()
-    rebuildShortcutPresentationCaches()
-}
-
 /// The category order. Direction keys and numbered desktops each become one row, ahead of the
 /// other rows in their category.
 private func buildFlatShortcutsItemsBaseOrder() -> [ShortcutsDisplayItem] {
@@ -501,17 +489,16 @@ func isFeaturePinned(_ featureID: FeatureControlID) -> Bool {
 }
 
 func toggleFeaturePinned(_ featureID: FeatureControlID) {
-    if isFeaturePinned(featureID) {
-        pinnedFeatureControlIDs.removeAll { $0 == featureID.rawValue }
-        lastActionMessage = "Removed feature from right-click menu."
-    } else {
+    let isNew = !isFeaturePinned(featureID)
+    if isNew {
         pinnedFeatureControlIDs.append(featureID.rawValue)
-        pinnedFeatureControlIDs = Array(NSOrderedSet(array: pinnedFeatureControlIDs)) as? [String] ?? pinnedFeatureControlIDs
-        lastActionMessage = "Pinned feature to right-click menu."
+    } else {
+        pinnedFeatureControlIDs.removeAll { $0 == featureID.rawValue }
     }
     persistPinnedFeatureControlIDs()
     rebuildShortcutPresentationCaches()
-    lastErrorMessage = nil
+    if isNew { movePinLast("feature.\(featureID.rawValue)") }
+    notePin(featureControlRow(forID: featureID).map { pinnedMenuTitle($0) } ?? "it", isNew: isNew)
 }
 }
 

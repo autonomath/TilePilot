@@ -69,7 +69,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .workAreaContainment:
             return "Some windows have a minimum size or refuse to move. TilePilot tries twice, lists the window under Exceptions, and tries again every 30 seconds."
         case .rightClickMenu:
-            return "Pinned Actions is your list. Click a pin to change it on both the menu bar icon and window badges. Choose Reorder to arrange it."
+            return "Your pins, as they appear when you right-click TilePilot in the menu bar or a window badge. Drag one to move it, click it to see its shortcut, or take it out with the ×. Add puts in another, and so does the pin beside any action."
         case .shortcutSettings:
             return "Settings for all your shortcuts at once. Each shortcut has options of its own too: point at its row and click ⋯, or right-click its keys."
         case .keyboardLayers:

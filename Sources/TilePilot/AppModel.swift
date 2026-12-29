@@ -204,6 +204,7 @@ final class AppModel: ObservableObject {
     }
     var hoveredWindowIDForBadges: Int?
     @Published private(set) var requestedTilePilotTab: TilePilotTab?
+    @Published var editPinsRequests = 0
     @Published private(set) var isCommandLogRequested = false
     @Published var appUpdateStatus: AppUpdateStatus = .idle
     @Published var appUpdateLastSuccessfulCheckAt: Date? = UserDefaults.standard.object(forKey: AppModel.appUpdateLastSuccessfulCheckAtDefaultsKey) as? Date

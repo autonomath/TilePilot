@@ -582,8 +582,9 @@ extension AppModel {
 
     func openTilePilotDashboard() { bringMainWindowForward(showing: .now) }
 
-    func openShortcutsDashboard() {
-        ExpandedShortcutSections.open(ExpandedShortcutSections.rightClickMenuID)
+    /// Opens Actions & Shortcuts at the pins, also when it is already open further down.
+    func editPins() {
+        editPinsRequests += 1
         bringMainWindowForward(showing: .actions)
     }
 
