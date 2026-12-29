@@ -126,6 +126,38 @@ final class ShortcutListeningTests: XCTestCase {
         XCTAssertTrue(filter.decide(.keyDown, key(12, down: true, .maskCommand)).takes)
     }
 
+    /// One ⌘Tab switched every shortcut off when none of them used ⌘: nothing told that ⌘ was let go.
+    func testEveryKeyShortcutHearsWhenTheAppSwitcherCloses() {
+        let flagsChanged = CGEventMask(1) << CGEventType.flagsChanged.rawValue
+        XCTAssertNotEqual(ShortcutTap.mask(for: [ShortcutChord(trigger: .key(38), modifiers: [.option])]) & flagsChanged, 0)
+        XCTAssertEqual(ShortcutTap.mask(for: [ShortcutChord(trigger: .mouseButton(4))]) & flagsChanged, 0)
+        XCTAssertEqual(ShortcutTap.mask(for: []), 0)
+    }
+
+    /// Holding ⌥J until an app without shortcuts comes to the front must not type "∆∆∆" there.
+    func testHeldKeyStaysTakenAfterItsShortcutIsGone() {
+        let optionJ = ShortcutChord(trigger: .key(38), modifiers: [.option])
+        var filter = ShortcutFilter()
+        filter.wanted = [optionJ]
+        XCTAssertTrue(filter.decide(.keyDown, key(38, down: true, .maskAlternate)).takes)
+        filter.wanted = []
+        XCTAssertEqual(filter.held, [.key(38)])
+        XCTAssertTrue(filter.decide(.keyDown, key(38, down: true, .maskAlternate, isRepeat: true)).takes)
+        XCTAssertTrue(filter.decide(.keyUp, key(38, down: false, .maskAlternate)).takes)
+        XCTAssertTrue(filter.held.isEmpty)
+        XCTAssertFalse(filter.decide(.keyDown, key(38, down: true, .maskAlternate)).takes)
+    }
+
+    func testForgettingPressesNamesTheirShortcuts() {
+        let optionJ = ShortcutChord(trigger: .key(38), modifiers: [.option])
+        var filter = ShortcutFilter()
+        filter.wanted = [optionJ]
+        _ = filter.decide(.keyDown, key(38, down: true, .maskAlternate))
+        XCTAssertEqual(filter.forgetPresses(), [optionJ])
+        XCTAssertTrue(filter.held.isEmpty)
+        XCTAssertEqual(filter.forgetPresses(), [])
+    }
+
     func testModifiersMatchMacOSHotkeys() {
         XCTAssertEqual(KeyboardLayerModifiers.hyper.carbonFlags, 0x1B00)
         XCTAssertEqual(KeyboardLayerModifiers([.option]).carbonFlags, 0x0800)

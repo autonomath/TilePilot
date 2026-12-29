@@ -36,10 +36,16 @@ struct ShortcutFilter: Sendable {
     /// Presses that were taken, so their repeats, drags, and releases stay away from the app too.
     private var taken: [Press: ShortcutChord] = [:]
 
-    /// After a pause, nobody knows which keys were let go meanwhile.
-    mutating func forgetPresses() {
-        taken = [:]
-        appSwitcher = AppSwitcherWatch()
+    /// Keys and buttons that went down as part of a shortcut and haven't come up.
+    var held: Set<ShortcutChord.Trigger> { Set(taken.keys.map(\.trigger)) }
+
+    /// After a pause, nobody knows which keys were let go meanwhile. Returns the shortcuts they were.
+    mutating func forgetPresses() -> [ShortcutChord] {
+        defer {
+            taken = [:]
+            appSwitcher = AppSwitcherWatch()
+        }
+        return Array(taken.values)
     }
 
     /// Whether the event stays away from everyone else, and what TilePilot should know about it.
@@ -109,8 +115,12 @@ final class ShortcutTap: @unchecked Sendable {
     private var runLoop: CFRunLoop?
     private var handler: (@MainActor (ShortcutChord, Phase) -> Void)?
     private var appSwitcherHandler: (@MainActor (Bool) -> Void)?
+    /// The tap changes once the keys that are down come up.
+    private var changesOnRelease = false
     // Main thread only.
+    /// The events that matter now, and those the running tap gets.
     @MainActor private var watched: CGEventMask = 0
+    @MainActor private var tapped: CGEventMask = 0
     @MainActor private(set) var needsAccessibility = false
 
     /// Called for each press, repeat, and release of a wanted shortcut.
@@ -127,19 +137,23 @@ final class ShortcutTap: @unchecked Sendable {
     /// ends when something else is typed.
     @MainActor
     func listen(for chords: Set<ShortcutChord>, otherKeys: Bool = false) {
-        let mask = Self.mask(for: chords)
-        if mask != watched { stop() }
         lock.withLock {
             filter.wanted = chords
             filter.reportsOtherKeys = otherKeys
         }
-        watched = mask
+        watched = Self.mask(for: chords)
         ensureRunning()
     }
 
     /// Starts the tap once Accessibility allows it, and turns it back on after macOS paused it.
     @MainActor
     func ensureRunning() {
+        if watched != tapped {
+            // Without its tap, a key that is still down would start typing in the app that just came to the front.
+            let isHeld = lock.withLock { filter.held }.contains(where: Self.isDown)
+            lock.withLock { changesOnRelease = isHeld }
+            if !isHeld { stop() }
+        }
         guard watched != 0 else {
             needsAccessibility = false
             return
@@ -155,16 +169,26 @@ final class ShortcutTap: @unchecked Sendable {
             return
         }
         if !CGEvent.tapIsEnabled(tap: tap) {
-            lock.withLock { withFilter { $0.forgetPresses() } }
+            lock.withLock { letGoOfKeys() }
             CGEvent.tapEnable(tap: tap, enable: true)
         }
     }
 
-    private static func mask(for chords: Set<ShortcutChord>) -> CGEventMask {
+    /// Asks the hardware side, because a press that a tap took never counts in the session.
+    private static func isDown(_ trigger: ShortcutChord.Trigger) -> Bool {
+        switch trigger {
+        case .key(let code): CGEventSource.keyState(.hidSystemState, key: code)
+        case .mouseButton(let number):
+            CGMouseButton(rawValue: UInt32(number - 1)).map { CGEventSource.buttonState(.hidSystemState, button: $0) } ?? false
+        }
+    }
+
+    static func mask(for chords: Set<ShortcutChord>) -> CGEventMask {
         var types: Set<CGEventType> = []
         for chord in chords {
             switch chord.trigger {
-            case .key: types.formUnion(chord.modifiers.contains(.command) ? [.keyDown, .keyUp, .flagsChanged] : [.keyDown, .keyUp])
+            // Letting go of ⌘ closes the app switcher, which has every key while it is open.
+            case .key: types.formUnion([.keyDown, .keyUp, .flagsChanged])
             case .mouseButton: types.formUnion([.otherMouseDown, .otherMouseUp, .otherMouseDragged])
             }
         }
@@ -185,6 +209,7 @@ final class ShortcutTap: @unchecked Sendable {
             Self.logger.error("macOS refused the shortcut tap")
             return
         }
+        tapped = watched
         lock.withLock {
             self.tap = tap
             self.source = source
@@ -208,9 +233,10 @@ final class ShortcutTap: @unchecked Sendable {
 
     @MainActor
     private func stop() {
+        tapped = 0
         let (tap, source, runLoop) = lock.withLock { () -> (CFMachPort?, CFRunLoopSource?, CFRunLoop?) in
             defer { (self.tap, self.source, self.runLoop) = (nil, nil, nil) }
-            withFilter { $0.forgetPresses() }
+            letGoOfKeys()
             return (self.tap, self.source, self.runLoop)
         }
         if let tap {
@@ -228,7 +254,7 @@ final class ShortcutTap: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            withFilter { $0.forgetPresses() }
+            letGoOfKeys()
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return false
         }
@@ -236,7 +262,17 @@ final class ShortcutTap: @unchecked Sendable {
         if let report = decision.report, let handler {
             DispatchQueue.main.async { handler(report.chord, report.phase) }
         }
+        if changesOnRelease, filter.held.isEmpty {
+            changesOnRelease = false
+            DispatchQueue.main.async { self.ensureRunning() }
+        }
         return decision.takes
+    }
+
+    /// Call with the lock held. A shortcut that presses another key lets go of that key too.
+    private func letGoOfKeys() {
+        let chords = withFilter { $0.forgetPresses() }
+        if !chords.isEmpty, let handler { DispatchQueue.main.async { chords.forEach { handler($0, .release) } } }
     }
 
     /// Call with the lock held. Says so when the app switcher opened or closed.
