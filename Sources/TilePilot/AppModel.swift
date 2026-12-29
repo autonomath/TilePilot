@@ -513,6 +513,8 @@ final class AppModel: ObservableObject {
     /// Windows that scripts picked for tiling while yabai was off.
     var windowsToTile: Set<Int> = []
     var desktopLayoutChangeCount = 0
+    /// Tiling a desktop from scratch turns its tiling off for a moment, which is no change to undo.
+    var desktopBeingTiled: Int?
     var windowCommandTask: Task<CommandResult, Never>?
     /// The focused window a command just sent to another desktop. Going there next takes it along.
     var windowSentAhead: (id: Int, desktop: Int, at: Date)?

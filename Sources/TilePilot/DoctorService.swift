@@ -71,7 +71,28 @@ final class CommandRunner: @unchecked Sendable {
         }
     }
 
+    /// Nil when the command isn't one for TilePilot's yabai, or yabai isn't listening.
+    private func askYabaiDirectly(_ command: ShellCommand) -> CommandResult? {
+        guard command.arguments.first == "-m",
+              command.executable == ManagedHelperService.shared.managedHelperURL(for: .yabai).path else { return nil }
+        let startedAt = Date()
+        let answer = YabaiSocket.send(Array(command.arguments.dropFirst()), timeout: command.timeout)
+        func result(_ status: Int32?, _ stdout: String = "", _ stderr: String = "", _ error: CommandErrorType = .none) -> CommandResult {
+            CommandResult(
+                command: command.displayString, startedAt: startedAt, endedAt: Date(), exitStatus: status,
+                stdout: stdout, stderr: stderr, errorType: error
+            )
+        }
+        switch answer {
+        case .success(let text): return result(0, text)
+        case .failure(let text): return result(1, "", text, .nonZeroExit)
+        case .timedOut: return result(nil, "", "yabai took too long to answer.", .timeout)
+        case .unreachable: return nil
+        }
+    }
+
     private func runSync(_ command: ShellCommand) -> CommandResult {
+        if let answer = askYabaiDirectly(command) { return answer }
         let startedAt = Date()
         let process = Process()
         let stdoutCapture: OutputCapture

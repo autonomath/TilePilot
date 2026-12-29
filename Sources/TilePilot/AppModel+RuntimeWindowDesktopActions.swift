@@ -63,8 +63,11 @@ struct RuntimeLayoutWindow: Decodable {
     let isMinimized: Bool
     let isHidden: Bool
     let isNativeFullscreen: Bool
+    let hasFocus: Bool
+    /// Empty or "none" for a window without a tile, and for one that has the desktop to itself.
     let splitType: String
 
+    var hasNeighborTile: Bool { !splitType.isEmpty && splitType != "none" }
     var frameX: Double { frame.x }
     var frameY: Double { frame.y }
     var frameW: Double { frame.w }
@@ -78,6 +81,7 @@ struct RuntimeLayoutWindow: Decodable {
         case isMinimized = "is-minimized"
         case isHidden = "is-hidden"
         case isNativeFullscreen = "is-native-fullscreen"
+        case hasFocus = "has-focus"
         case splitType = "split-type"
     }
 
@@ -90,6 +94,7 @@ struct RuntimeLayoutWindow: Decodable {
         isMinimized = try container.decodeIfPresent(Bool.self, forKey: .isMinimized) ?? false
         isHidden = try container.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
         isNativeFullscreen = try container.decodeIfPresent(Bool.self, forKey: .isNativeFullscreen) ?? false
+        hasFocus = try container.decodeIfPresent(Bool.self, forKey: .hasFocus) ?? false
         splitType = try container.decodeIfPresent(String.self, forKey: .splitType) ?? ""
     }
 }
@@ -292,7 +297,7 @@ extension AppModel {
         // A tiled Work Set has its desktop on loan and gives the layout back itself.
         let loanedDesktops = Set(savedDesktopLayoutBeforeTiledWorkSetByScope.keys.map(\.spaceIndex))
         let mismatches = snapshot.spaces.compactMap { space -> (spaceIndex: Int, enabled: Bool, currentLayout: String)? in
-            guard !loanedDesktops.contains(space.index),
+            guard !loanedDesktops.contains(space.index), space.index != desktopBeingTiled,
                   let desired = desktopTilingPreferencesBySpaceIndex[space.index],
                   let layout = space.layout?.lowercased() else { return nil }
             let current: Bool?
@@ -555,26 +560,6 @@ extension AppModel {
                 failedCount: result.failed
             )
 
-        case .tileAll:
-            guard await setDesktopLayout("bsp", spaceIndex: state.spaceIndex) else { return }
-            let floatExceptions = await setFloatingStateForWindows(
-                neverAutoTileWindows.filter { $0.isRuntimeManageable && !$0.floating },
-                shouldFloat: true
-            )
-            let result = await setFloatingStateForWindows(
-                tilingEligibleWindows.filter { $0.isRuntimeManageable && $0.floating },
-                shouldFloat: false
-            )
-            guard await runCurrentDesktopLayoutCommands([["-m", "space", "--balance"]]) else { return }
-            await finishVisibleWindowsLayoutOperation(
-                operation,
-                totalVisibleCount: totalVisibleCount,
-                updatedCount: result.updated,
-                ruleExceptionCount: neverAutoTileWindows.count,
-                limitedCount: limitedCount,
-                failedCount: result.failed + floatExceptions.failed
-            )
-
         case .gridFloating:
             let floatResult = await stopTilingDesktop(state.spaceIndex, windows: state.windows)
             await refreshLiveState()
@@ -598,23 +583,24 @@ extension AppModel {
                 failedCount: floatResult.failed + gridResult.failed
             )
 
-        case .rebuildTileLayout:
-            let floatExceptions = await setFloatingStateForWindows(
-                neverAutoTileWindows.filter { $0.isRuntimeManageable && !$0.floating },
-                shouldFloat: true
-            )
-            let rebuildResult = await rebuildBalancedTileLayout(
-                spaceIndex: state.spaceIndex,
-                windows: tilingEligibleWindows
-            )
-
+        case .tileAll, .rebuildTileLayout:
+            // Holding the keys asks again and again.
+            guard desktopBeingTiled == nil else { return }
+            if operation == .tileAll, !tilingEligibleWindows.contains(where: \.isRuntimeManageable) {
+                // Windows that open later tile.
+                guard await setDesktopLayout("bsp", spaceIndex: state.spaceIndex) else { return }
+            }
+            let neverTiled = Set(neverAutoTileWindows.map(\.id))
+            let result = await rebuildBalancedTileLayout(spaceIndex: state.spaceIndex, windows: tilingEligibleWindows) {
+                neverTiled.contains($0.id)
+            }
             await finishVisibleWindowsLayoutOperation(
                 operation,
                 totalVisibleCount: totalVisibleCount,
-                updatedCount: rebuildResult.updated,
+                updatedCount: result.updated,
                 ruleExceptionCount: neverAutoTileWindows.count,
                 limitedCount: limitedCount,
-                failedCount: rebuildResult.failed + floatExceptions.failed
+                failedCount: result.failed
             )
         }
 
@@ -1346,8 +1332,7 @@ extension AppModel {
             )
             result = await applyRecentAutoTiledLayout(
                 spaceIndex: state.spaceIndex,
-                selectedWindows: selectedWindows,
-                nonSelectedWindows: nonSelectedWindows
+                selectedWindows: selectedWindows
             )
         case .floatingGrid:
             showRecentWindowTilerBackdropIfEnabled(
@@ -1481,27 +1466,12 @@ extension AppModel {
 
     private func applyRecentAutoTiledLayout(
         spaceIndex: Int,
-        selectedWindows: [WindowState],
-        nonSelectedWindows: [WindowState]
+        selectedWindows: [WindowState]
     ) async -> (updated: Int, failed: Int, primaryFocused: Bool) {
         let selectedWindowIDs = Set(selectedWindows.map(\.id))
-        let floatOthers = await setFloatingStateForWindows(
-            nonSelectedWindows.filter { !$0.floating },
-            shouldFloat: true
-        )
-        let floatLiveOthers = await floatNonSelectedRuntimeWindowsOnSpace(
-            spaceIndex: spaceIndex,
-            selectedWindowIDs: selectedWindowIDs
-        )
-        if floatOthers.updated > 0 || floatLiveOthers.updated > 0 {
-            try? await Task.sleep(for: .milliseconds(35))
+        let rebuild = await rebuildBalancedTileLayout(spaceIndex: spaceIndex, windows: selectedWindows, preserveOrder: true) {
+            !selectedWindowIDs.contains($0.id) && !$0.isNativeFullscreen
         }
-
-        let rebuild = await rebuildBalancedTileLayout(
-            spaceIndex: spaceIndex,
-            windows: selectedWindows,
-            preserveOrder: true
-        )
 
         let primaryFocused: Bool
         if let primaryWindow = selectedWindows.first {
@@ -1511,8 +1481,8 @@ extension AppModel {
         }
 
         return (
-            updated: floatOthers.updated + floatLiveOthers.updated + rebuild.updated,
-            failed: floatOthers.failed + floatLiveOthers.failed + rebuild.failed,
+            updated: rebuild.updated,
+            failed: rebuild.failed,
             primaryFocused: primaryFocused
         )
     }
@@ -2558,19 +2528,10 @@ extension AppModel {
             !activeWindowIDs.contains($0.id) && $0.isRuntimeManageable
         }
 
-        let floatedNonMembers = await setFloatingStateForWindows(
-            nonMembers.filter { !$0.floating },
-            shouldFloat: true
-        )
-        if floatedNonMembers.updated > 0 {
-            try? await Task.sleep(for: .milliseconds(35))
-        }
-
+        let nonMemberIDs = Set(nonMembers.map(\.id))
         let rebuildResult = await rebuildBalancedTileLayout(
-            spaceIndex: scopeKey.spaceIndex,
-            windows: activeWindows,
-            rememberLayout: false
-        )
+            spaceIndex: scopeKey.spaceIndex, windows: activeWindows, rememberLayout: false
+        ) { nonMemberIDs.contains($0.id) }
 
         let restackResult = await restackTiledWorkSetWindowsAboveBackdrop(
             activeWindows.reversed(),
@@ -2578,8 +2539,8 @@ extension AppModel {
         )
 
         return (
-            updated: floatedNonMembers.updated + rebuildResult.updated + restackResult.updated,
-            failed: floatedNonMembers.failed + rebuildResult.failed + restackResult.failed,
+            updated: rebuildResult.updated + restackResult.updated,
+            failed: rebuildResult.failed + restackResult.failed,
             primaryFocused: restackResult.primaryFocused
         )
     }
@@ -3417,114 +3378,108 @@ extension AppModel {
             ?? fallback
     }
 
+    /// Tiles windows from scratch, in reading order and all about the same size. Windows that
+    /// `floating` picks float.
     private func rebuildBalancedTileLayout(
         spaceIndex: Int,
         windows: [WindowState],
         preserveOrder: Bool = false,
-        rememberLayout: Bool = true
+        rememberLayout: Bool = true,
+        floating: (RuntimeLayoutWindow) -> Bool
     ) async -> (updated: Int, failed: Int) {
-        var packable = windows.filter { $0.isRuntimeManageable }
+        // yabai has no hold of TilePilot's own windows.
+        var packable = windows.filter { $0.isRuntimeManageable && $0.pid != Int(getpid()) }
+        guard !packable.isEmpty else { return (0, 0) }
+        while desktopBeingTiled != nil { try? await Task.sleep(for: .milliseconds(30)) }
+        desktopBeingTiled = spaceIndex
+        defer { desktopBeingTiled = nil }
+
+        // yabai tiles windows on the desktop with the keyboard, whichever they are on.
+        guard await startYabai(),
+              await focusDesktopInternal(index: spaceIndex, updateMessages: false, megamapCapturePolicy: .none) else {
+            return (0, packable.count)
+        }
+        // Whenever a window leaves or joins, yabai resizes the ones around it, and every app takes a
+        // moment to follow. With tiling off, it only notes which windows float and moves nothing.
+        guard await runCurrentDesktopLayoutCommands([["-m", "space", String(spaceIndex), "--layout", "float"]]),
+              let before = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex) else {
+            return (0, packable.count)
+        }
         if !preserveOrder {
+            // The last snapshot may be from before the windows were moved.
+            let frames = Dictionary(before.map { ($0.id, CGPoint(x: $0.frameX, y: $0.frameY)) }) { one, _ in one }
             packable.sort { lhs, rhs in
-                if abs(lhs.frameY - rhs.frameY) > 8 { return lhs.frameY < rhs.frameY }
-                if abs(lhs.frameX - rhs.frameX) > 8 { return lhs.frameX < rhs.frameX }
+                let one = frames[lhs.id] ?? CGPoint(x: lhs.frameX, y: lhs.frameY)
+                let other = frames[rhs.id] ?? CGPoint(x: rhs.frameX, y: rhs.frameY)
+                if abs(one.y - other.y) > 8 { return one.y < other.y }
+                if abs(one.x - other.x) > 8 { return one.x < other.x }
                 return lhs.id < rhs.id
             }
         }
-
-        guard !packable.isEmpty else { return (0, 0) }
-
-        var failedWindowIDs: Set<Int> = []
         let packableIDs = Set(packable.map(\.id))
-
-        for window in packable {
-            guard !Task.isCancelled else {
-                return (0, failedWindowIDs.count)
-            }
-            let ensured = await ensureWindowFloatingState(window: window, shouldFloat: true)
-            if !ensured {
-                failedWindowIDs.insert(window.id)
-            }
+        for window in before where !window.isFloating && (packableIDs.contains(window.id) || floating(window)) {
+            await toggleFloating(windowID: window.id)
         }
-
         guard await setDesktopLayout("bsp", spaceIndex: spaceIndex, remember: rememberLayout) else { return (0, packable.count) }
 
-        try? await Task.sleep(for: .milliseconds(25))
-
-        let rootWindow = packable[0]
-        if !(await ensureWindowFloatingState(window: rootWindow, shouldFloat: false)) {
-            failedWindowIDs.insert(rootWindow.id)
+        let area = tilingAreaSize(spaceIndex: spaceIndex)
+        let joining = TileJoinOrder.joining(packable.map(\.id), focused: before.first(where: \.hasFocus)?.id, in: area)
+        // Balancing after each window would move all the others every time.
+        let settings = await changeYabaiSettings([("auto_balance", "off"), ("window_insertion_point", "focused")])
+        for windowID in joining { await toggleFloating(windowID: windowID) }
+        var joined = await tiledWindows(among: joining, spaceIndex: spaceIndex)
+        if joined.count < joining.count {
+            // An app that was busy gets a second chance.
+            let missed = Set(joining).subtracting(joined)
+            for window in packable where missed.contains(window.id) {
+                _ = await setWindowFloatingSilently(window: window, shouldFloat: false)
+            }
+            joined += await tiledWindows(among: joining.filter(missed.contains), spaceIndex: spaceIndex)
         }
-
-        try? await Task.sleep(for: .milliseconds(25))
-
-        for window in packable.dropFirst() {
-            guard !Task.isCancelled else {
-                return (0, failedWindowIDs.count)
-            }
-            if let target = await largestManagedRetileTarget(spaceIndex: spaceIndex, allowedWindowIDs: packableIDs) {
-                _ = await focusRetileWindow(target.id)
-                await ensureSplitType(windowID: target.id, desired: target.frameW >= target.frameH ? "vertical" : "horizontal")
-            }
-
-            if !(await ensureWindowFloatingState(window: window, shouldFloat: false)) {
-                failedWindowIDs.insert(window.id)
-            }
-
-            try? await Task.sleep(for: .milliseconds(18))
-            _ = await runBestEffortYabaiCommand(["-m", "space", "--balance"], timeout: 1.0, log: false)
-            try? await Task.sleep(for: .milliseconds(12))
+        let wanted = packable.map(\.id).filter(joined.contains)
+        for (one, other) in TileJoinOrder.swaps(joined: joined, wanted: wanted, in: area) {
+            await runBestEffortYabaiCommand(["-m", "window", String(one), "--swap", String(other)], timeout: 1.5, log: true)
         }
-
-        try? await Task.sleep(for: .milliseconds(25))
-        _ = await runBestEffortYabaiCommand(["-m", "space", "--balance"], timeout: 1.0, log: false)
-
-        let finalWindows = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex) ?? []
-        let stillFloatingCount = finalWindows.filter {
-            packableIDs.contains($0.id) &&
-            $0.isVisible &&
-            !$0.isMinimized &&
-            !$0.isHidden &&
-            $0.isFloating
-        }.count
-
-        return (
-            updated: max(0, packable.count - stillFloatingCount),
-            failed: failedWindowIDs.count + stillFloatingCount
-        )
+        _ = await changeYabaiSettings(settings)
+        await runBestEffortYabaiCommand(["-m", "space", "--balance"], timeout: 1.5, log: true)
+        return (joined.count, packable.count - joined.count)
     }
 
-    private func floatNonSelectedRuntimeWindowsOnSpace(
-        spaceIndex: Int,
-        selectedWindowIDs: Set<Int>
-    ) async -> (updated: Int, failed: Int) {
-        guard let runtimeWindows = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex) else {
-            return (0, 0)
+    /// Those of these windows that have a tile, in the same order.
+    private func tiledWindows(among windowIDs: [Int], spaceIndex: Int) async -> [Int] {
+        let now = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex) ?? []
+        let tiles = Set(now.filter(\.hasNeighborTile).map(\.id))
+        // A window that has the desktop to itself has no neighbor to tell by.
+        let alone = tiles.isEmpty ? now.first { windowIDs.contains($0.id) && !$0.isFloating }?.id : nil
+        return windowIDs.filter { tiles.contains($0) || $0 == alone }
+    }
+
+    private func toggleFloating(windowID: Int) async {
+        await runBestEffortYabaiCommand(["-m", "window", String(windowID), "--toggle", "float"], timeout: 1.5, log: true)
+    }
+
+    private func tilingAreaSize(spaceIndex: Int) -> CGSize {
+        let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
+        guard let space = snapshot?.spaces.first(where: { $0.index == spaceIndex }),
+              let display = snapshot?.displays.first(where: { $0.id == space.displayId }) else {
+            return CGSize(width: 16, height: 10)
         }
+        return (resolvedWorkArea(for: display) ?? workAreaVisibleFrame(for: display) ?? workAreaDisplayFrame(for: display)).size
+    }
 
-        let targets = runtimeWindows.filter {
-            !selectedWindowIDs.contains($0.id) &&
-                !$0.isNativeFullscreen &&
-                !$0.isFloating
-        }
-
-        guard !targets.isEmpty else { return (0, 0) }
-
-        var updated = 0
-        var failed = 0
-        for window in targets {
-            let toggled = await runBestEffortYabaiCommand(
-                ["-m", "window", String(window.id), "--toggle", "float"],
-                timeout: 1.0,
-                log: false
-            )
-            if toggled {
-                updated += 1
-            } else {
-                failed += 1
+    /// Changes the yabai settings that differ, and returns what those were before.
+    private func changeYabaiSettings(_ settings: [(name: String, value: String)]) async -> [(name: String, value: String)] {
+        var before: [(name: String, value: String)] = []
+        for (name, value) in settings {
+            let result = await doctorService.runSupportCommand(yabaiCommand(["-m", "config", name], timeout: 1.0))
+            let current = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            // An older yabai may not have the setting.
+            guard result.isSuccess, !current.isEmpty, current != value else { continue }
+            if await runBestEffortYabaiCommand(["-m", "config", name, value], timeout: 1.0, log: false) {
+                before.append((name, current))
             }
         }
-        return (updated, failed)
+        return before
     }
 
     private func setWindowFloatingSilently(window: WindowState, shouldFloat: Bool) async -> Bool {
@@ -3554,72 +3509,6 @@ extension AppModel {
         }
 
         return false
-    }
-
-    private func ensureWindowFloatingState(window: WindowState, shouldFloat: Bool) async -> Bool {
-        if let current = await queryRuntimeWindow(windowID: window.id)?.isFloating, current == shouldFloat {
-            return true
-        }
-
-        for attempt in 0..<3 {
-            _ = await toggleWindowFloatingSilently(window: window)
-            try? await Task.sleep(for: .milliseconds(20))
-            if let current = await queryRuntimeWindow(windowID: window.id)?.isFloating, current == shouldFloat {
-                return true
-            }
-            if attempt < 2 {
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-        }
-
-        return await queryRuntimeWindow(windowID: window.id)?.isFloating == shouldFloat
-    }
-
-    private func ensureSplitType(windowID: Int, desired: String) async {
-        guard let current = await queryRuntimeWindow(windowID: windowID)?.splitType,
-              !current.isEmpty,
-              current != desired else {
-            return
-        }
-
-        _ = await runBestEffortYabaiCommand(
-            ["-m", "window", String(windowID), "--toggle", "split"],
-            timeout: 1.0,
-            log: false
-        )
-        try? await Task.sleep(for: .milliseconds(15))
-    }
-
-    private func focusRetileWindow(_ windowID: Int) async -> Bool {
-        let result = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "window", "--focus", String(windowID)], timeout: 1.2)
-        )
-        await MainActor.run {
-            appendCommandLog(from: result)
-        }
-        return result.isSuccess
-    }
-
-    private func largestManagedRetileTarget(spaceIndex: Int, allowedWindowIDs: Set<Int>) async -> RuntimeLayoutWindow? {
-        guard let windows = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex) else { return nil }
-        return windows
-            .filter {
-                allowedWindowIDs.contains($0.id) &&
-                $0.isVisible &&
-                !$0.isMinimized &&
-                !$0.isHidden &&
-                !$0.isFloating &&
-                !$0.isNativeFullscreen
-            }
-            .sorted { lhs, rhs in
-                let lhsArea = lhs.frameW * lhs.frameH
-                let rhsArea = rhs.frameW * rhs.frameH
-                if abs(lhsArea - rhsArea) > 1 { return lhsArea > rhsArea }
-                if abs(lhs.frameY - rhs.frameY) > 8 { return lhs.frameY < rhs.frameY }
-                if abs(lhs.frameX - rhs.frameX) > 8 { return lhs.frameX < rhs.frameX }
-                return lhs.id < rhs.id
-            }
-            .first
     }
 
     private func queryRuntimeWindowsOnSpace(spaceIndex: Int) async -> [RuntimeLayoutWindow]? {
