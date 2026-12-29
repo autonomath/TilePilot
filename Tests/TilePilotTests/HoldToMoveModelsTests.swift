@@ -31,7 +31,18 @@ final class HoldToMoveModelsTests: XCTestCase {
         XCTAssertNil(settings.mode(for: [.maskControl, .maskAlternate]))
     }
 
-    func testEachAxisFollowsTheFirstClearMovementAlongIt() {
+    func testStartingNearASideGrabsItSoItCanShrink() {
+        let frame = CGRect(x: 0, y: 0, width: 400, height: 400)
+        XCTAssertEqual(HoldToMoveResizeSides(pointer: CGPoint(x: 380, y: 200), in: frame), HoldToMoveResizeSides(left: false, top: nil))
+        XCTAssertEqual(HoldToMoveResizeSides(pointer: CGPoint(x: 20, y: 20), in: frame), HoldToMoveResizeSides(left: true, top: true))
+        XCTAssertEqual(HoldToMoveResizeSides(pointer: CGPoint(x: 200, y: 200), in: frame), HoldToMoveResizeSides(left: nil, top: nil))
+
+        var nearRight = HoldToMoveResizeSides(pointer: CGPoint(x: 380, y: 200), in: frame)
+        nearRight.decide(from: CGVector(dx: -60, dy: 0))
+        XCTAssertEqual(nearRight.left, false)
+    }
+
+    func testFromTheMiddleEachAxisFollowsTheFirstClearMovementAlongIt() {
         var sides = HoldToMoveResizeSides()
         sides.decide(from: CGVector(dx: 12, dy: -3))
         XCTAssertEqual(sides, HoldToMoveResizeSides(left: false, top: nil))

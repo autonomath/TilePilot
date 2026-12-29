@@ -126,21 +126,40 @@ struct HoldToMoveSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// The window sides a resize pulls. Each axis is decided by the pointer's first clear movement
-/// along it: the side it moves toward follows and the opposite side stays put, so nothing needs
-/// aiming. Until then that axis keeps its size.
+/// The window sides a resize pulls; the opposite sides stay put. Starting in the outer quarter
+/// next to a side grabs that side, so it can grow or shrink. From the middle, the pointer's first
+/// clear movement along an axis picks the side it moves toward, so growing needs no aiming. Until
+/// an axis is decided it keeps its size.
 struct HoldToMoveResizeSides: Equatable, Sendable {
     /// Travel along one axis that decides it, so a wobble while moving across picks nothing.
     static let decidingDistance: CGFloat = 8
+    /// The share of the window next to each side that grabs that side.
+    static let sideBand: CGFloat = 0.25
 
-    /// Whether the left side follows; nil until the pointer has moved clearly left or right.
+    /// Whether the left side follows; nil while undecided.
     var left: Bool?
-    /// Whether the top side follows; nil until the pointer has moved clearly up or down.
+    /// Whether the top side follows; nil while undecided.
     var top: Bool?
 
     mutating func decide(from delta: CGVector) {
         if left == nil, abs(delta.dx) >= Self.decidingDistance { left = delta.dx < 0 }
         if top == nil, abs(delta.dy) >= Self.decidingDistance { top = delta.dy < 0 }
+    }
+
+    /// True for the left or top side, false for the right or bottom side, nil in the middle.
+    private static func grabbedSide(at fraction: CGFloat) -> Bool? {
+        if fraction < sideBand { return true }
+        if fraction > 1 - sideBand { return false }
+        return nil
+    }
+}
+
+extension HoldToMoveResizeSides {
+    init(pointer: CGPoint, in frame: CGRect) {
+        self.init(
+            left: Self.grabbedSide(at: (pointer.x - frame.minX) / max(frame.width, 1)),
+            top: Self.grabbedSide(at: (pointer.y - frame.minY) / max(frame.height, 1))
+        )
     }
 }
 

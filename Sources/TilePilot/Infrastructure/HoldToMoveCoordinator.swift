@@ -202,7 +202,7 @@ final class HoldToMoveWindowMover: @unchecked Sendable {
         let mode: HoldToMoveMode
         let anchor: CGPoint
         let startFrame: CGRect
-        var sides = HoldToMoveResizeSides()
+        var sides: HoldToMoveResizeSides
         var isFollowing = false
     }
 
@@ -242,7 +242,8 @@ final class HoldToMoveWindowMover: @unchecked Sendable {
                     window: window,
                     mode: mode,
                     anchor: anchor,
-                    startFrame: frame
+                    startFrame: frame,
+                    sides: HoldToMoveResizeSides(pointer: anchor, in: frame)
                 )
                 grabbedWindowID = target.windowID
             }
