@@ -1,6 +1,6 @@
 name: Check helper releases
 
-# Opens an issue when yabai or skhd has a newer release than the one TilePilot bundles.
+# Opens an issue when yabai or skhd.zig has a newer release than the one TilePilot bundles.
 on:
   schedule:
     - cron: '23 14 1 * *'

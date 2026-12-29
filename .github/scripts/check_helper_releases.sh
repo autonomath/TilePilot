@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens an issue when yabai or skhd has a newer release than scripts/prepare_bundled_helpers.sh pins.
+# Opens an issue when yabai or skhd.zig has a newer release than scripts/prepare_bundled_helpers.sh pins.
 # One issue per version: closing it skips that version, and the check won't open it again.
 #
 #   DRY_RUN=1 GITHUB_REPOSITORY=autonomath/TilePilot .github/scripts/check_helper_releases.sh
@@ -60,24 +60,23 @@ check_yabai() {
         "$(issue_body yabai "$pinned" "$tag" "$published" "https://github.com/asmvik/yabai/releases/tag/$tag" "$pins")"
 }
 
-# skhd publishes tags without GitHub releases.
-check_skhd() {
-    local pinned tag version found commit published url pins
-    pinned="$(pin SKHD_VERSION)"
-    tag="$(gh api 'repos/asmvik/skhd/tags?per_page=100' --jq '.[].name' | grep -E '^v[0-9]+(\.[0-9]+)*$' | sort -V | tail -1)"
+check_skhd_zig() {
+    local pinned release tag published version commit url pins
+    pinned="$(pin SKHD_ZIG_VERSION)"
+    release="$(gh api repos/jackielii/skhd.zig/releases/latest --jq '.tag_name + " " + .published_at[:10]')"
+    read -r tag published <<<"$release"
     version="${tag#v}"
     if ! is_newer "$version" "$pinned"; then
-        echo "skhd: bundled $pinned, latest tag $version"
+        echo "skhd.zig: bundled $pinned, latest release $version"
         return
     fi
-    found="$(gh api "repos/asmvik/skhd/commits/$tag" --jq '.sha + " " + .commit.committer.date[:10]')"
-    read -r commit published <<<"$found"
-    url="https://codeload.github.com/asmvik/skhd/tar.gz/refs/tags/$tag"
-    pins="$(printf 'SKHD_VERSION="%s"\nSKHD_SOURCE_REVISION="%s"\nSKHD_SOURCE_URL="%s"\nSKHD_SOURCE_SHA256="%s"' \
+    commit="$(gh api "repos/jackielii/skhd.zig/commits/$tag" --jq '.sha')"
+    url="https://codeload.github.com/jackielii/skhd.zig/tar.gz/refs/tags/$tag"
+    pins="$(printf 'SKHD_ZIG_VERSION="%s"\nSKHD_ZIG_SOURCE_REVISION="%s"\nSKHD_ZIG_SOURCE_URL="%s"\nSKHD_ZIG_SOURCE_SHA256="%s"\n# and ZIG_VERSION with its two checksums, if its build.zig.zon asks for a newer Zig' \
         "$version" "$commit" "$url" "$(sha256_of "$url")")"
-    open_issue "Bundle skhd $version" \
-        "$(issue_body skhd "$pinned" "$tag" "$published" "https://github.com/asmvik/skhd/compare/v$pinned...$tag" "$pins")"
+    open_issue "Bundle skhd.zig $version" \
+        "$(issue_body skhd.zig "$pinned" "$tag" "$published" "https://github.com/jackielii/skhd.zig/releases/tag/$tag" "$pins")"
 }
 
 check_yabai
-check_skhd
+check_skhd_zig

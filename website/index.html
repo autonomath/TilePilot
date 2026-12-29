@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TilePilot — Tiling windows for macOS, with a GUI that teaches the keys</title>
-  <meta name="description" content="TilePilot is a free Mac app that makes yabai and skhd tiling approachable. Tile or float windows, apply exact layout templates, save Work Sets, and turn Tab or the right mouse button into a second keyboard of one-key shortcuts.">
+  <meta name="description" content="TilePilot is a free Mac app for tiling and floating windows from the keyboard. Apply exact layout templates, save Work Sets, center one window at a time, and turn Tab or the right mouse button into a second keyboard of one-key shortcuts.">
   <meta name="theme-color" content="#0a111d">
   <link rel="canonical" href="https://autonomath.github.io/TilePilot/">
   <link rel="icon" type="image/png" sizes="64x64" href="assets/icon-64.png">
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="TilePilot">
   <meta property="og:title" content="TilePilot — Tile your Mac like i3. Learn it like a Mac app.">
-  <meta property="og:description" content="A free macOS app for tiling, floating layouts, templates, Work Sets, keyboard layers, and learnable shortcuts, built on yabai and skhd.">
+  <meta property="og:description" content="A free macOS app for tiling, floating layouts, templates, Work Sets, keyboard layers, and shortcuts you learn as you go.">
   <meta property="og:url" content="https://autonomath.github.io/TilePilot/">
   <meta property="og:image" content="https://autonomath.github.io/TilePilot/assets/og.png">
   <meta property="og:image:width" content="1200">
@@ -30,7 +30,7 @@
     "name": "TilePilot",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "macOS 13 or later on Apple silicon",
-    "description": "A native macOS app that makes yabai and skhd window tiling approachable, with floating layout templates, Work Sets, keyboard layers, and a shortcut learning surface.",
+    "description": "A native macOS app for tiling and floating windows from the keyboard, with layout templates, Work Sets, keyboard layers, and a shortcut learning surface.",
     "softwareVersion": "0.5.0",
     "downloadUrl": "https://github.com/autonomath/TilePilot/releases/download/v0.5.0/TilePilot-v0.5.0.dmg",
     "url": "https://autonomath.github.io/TilePilot/",
@@ -66,10 +66,10 @@
     <section class="hero">
       <div class="shell">
         <div class="hero-copy">
-          <a class="announce" href="#move"><span class="new-tag">New</span>Hold to Move &amp; Resize: hold fn and move the pointer to move any window, no click needed</a>
+          <a class="announce" href="#shortcut-options"><span class="new-tag">New</span>Shortcuts you can press twice, limit to some apps, or put on a mouse button</a>
           <p class="eyebrow">Free · macOS 13 or later · Apple silicon</p>
           <h1>Tile your Mac like i3.<br><em>Learn it like a Mac app.</em></h1>
-          <p class="lede">TilePilot is a native app built on yabai and skhd. Tile, float, and arrange windows from a clear interface while you learn the shortcuts. Once the keys become habit, you can leave the mouse alone.</p>
+          <p class="lede">Tile, float, and arrange windows from a clear, native interface while you learn the shortcuts. Once the keys become habit, you can leave the mouse alone.</p>
           <div class="cta-row">
             <a class="btn btn-primary" data-release="dmg" href="https://github.com/autonomath/TilePilot/releases/download/v0.5.0/TilePilot-v0.5.0.dmg">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m0 0-4.5-4.5M10 13l4.5-4.5M3 17h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -77,7 +77,7 @@
             </a>
             <a class="btn btn-ghost" href="https://github.com/autonomath/TilePilot">Source on GitHub</a>
           </div>
-          <p class="fine"><span data-release="version">v0.5.0</span> · <span data-release="size">5.9 MB</span> disk image · signed with Developer ID and notarized by Apple</p>
+          <p class="fine"><span data-release="version">v0.5.0</span> · <span data-release="size">6.8 MB</span> disk image · signed with Developer ID and notarized by Apple</p>
         </div>
 
         <figure class="demo" id="demo" aria-labelledby="demo-caption">
@@ -118,15 +118,15 @@
           </div>
           <div class="demo-actions" role="group" aria-label="Try a layout action">
             <button type="button" data-layout="float" aria-pressed="true">
-              <span class="act">Float All Windows on This Desktop</span>
+              <span class="act">Float All Windows</span>
               <kbd>⌃⇧⌥F</kbd>
             </button>
             <button type="button" data-layout="tile" aria-pressed="false">
-              <span class="act">Tile All Windows on This Desktop</span>
+              <span class="act">Tile All Windows</span>
               <kbd>⌃⇧⌥T</kbd>
             </button>
             <button type="button" data-layout="grid" aria-pressed="false">
-              <span class="act">Arrange Windows into a Floating Grid</span>
+              <span class="act">Floating Grid</span>
               <kbd>⌃⇧⌥G</kbd>
             </button>
             <button type="button" data-layout="template" aria-pressed="false">
@@ -181,8 +181,8 @@
             </li>
             <li>
               <p class="trigger-key"><kbd>⇧</kbd><span>+</span><kbd class="kbd-mouse">Move the pointer</kbd></p>
-              <h3>Resize from the nearest corner</h3>
-              <p>Start in any quarter of the window and that corner follows the pointer, while the opposite corner stays put.</p>
+              <h3>Resize without aiming</h3>
+              <p>The bottom-right corner follows the pointer from anywhere in the window. Start in the left or top third and that side follows instead.</p>
             </li>
             <li>
               <p class="trigger-key"><kbd>⇧</kbd><kbd>fn</kbd><kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd></p>
@@ -238,7 +238,7 @@
               <li><b>Windows, Desktops, Layouts.</b> Snap to halves, thirds, and quarters, swap and resize, switch desktops, apply a Template or Work Set.</li>
               <li><b>Apps and Open.</b> Open, hide, or quit apps, and open a link, file, or folder.</li>
               <li><b>macOS.</b> Mission Control, Spotlight, screenshots, media, volume, brightness, and Lock Screen.</li>
-              <li><b>Keys &amp; Text and Automation.</b> Press another shortcut, type a block of text, or run an Apple Shortcut, a shell command, or one of your skhd shortcuts.</li>
+              <li><b>Keys &amp; Text and Automation.</b> Press another shortcut, type a block of text, or run an Apple Shortcut, a shell command, or one of the shortcuts you already have.</li>
             </ul>
           </div>
           <figure class="shot builder-shot" id="builder-shot">
@@ -313,6 +313,7 @@
             <ul>
               <li>Floating Grid, Templates, Work Sets, and Fill Work Area all use the same rectangle.</li>
               <li>Double-click a title bar and the window fills the Work Area.</li>
+              <li>Hide desktop covers the wallpaper, icons, and widgets behind your windows with a color.</li>
               <li>The menu bar follows the app you're using. Menus open right under it, and every icon answers clicks and right-clicks the way the real one does.</li>
               <li>With Screen Recording on, icons are copied pixel for pixel, in memory only. Without it, TilePilot draws symbols and app icons.</li>
             <li>With more than one display, the menu bar can show every display's icons once, in a row that stays put when you switch screens, at full brightness.</li>
@@ -393,15 +394,15 @@
           <div class="feature-text">
             <p class="tab-label">Actions &amp; Shortcuts</p>
             <h3>Click it today. Press it tomorrow.</h3>
-            <p>Every action is named for where your windows end up, such as "Tile All Windows on This Desktop." Run it from the app, see its shortcut next to it, and record your own when the default doesn't suit you.</p>
+            <p>Every action has a short name in a category that opens and closes, and pointing at it says where your windows end up. Run it from the app, see its shortcut next to it, and record your own when the default doesn't suit you.</p>
             <ul>
-              <li>Search every control and shortcut in one list.</li>
+              <li>Search every action and shortcut in one list.</li>
               <li>Record a shortcut by pressing it. TilePilot refuses one that would stop a key from typing.</li>
-              <li>Test a shortcut before you rely on it, and pin favorites to the menu bar icon's right-click menu.</li>
+              <li>Pin favorites to the menu bar icon's right-click menu.</li>
               <li>Want single keys instead of chords? Put the action on a <a href="#layers">Keyboard Layer</a>.</li>
             </ul>
           </div>
-          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/actions.webp" width="1120" height="752" loading="lazy" decoding="async" alt="TilePilot Actions and Shortcuts tab with a search field, pinned right-click menu actions and their shortcuts, and Record Shortcut and Test buttons."></button></figure>
+          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/actions.webp" width="1120" height="752" loading="lazy" decoding="async" alt="TilePilot Actions and Shortcuts tab with Solo Window at the top, Shortcut Settings for apps without shortcuts and pressing Command Q twice, and layout actions with their shortcuts."></button></figure>
         </article>
 
         <article class="feature flip">
@@ -462,6 +463,7 @@
           <h3>Big keys for what you do most</h3>
           <dl class="key-table">
             <div><dt><kbd>⇧⌥Space</kbd></dt><dd>Switch the window between floating and tiled<small>Shift because this window changes. Space because it's the biggest key, for the switch you'll flip most.</small></dd></div>
+            <div><dt><kbd>⌃⌥F</kbd></dt><dd>Solo Window: center this one over a backdrop<small>F for focus. Esc puts it back, and holding ⌥ lets you peek behind it.</small></dd></div>
             <div><dt><kbd>⌃⌥↩</kbd></dt><dd>Fill the Work Area with the floating window<small>Control because it's a resize. Return because it goes big, the same keys Rectangle and Magnet use to maximize.</small></dd></div>
             <div><dt><kbd>⌥0</kbd></dt><dd>Even out the sizes of tiled windows<small>Zero size difference left. It's on Option alone because you'll press it after most changes.</small></dd></div>
           </dl>
@@ -495,6 +497,14 @@
           </div>
         </div>
       </div>
+      <div class="shell" id="shortcut-options">
+        <ul class="layer-promises">
+          <li><b>Off where you want it.</b> Turn every shortcut off in an app such as a remote desktop, or limit one shortcut to the apps you pick.</li>
+          <li><b>Twice, or two in a row.</b> Press ⌘Q twice to quit, or follow ⌘K with a second key. A short reminder shows what comes next.</li>
+          <li><b>Mouse buttons too.</b> The wheel and side buttons can run any action, and one key can press another.</li>
+          <li><b>One mistake, one line.</b> Shortcuts live in a text file you can edit. A line TilePilot can't read never stops the others.</li>
+        </ul>
+      </div>
     </section>
 
     <section id="trust" class="trust" aria-labelledby="trust-title">
@@ -516,11 +526,11 @@ alt - l : yabai -m window --focus east
         </div>
         <ul class="trust-list">
           <li><h3>Edits only its own block</h3><p>TilePilot changes yabairc and skhdrc only between its markers. The Config Files tab keeps backups you can restore.</p></li>
-          <li><h3>Asks before it starts anything</h3><p>The window-control helpers start when you choose to start them. That is the moment macOS asks for Accessibility approval. Keyboard Layers stay off, and read no keys, until you turn one on.</p></li>
+          <li><h3>Asks before it starts anything</h3><p>TilePilot needs one Accessibility approval to move windows and take your shortcuts. yabai, which does the tiling, starts only when you first tile a desktop, and macOS asks for it then. Keyboard Layers stay off, and read no keys, until you turn one on.</p></li>
           <li><h3>No SIP changes</h3><p>TilePilot works without turning off System Integrity Protection or loading yabai's scripting addition.</p></li>
           <li><h3>Screenshots stay in memory</h3><p>MegaMap's desktop screenshots and the mirrored menu bar's icon images live only for the current session. Screen Recording is needed only if you want them.</p></li>
           <li><h3>Updates you can see</h3><p>At most twice a day it checks GitHub Releases for a newer version and links you to the release page. It never downloads or installs on its own.</p></li>
-          <li><h3>Helpers included</h3><p>Ships pinned, checksummed builds of yabai and skhd and installs them for you. Nothing to set up from the command line.</p></li>
+          <li><h3>Nothing else to install</h3><p>yabai comes with TilePilot and runs only while a desktop is tiled. skhd.zig is included for shortcuts that use modes. Both are pinned, checksummed builds.</p></li>
         </ul>
       </div>
     </section>
@@ -532,9 +542,9 @@ alt - l : yabai -m window --focus east
           <h2 id="install-title" class="section-title">Up and tiling in a few minutes.</h2>
           <ol class="steps">
             <li><b>Download the disk image</b> and drag TilePilot into Applications.</li>
-            <li><b>Open TilePilot.</b> Guided Setup checks the helpers, permissions, and macOS settings it depends on.</li>
-            <li><b>Start window control</b> when you're ready, and approve yabai and skhd when macOS asks for Accessibility access.</li>
-            <li><b>Press <kbd>⌃⇧⌥T</kbd></b> on a messy desktop and watch it tile.</li>
+            <li><b>Open TilePilot.</b> Guided Setup checks the permission and the macOS settings it depends on.</li>
+            <li><b>Allow TilePilot in Accessibility</b> when macOS asks, so it can move windows and take your shortcuts.</li>
+            <li><b>Press <kbd>⌃⇧⌥T</kbd></b> on a messy desktop and watch it tile. The first time, macOS asks the same for yabai, which does the tiling.</li>
           </ol>
           <div class="cta-row">
             <a class="btn btn-primary" data-release="dmg" href="https://github.com/autonomath/TilePilot/releases/download/v0.5.0/TilePilot-v0.5.0.dmg">Download <span data-release="version">v0.5.0</span></a>
@@ -556,7 +566,7 @@ alt - l : yabai -m window --focus east
               <li>macOS 13 Ventura or later</li>
               <li>A Mac with Apple silicon</li>
               <li>Optional: Screen Recording for MegaMap screenshots and matching menu bar icons</li>
-              <li>Optional: Start at Login</li>
+              <li>Optional: Start at Login, so your shortcuts work right after you sign in</li>
             </ul>
           </div>
         </aside>
@@ -568,16 +578,16 @@ alt - l : yabai -m window --focus east
         <h2 id="faq-title" class="section-title">Questions</h2>
         <div class="faq-list">
           <details>
-            <summary>Do I need to know yabai or skhd first?</summary>
-            <p>No. TilePilot installs and runs both for you, and every action has a button and a plain name. The config files are there when you want them, but you never have to open a terminal.</p>
+            <summary>Do I need to know a tiling window manager first?</summary>
+            <p>No. Every action has a button and a plain name. The config files are there when you want them, but you never have to open a terminal.</p>
           </details>
           <details>
             <summary>Do I have to disable System Integrity Protection?</summary>
             <p>No. TilePilot sticks to features that work with SIP on. Workflows that need yabai's scripting addition are out of scope for now.</p>
           </details>
           <details>
-            <summary>I already run yabai and skhd from Homebrew. What happens?</summary>
-            <p>TilePilot detects them and can work with them. If you switch to its bundled helpers, it stops the Homebrew services first. Your Homebrew packages stay installed.</p>
+            <summary>I already run yabai or a shortcut tool. What happens?</summary>
+            <p>TilePilot finds them and works with your yabai, which it never stops on its own. It listens for the shortcuts in your skhdrc itself, so you no longer need a second tool for that file. If you let TilePilot replace them, it stops their services first and your Homebrew packages stay installed.</p>
           </details>
           <details>
             <summary>Will it overwrite my yabairc or skhdrc?</summary>
@@ -585,7 +595,7 @@ alt - l : yabai -m window --focus east
           </details>
           <details>
             <summary>Which permissions does it need?</summary>
-            <p>yabai and skhd need Accessibility, which macOS requests when you start window control. TilePilot itself uses Accessibility for Hold to Move &amp; Resize, Keyboard Layers, and the mirrored menu bar. Screen Recording is only for MegaMap's real screenshots and matching menu bar icons. Start at Login is optional.</p>
+            <p>Accessibility for TilePilot, so it can move windows and take your shortcuts. yabai needs the same approval the first time you tile a desktop. Screen Recording is only for MegaMap's real screenshots and matching menu bar icons. Start at Login is optional, but your shortcuts work only while TilePilot runs.</p>
           </details>
           <details>
             <summary>What is a keyboard layer?</summary>
@@ -626,7 +636,7 @@ alt - l : yabai -m window --focus east
         <img src="assets/icon-64.png" width="28" height="28" alt="">
         <p><b>TilePilot</b> is made by <a href="https://autonomath.github.io/">Autonomath</a>.</p>
       </div>
-      <p class="credits">Window control by <a href="https://github.com/koekeishiya/yabai">yabai</a> and hotkeys by <a href="https://github.com/koekeishiya/skhd">skhd</a>, both created by koekeishiya and released under the MIT license.</p>
+      <p class="credits">Tiling by <a href="https://github.com/asmvik/yabai">yabai</a>, created by Åsmund Vikane, with <a href="https://github.com/jackielii/skhd.zig">skhd.zig</a>, created by Jackie Li, for some shortcuts. Both are released under the MIT license.</p>
       <nav class="footer-links" aria-label="Project links">
         <a href="https://github.com/autonomath/TilePilot">Source</a>
         <a href="https://github.com/autonomath/TilePilot/releases">Releases</a>
