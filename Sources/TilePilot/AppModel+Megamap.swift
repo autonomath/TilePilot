@@ -304,6 +304,7 @@ extension AppModel {
             for: Array(Dictionary(grouping: targets, by: { $0.display.id }).compactMap { $0.value.first?.display })
         )
         let originalSpace = activeDesktopIndex ?? activeSpaceIndex(in: snapshot)
+        let desktopsInView = WindowServer.desktops()?.spaces.filter(\.isVisible).map(\.index) ?? []
         var successCount = 0
         var failureCount = 0
         var updatedCaptureRecordsByDesktopID = megamapCaptureRecordsByDesktopID
@@ -358,6 +359,9 @@ extension AppModel {
             }
         }
 
+        for index in desktopsInView where index != originalSpace {
+            _ = await showDesktopForMegamapCapture(index: index)
+        }
         if let originalSpace {
             // Going through the desktops may have left the keyboard on another display.
             _ = await focusDesktopInternal(index: originalSpace, updateMessages: false, megamapCapturePolicy: .none)

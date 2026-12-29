@@ -165,9 +165,13 @@ extension AppModel {
             if switched, let companion { _ = await focusWindowWithRestore(windowID: companion.id, knownWindow: companion) }
             return finish(switched ? nil : "Could not switch to Desktop \(target).")
         case .focusDisplay(let place):
-            guard let target = neighborDisplay(place, of: desktop?.displayId, in: state) else { return finish("There’s no other display.") }
-            guard let front = frontWindow(onDisplay: target, in: state) else { return finish("That display has no window to focus.") }
-            return finish(await focusWindowWithRestore(windowID: front.id, knownWindow: front) ? nil : "Could not focus \(front.app).")
+            guard let desktops = WindowServer.desktops(),
+                  let display = neighborDisplay(place, of: await desktopWithKeyboard(in: desktops)?.displayIndex, in: state),
+                  let target = desktops.spaces.first(where: { $0.displayIndex == display && $0.isVisible }) else {
+                return finish("There’s no other display.")
+            }
+            let switched = await focusDesktopInternal(index: target.index, updateMessages: false, megamapCapturePolicy: .none)
+            return finish(switched ? nil : "Could not switch to the other display.")
         default:
             break
         }
@@ -242,8 +246,8 @@ extension AppModel {
                 .min { ($0.windowServerOrderIndex ?? .max) < ($1.windowServerOrderIndex ?? .max) }
             if let next {
                 logged(await WindowControl.focus(windowID: next.id, pid: next.pid))
-            } else {
-                NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(options: [])
+            } else if let display = WindowServer.desktops()?.displays.first(where: { $0.index == window.display }) {
+                _ = WindowServer.focusEmptyDesktop(on: display)
             }
         }
         return nil
@@ -278,12 +282,5 @@ extension AppModel {
         guard let display, all.count > 1 else { return nil }
         let target = place.resolved(from: display, in: all) ?? (place == .next ? all.first : place == .previous ? all.last : nil)
         return target == display ? nil : target
-    }
-
-    private func frontWindow(onDisplay display: Int, in state: LiveStateService.State) -> WindowState? {
-        guard let desktop = state.spaces.first(where: { $0.displayId == display && $0.visible }) else { return nil }
-        return state.windows
-            .filter { $0.space == desktop.index && $0.display == display && $0.hasWindowServerMatch && $0.isRuntimeManageable }
-            .min { ($0.windowServerOrderIndex ?? .max) < ($1.windowServerOrderIndex ?? .max) }
     }
 }

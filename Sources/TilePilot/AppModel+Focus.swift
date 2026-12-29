@@ -86,8 +86,12 @@ extension AppModel {
     }
 
     func focusDesktop(index: Int) {
-        Task { [weak self] in
-            guard let self else { return }
+        // The last press counts. The switch before it stops where it is.
+        let previous = desktopSwitchTask
+        previous?.cancel()
+        desktopSwitchTask = Task { [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled else { return }
             // A key press waits on this; App Nap would make every step several times slower.
             let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Switch desktop")
             defer { ProcessInfo.processInfo.endActivity(activity) }
@@ -96,8 +100,8 @@ extension AppModel {
                 updateMessages: true,
                 megamapCapturePolicy: .incremental
             )
-            guard switched else { return }
-            await self.refreshLiveState()
+            // The next press may stop a switch, but not this.
+            if switched, !Task.isCancelled { Task { await self.refreshLiveState() } }
         }
     }
 
@@ -137,22 +141,23 @@ extension AppModel {
             isInView = await desktop(index, becomes: \.isVisible, attempts: 16)
         }
         // macOS follows focus to the window's desktop.
-        if !isInView, await focusAnyWindowOnDesktop(index: index, preferredWindowID: preferredWindowID) {
-            isInView = await desktop(index, becomes: \.isVisible)
+        if !isInView, !Task.isCancelled, await focusAnyWindowOnDesktop(index: index, preferredWindowID: preferredWindowID) {
+            // A swipe on top of a slide that is still under way would go one desktop too far.
+            isInView = await desktop(index, becomes: \.isVisible, attempts: 16)
         }
         // An empty desktop has no window to lead there.
-        if !isInView, DesktopSwipe.post(toDesktop: index) {
+        if !isInView, !Task.isCancelled, DesktopSwipe.post(toDesktop: index) {
             isInView = await desktop(index, becomes: \.isVisible, attempts: 16)
         }
         // With several displays, a desktop can be in view while another one has the keyboard. macOS's
         // shortcut does nothing then.
         var switched = false
         if target.isActive {
-            switched = await activeDisplayHasKeyboard(on: target)
+            switched = await desktopWithKeyboard(in: desktops)?.id == target.id
         } else if isInView, !target.isVisible {
             switched = await desktop(index, becomes: \.isActive, attempts: 3)
         }
-        if !switched, isInView {
+        if !switched, isInView, !Task.isCancelled {
             if await !focusAnyWindowOnDesktop(index: index, preferredWindowID: preferredWindowID),
                let display = desktops.displays.first(where: { $0.index == target.displayIndex }) {
                 _ = WindowServer.focusEmptyDesktop(on: display)
@@ -160,7 +165,7 @@ extension AppModel {
             switched = await desktop(index, becomes: \.isActive)
         }
 
-        if updateMessages {
+        if updateMessages, !Task.isCancelled {
             lastActionMessage = switched ? "Switched to Desktop \(index)." : nil
             lastErrorMessage = switched ? nil : "Could not switch to Desktop \(index)."
         }
@@ -169,22 +174,27 @@ extension AppModel {
 
     /// An app without a menu bar, such as TilePilot, can have the keyboard on one display while macOS
     /// still counts another as the active one.
-    private func activeDisplayHasKeyboard(on desktop: WindowServer.Space) async -> Bool {
-        guard let pid = WindowServer.frontmostPID(), Self.hasNoMenuBar(pid) else { return true }
+    func desktopWithKeyboard(in desktops: WindowServer.Desktops) async -> WindowServer.Space? {
+        let active = desktops.activeSpace
+        guard let pid = WindowServer.frontmostPID(), Self.hasNoMenuBar(pid) else { return active }
         let focused = pid == getpid()
             ? NSApp.keyWindow?.windowNumber
             : await Task.detached(priority: .userInitiated) { SoloWindowPosition.focusedWindowID(pid: pid) }.value
-        let spaces = focused.map(WindowServer.spaceIDs(ofWindow:)) ?? []
-        return spaces.isEmpty || spaces.contains(desktop.id)
+        let shownOn = desktops.spaces.filter { (focused.map(WindowServer.spaceIDs(ofWindow:)) ?? []).contains($0.id) }
+        return shownOn.contains { $0.id == active?.id } ? active : shownOn.first ?? active
     }
 
     private static func hasNoMenuBar(_ pid: pid_t) -> Bool {
         NSRunningApplication(processIdentifier: pid).map { $0.activationPolicy != .regular } ?? false
     }
 
+    /// Waits even when cancelled. macOS counts the old desktop as the one in view until its slide ends,
+    /// and the next switch would take it for already there.
     private func desktop(_ index: Int, becomes state: KeyPath<WindowServer.Space, Bool>, attempts: Int = 8) async -> Bool {
         for attempt in 0..<attempts {
-            if attempt > 0 { try? await Task.sleep(for: .milliseconds(50)) }
+            if attempt > 0 {
+                await Task.detached(priority: .userInitiated) { try? await Task.sleep(for: .milliseconds(50)) }.value
+            }
             if WindowServer.desktops()?.spaces.first(where: { $0.index == index })?[keyPath: state] == true { return true }
         }
         return false
@@ -206,8 +216,11 @@ extension AppModel {
         // A window that shows on every desktop would take focus without switching.
         let windows = WindowServer.windows(on: desktops).filter {
             $0.spaceIDs == [desktop.id] && $0.marks.isStandardOrDialog && !$0.marks.isMinimized && !$0.marks.isHiddenWithApp
-                // TilePilot's outlines and backdrops take no keyboard.
-                && ($0.pid != Int(getpid()) || NSApp.window(withWindowNumber: $0.id)?.canBecomeMain == true)
+                // Notification Center keeps an invisible window on a desktop.
+                && $0.alpha > 0.01
+                // TilePilot's outlines and backdrops take no keyboard. Its main window follows to the
+                // desktop in view, so it leads to no other.
+                && ($0.pid != Int(getpid()) || desktop.isVisible && NSApp.window(withWindowNumber: $0.id)?.canBecomeMain == true)
         }
         guard let window = windows.first(where: { $0.id == preferredWindowID }) ?? windows.first else { return false }
         if desktop.isVisible, !desktop.isActive, Self.hasNoMenuBar(pid_t(window.pid)),
