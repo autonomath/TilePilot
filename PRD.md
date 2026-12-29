@@ -2,8 +2,8 @@
 
 ## Document Control
 - Version: 1.4
-- Date: 2026-05-01
-- Status: Active development (bundled-helper baseline, Templates, Work Sets, and recent-window picker shipped)
+- Date: 2026-12-28
+- Status: Active development
 - Platform: macOS (direct distribution, non-App-Store)
 
 ---
@@ -45,6 +45,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - `Behaviors`
   - `Work Area`
   - `Actions & Shortcuts`
+  - `Keyboard Layers`
   - `Templates`
   - `Work Sets`
   - `Appearance`
@@ -57,7 +58,8 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 - Guided Setup:
   - auto-opens when essential setup is incomplete
   - manual reopen from `System` and the menu bar
-  - covers helper install, helper services, Accessibility, Start at Login, Mission Control review, and optional Screen Recording for MegaMap
+  - covers Accessibility, Start at Login, Mission Control review, and optional Screen Recording for MegaMap
+  - adds installing and starting `yabai` only once something is tiled
 - Live state:
   - displays, desktops, windows
   - read from macOS directly, with tiling state from `yabai` while it runs
@@ -152,14 +154,13 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 - TilePilot must install and manage bundled helper binaries without requiring Homebrew, Terminal, or Command Line Tools on end-user machines.
 - Guided Setup must be the primary path whenever essential requirements are missing.
 - Essential setup blockers:
-  - helpers not installed
-  - helper services not running
+  - TilePilot has no Accessibility access
+  - while something is tiled, `yabai` isn't installed or doesn't run
 - Recommended but non-blocking setup items:
-  - Accessibility review
   - Start at Login
-  - Mission Control review
 - Optional feature-specific setup:
   - Screen Recording for MegaMap screenshots
+  - Mission Control review
 - Returning from external settings or permission prompts must trigger automatic recheck.
 
 ## 3.2 Live State and Degraded Truthfulness

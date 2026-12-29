@@ -31,11 +31,12 @@ Current top-level tab order:
 2. `Behaviors`
 3. `Work Area`
 4. `Actions & Shortcuts`
-5. `Templates`
-6. `Work Sets`
-7. `Appearance`
-8. `Config Files`
-9. `System`
+5. `Keyboard Layers`
+6. `Templates`
+7. `Work Sets`
+8. `Appearance`
+9. `Config Files`
+10. `System`
 
 Main screen roles:
 
@@ -51,6 +52,9 @@ Main screen roles:
 - `Actions & Shortcuts`
   - file: `Sources/TilePilot/Features/Shortcuts/ShortcutsDashboardView.swift`
   - purpose: searchable control catalog, shortcut recording/testing/editing, right-click menu pinning, ordering, dynamic actions for Templates and Work Sets
+- `Keyboard Layers`
+  - file: `Sources/TilePilot/Features/Shortcuts/KeyboardLayersCard.swift`
+  - purpose: trigger keys (Tab, Caps Lock, the right mouse button, and others) and what each second key does
 - `Templates`
   - file: `Sources/TilePilot/Features/Templates/TemplatesDashboardView.swift`
   - purpose: custom floating slot layouts, current-desktop import, per-slot app allow-lists, z-order control, template actions
@@ -417,7 +421,7 @@ Visual primitives:
 ## High-Value Validation Scenarios
 
 - Main IA:
-  - tab order must remain `Overview`, `Behaviors`, `Work Area`, `Actions & Shortcuts`, `Templates`, `Work Sets`, `Appearance`, `Config Files`, `System`
+  - tab order must remain `Overview`, `Behaviors`, `Work Area`, `Actions & Shortcuts`, `Keyboard Layers`, `Templates`, `Work Sets`, `Appearance`, `Config Files`, `System`
 - Overview:
   - degraded state should surface obvious recovery actions
   - mini-map should preserve real vertical display stacking

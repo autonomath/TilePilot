@@ -1,7 +1,8 @@
-# System Bar Feasibility (Phase 0) — results on the user's Mac, 2026-10-21
+# System Bar Feasibility
 
-Context: `docs/SYSTEM_BAR_HANDOFF.md` section 8, Phase 0. Probes were read-only except the presses
-listed. Probe sources lived in `/tmp/tp-spike/` and were not kept.
+What macOS 27 allows a copy of the menu bar to do, measured on one Mac with two displays in October
+2026. [System Bar](../SYSTEM_BAR.md) describes the feature built on it. Probes only read, except for the
+presses listed.
 
 ## Environment
 
@@ -144,18 +145,18 @@ right mouse down/up posted at the icon's confirmed position, then the pointer mo
 opens there is read, closed, and shown under the mirrored icon. Verified with Tailscale: its menu
 opened under the mirrored icon, the pointer returned to the same spot, the frontmost app did not
 change, and no menu window was left open. Not verified: Sonos play/pause itself (left for the user,
-to avoid starting their music), and right-clicking an icon drawn on the inactive display's bar.
+to avoid starting music), and right-clicking an icon drawn on the inactive display's bar.
 
 After the screen locked and unlocked, macOS drew all 33 icons on the Samsung's own bar again, so which
 display carries the third-party icons changes over time; the mirror follows it.
 
-## S4 — Panel mirror and input (Phase 2): not run
+## S4 — Panel mirror and input: not run
 
-Phase 1 presses panel-style icons and leaves the panel where macOS opens it.
+The bar presses panel-style icons and leaves the panel where macOS opens it.
 
-## S5 — Notifications (Phase 3): not run
+## S5 — Notifications: not run
 
-Needs a real banner triggered by the user.
+Needs a real banner.
 
 ## S6 — Menu bar capture: pass
 
