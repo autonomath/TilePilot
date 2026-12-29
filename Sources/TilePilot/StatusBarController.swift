@@ -298,12 +298,11 @@ final class StatusBarController: NSObject {
         menu.autoenablesItems = false
         menuAppName = model.focusedAppName
 
-        addSection("Pinned Actions", to: menu)
+        addSection("Pinned", to: menu)
         addPinnedContextItems(to: menu)
         menu.addItem(editPinnedActionsMenuItem())
 
         addArrangementHistoryItems(to: menu)
-        addQuickSettings(to: menu)
 
         addSection("TilePilot", to: menu)
         if !model.isFeaturePinned("app.open-tilepilot") {
@@ -339,41 +338,18 @@ final class StatusBarController: NSObject {
         menuItem.state = isOn ? .on : .off
     }
 
-    private func addQuickSettings(to menu: NSMenu) {
-        addSection("Quick Settings", to: menu)
-        @discardableResult
-        func setting(_ title: String, _ isOn: Bool, _ action: Selector, _ help: String, disabled: String? = nil) -> NSMenuItem {
-            let row = item(title, action: action, enabled: disabled == nil)
-            showSwitch(row, isOn: isOn)
-            row.toolTip = disabled ?? help
-            menu.addItem(row)
-            return row
-        }
-
+    /// Names the desktop and remembers what the menu showed, so that a click never changes another one.
+    private func tilingMenuItem() -> NSMenuItem {
         let desktop = model.desktopForQuickMenu()
-        let tiling = model.menuTilingState(for: desktop)
-        let tile = setting(desktop.map { "Tiling on Desktop \($0.index)" } ?? "Tiling on This Desktop",
-                           tiling == true, #selector(toggleDesktopTiling(_:)),
-                           "Turn on automatic tiling for this desktop, or let its windows float.",
-                           disabled: tiling == nil ? "Desktop layout unavailable." : model.tilingDisabledReason)
-        tile.representedObject = desktop
-        if tiling == nil { tile.state = .mixed }
-
-        setting("Desktop Scrub", model.desktopScrubEnabled, #selector(toggleDesktopScrub),
-                "Hold \(model.desktopScrubTriggerSummaryText) and move the pointer sideways to switch desktops.")
-        let policy = model.windowBehaviorPolicyDraft
-        setting("Focus Windows on Hover", policy.hoverFocusMode != .off, #selector(toggleHoverFocus),
-                "Give the window under the pointer keyboard focus.", disabled: model.windowControlDisabledReason)
-        setting("Move Pointer to Focused Window", policy.mouseFollowsFocusEnabled, #selector(toggleMouseFollowsFocus),
-                "Move the pointer when you switch windows with the keyboard.", disabled: model.windowControlDisabledReason)
-        setting("Show Window Badges", model.showWindowBadgeOverlay, #selector(toggleWindowBadgeOverlay),
-                "Show the small clickable badge on the focused window.")
-        setting("Show Window Outlines", model.showWindowOutlineOverlay, #selector(toggleWindowOutlineOverlay),
-                "Outline the main window of each app.")
-        if !model.workAreas.isEmpty {
-            setting("Show Work Area Menu Bar", model.isSystemBarSettingOn, #selector(toggleWorkAreaMenuBar),
-                    "Show a copy of the menu bar above your Work Areas.")
-        }
+        let isOn = model.menuTilingState(for: desktop)
+        let reason = isOn == nil ? "Desktop layout unavailable." : model.disabledReason(for: .tiling)
+        let row = item(desktop.map { "Tiling on Desktop \($0.index)" } ?? QuickSetting.tiling.title,
+                       action: #selector(toggleDesktopTiling(_:)), enabled: reason == nil)
+        showSwitch(row, isOn: isOn == true)
+        if isOn == nil { row.state = .mixed }
+        row.toolTip = reason
+        row.representedObject = desktop
+        return row
     }
 
     /// When an action is pinned, keep its live title and position in the pinned section.
@@ -457,15 +433,24 @@ final class StatusBarController: NSObject {
             switch item {
             case .feature(let row):
                 guard let featureID = row.featureID else { continue }
-                let disabledReason = pinnedFeatureDisabledReason(row)
+                let comboRaw = row.shortcutEntry?.combo ?? row.assignedCombo
+                let setting = QuickSetting(featureID)
+                if setting == .tiling {
+                    let menuItem = tilingMenuItem()
+                    menuItem.toolTip = menuItem.toolTip ?? row.description
+                    applyMenuShortcut(to: menuItem, comboRaw: comboRaw)
+                    menu.addItem(menuItem)
+                    continue
+                }
+                let disabledReason = setting.map { model.disabledReason(for: $0) } ?? pinnedFeatureDisabledReason(row)
                 let title = model.pinnedMenuTitle(row, appName: menuAppName)
-                let leftLabel = disabledReason.map { "\(title) (\($0))" } ?? title
+                let leftLabel = setting == nil ? disabledReason.map { "\(title) (\($0))" } ?? title : title
                 let menuItem = self.item(
                     leftLabel,
                     action: #selector(runPinnedFeature(_:)),
                     enabled: disabledReason == nil
                 )
-                if let checked = model.pinnedToolState(featureID) {
+                if let checked = model.switchState(featureID) {
                     showSwitch(menuItem, isOn: checked)
                 } else if let appName = menuAppName, let state = pinnedFeatureState(featureID, appName: appName) {
                     showSwitch(menuItem, isOn: state == .on)
@@ -473,8 +458,8 @@ final class StatusBarController: NSObject {
                     menuItem.image = NSImage(systemSymbolName: tool.systemImage, accessibilityDescription: nil)
                 }
                 menuItem.toolTip = disabledReason ?? (featureID == AppModel.holdToMoveToggleFeatureID
-                    ? model.holdToMoveSummaryText : row.description)
-                let comboRaw = row.shortcutEntry?.combo ?? row.assignedCombo
+                    ? model.holdToMoveSummaryText : setting == .desktopScrub
+                    ? "Hold \(model.desktopScrubTriggerSummaryText) and move the pointer sideways to switch desktops." : row.description)
                 applyMenuShortcut(to: menuItem, comboRaw: comboRaw)
                 menuItem.representedObject = featureID.rawValue
                 menu.addItem(menuItem)
@@ -631,44 +616,7 @@ final class StatusBarController: NSObject {
     @objc private func toggleDesktopTiling(_ sender: NSMenuItem) {
         guard let desktop = sender.representedObject as? WindowServer.Space, sender.state != .mixed else { return }
         model.acknowledgeInitialStatusIfNeeded()
-        model.toggleTilingFromMenu(desktop, wasOn: sender.state == .on)
-    }
-
-    @objc private func toggleDesktopScrub() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.setDesktopScrubEnabled(!model.desktopScrubEnabled)
-        if model.desktopScrubStatusIsError, let reason = model.desktopScrubStatusMessage {
-            model.reportFailure(reason)
-        }
-    }
-
-    @objc private func toggleHoverFocus() {
-        model.acknowledgeInitialStatusIfNeeded()
-        if model.windowBehaviorPolicyDraft.hoverFocusMode == .off {
-            model.setHoverFocusMode(.autofocus)
-        } else {
-            model.setHoverFocusMode(.off)
-        }
-    }
-
-    @objc private func toggleMouseFollowsFocus() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.setMouseFollowsFocusEnabled(!model.windowBehaviorPolicyDraft.mouseFollowsFocusEnabled)
-    }
-
-    @objc private func toggleWindowBadgeOverlay() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.toggleWindowBadgeOverlay()
-    }
-
-    @objc private func toggleWindowOutlineOverlay() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.toggleWindowOutlineOverlay()
-    }
-
-    @objc private func toggleWorkAreaMenuBar() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.setSystemBarEnabledForAllWorkAreas(nil)
+        model.toggleTiling(shown: (desktop, sender.state == .on))
     }
 
     @objc private func undoLastWorkAreaFit() {

@@ -73,6 +73,7 @@ final class KeyboardLayerActionCatalogTests: XCTestCase {
         XCTAssertEqual(items.filter { $0.section == "Tools" }.map(\.gridTitle), ["Solo Window", "MegaMap", "Work Area", "Hold to Move"])
         XCTAssertEqual(items.first?.section, "Tools")
         XCTAssertEqual(items.filter { $0.section == "Focus" }.map(\.title), ["Focus Left"])
+        XCTAssertEqual(items.first { $0.title == "Desktop Scrub" }?.section, "Quick Settings")
     }
 
     func testRequirementsMatchWhatEachActionNeeds() {
@@ -145,6 +146,7 @@ final class KeyboardLayerActionCatalogTests: XCTestCase {
                 .init(id: "app.toggle-work-area", title: "Work Area On/Off", group: .tools),
                 .init(id: "action.solo-window", title: "Solo Window", group: .tools),
                 .init(id: "app.open-tilepilot", title: "Open TilePilot", group: .tilePilot),
+                .init(id: "app.toggle-desktop-scrub", title: "Desktop Scrub", group: .quickSettings),
                 .init(id: "layout.balance", title: "Balance", group: .tilingLayout),
             ],
             runningApps: [safari],

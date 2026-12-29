@@ -46,7 +46,7 @@ enum KeyboardLayerActionCategory: String, CaseIterable, Identifiable, Sendable {
         case .open: return ["Open"]
         case .keysAndText: return ["Keys & Text"]
         case .automation: return ["Apple Shortcuts", "Commands", "Your Own Shortcuts"]
-        case .tilePilot: return ["TilePilot"]
+        case .tilePilot: return ["TilePilot", "Quick Settings"]
         }
     }
 }
@@ -372,6 +372,7 @@ enum KeyboardLayerActionCatalog {
 
     static func featureIcon(id: String, fallback: String) -> KeyboardLayerPickerItem.Icon {
         if let tool = TilePilotTool(rawValue: id) { return .symbol(tool.systemImage) }
+        if let setting = QuickSetting(rawValue: id) { return .symbol(setting.systemImage) }
         switch id {
         case "action.focus-left": return .symbol("arrow.left")
         case "action.focus-right": return .symbol("arrow.right")
@@ -404,6 +405,7 @@ enum KeyboardLayerActionCatalog {
         case .templates: return (.layouts, "Templates")
         case .workSets: return (.layouts, "Work Sets")
         case .focusedWindow, .keyboardTiling: return (.windows, "More")
+        case .quickSettings: return (.tilePilot, "Quick Settings")
         case .desktops, .tilePilot, .custom: return (.tilePilot, "TilePilot")
         }
     }

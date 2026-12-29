@@ -203,7 +203,7 @@ struct ShortcutsDashboardView: View {
     private func catalogRow(_ item: ShortcutsDisplayItem) -> some View {
         switch item {
         case .featureRow(let row):
-            if let tool = TilePilotTool(row.featureID) {
+            if let tool: any CatalogTool = TilePilotTool(row.featureID) ?? QuickSetting(row.featureID) {
                 toolRow(tool, row)
             } else {
                 actionRow(row, title: row.shortTitle ?? row.title)
@@ -226,9 +226,9 @@ struct ShortcutsDashboardView: View {
 
     /// A tool is more than one action, so its row says what it does and ends with a way into its own
     /// window or settings.
-    private func toolRow(_ tool: TilePilotTool, _ row: FeatureControlRow) -> some View {
+    private func toolRow(_ tool: any CatalogTool, _ row: FeatureControlRow) -> some View {
         let name = row.shortTitle ?? row.title
-        let entrance = tool.settingsTab == nil ? "Open" : tool == .workArea && model.workAreas.isEmpty ? "Set Up…" : "Settings…"
+        let entrance = tool.settingsTab == nil ? "Open" : tool.settingsTab == .workArea && model.workAreas.isEmpty ? "Set Up…" : "Settings…"
         return CatalogRow(
             title: name, description: nil, systemImage: tool.systemImage, helpTopic: tool.helpTopic,
             isPinned: model.isFeaturePinned(tool.featureID),
@@ -243,7 +243,7 @@ struct ShortcutsDashboardView: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
-            toolSwitch(tool)
+            toolSwitch(tool.featureID, name: name)
             Button {
                 if let tab = tool.settingsTab {
                     model.requestOpenTilePilotTab(tab)
@@ -261,22 +261,17 @@ struct ShortcutsDashboardView: View {
         }
     }
 
-    /// Work Area and Hold to Move & Resize stay on until they are turned off.
+    /// For tools and settings that stay on until they are turned off.
     @ViewBuilder
-    private func toolSwitch(_ tool: TilePilotTool) -> some View {
-        switch tool {
-        case .workArea where !model.workAreas.isEmpty:
-            Toggle("Use Work Areas", isOn: Binding(get: { model.hasEnabledWorkArea }, set: { _ in model.toggleAllWorkAreas() }))
+    private func toolSwitch(_ id: FeatureControlID, name: String) -> some View {
+        let setting = QuickSetting(id)
+        let isOn = model.switchState(id)
+        if isOn != nil || setting != nil {
+            Toggle(name, isOn: Binding(get: { isOn == true }, set: { _ in model.runFeatureControl(id) }))
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-        case .holdToMove:
-            Toggle("Use Hold to Move & Resize", isOn: Binding(get: { model.holdToMoveSettings.enabled }, set: { model.setHoldToMoveEnabled($0) }))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-        case .soloWindow, .windowPicker, .megamap, .workArea:
-            EmptyView()
+                .disabled(isOn == nil || setting.flatMap(model.disabledReason(for:)) != nil)
         }
     }
 
@@ -425,7 +420,7 @@ private extension UnifiedControlGroup {
         case .tilingLayout: return .layoutOutcomes
         case .templates: return .templates
         case .workSets: return .workSets
-        case .tools, .focusedWindow, .desktops, .keyboardTiling, .tilePilot, .custom: return nil
+        case .tools, .focusedWindow, .desktops, .keyboardTiling, .quickSettings, .tilePilot, .custom: return nil
         }
     }
 

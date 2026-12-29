@@ -41,6 +41,8 @@ final class WindowBadgeOverlayController {
         let refreshPolicy: OverlayRefreshPolicy
         let badgeTargets: [WindowBadgeState]
         let outlineTargets: [WindowBadgeState]
+        /// What the switches in each badge's menu show.
+        let menuSwitches: [[Bool?]]
     }
 
     private let model: AppModel
@@ -124,6 +126,20 @@ final class WindowBadgeOverlayController {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
+                self.scheduleOverlayUpdate(with: self.pendingBadges)
+            }
+            .store(in: &cancellables)
+
+        // For the switches in a badge's menu.
+        Publishers.MergeMany(
+            model.$desktopScrubEnabled.map { _ in }.eraseToAnyPublisher(),
+            model.$windowBehaviorPolicyDraft.map { _ in }.eraseToAnyPublisher(),
+            model.$holdToMoveSettings.map { _ in }.eraseToAnyPublisher(),
+            model.$workAreas.map { _ in }.eraseToAnyPublisher()
+        )
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, self.model.showWindowBadgeOverlay else { return }
                 self.scheduleOverlayUpdate(with: self.pendingBadges)
             }
             .store(in: &cancellables)
@@ -285,6 +301,7 @@ final class WindowBadgeOverlayController {
         let now = Date()
         closedWindows = closedWindows.filter { now.timeIntervalSince($0.value) < Self.closedWindowIgnoreSeconds }
         let badges = badges.filter { closedWindows[$0.windowID] == nil && !model.soloWindow.covers($0) }
+        let badgeTargets = model.showWindowBadgeOverlay ? normalized(badgeTargets(from: badges), for: policy) : []
         return OverlayUpdateSignature(
             showBadges: model.showWindowBadgeOverlay,
             showOutlines: model.showWindowOutlineOverlay,
@@ -292,8 +309,9 @@ final class WindowBadgeOverlayController {
             tiledOverlayAccentColor: model.tiledOverlayAccentColor,
             floatingOverlayAccentColor: model.floatingOverlayAccentColor,
             refreshPolicy: policy,
-            badgeTargets: model.showWindowBadgeOverlay ? normalized(badgeTargets(from: badges), for: policy) : [],
-            outlineTargets: model.showWindowOutlineOverlay ? badges : []
+            badgeTargets: badgeTargets,
+            outlineTargets: model.showWindowOutlineOverlay ? badges : [],
+            menuSwitches: badgeTargets.map { model.badgeSwitchStates(windowID: $0.windowID) }
         )
     }
 

@@ -457,7 +457,7 @@ private struct ExplainerDesktopThumbnail: View {
 
 struct RightClickMenuExplainerDiagram: View {
     var body: some View {
-        ExplainerStage(title: "Your pins come first") {
+        ExplainerStage(title: "Your pins, in your order") {
             VStack(alignment: .trailing, spacing: 0) {
                 HStack(spacing: 10) {
                     Spacer(minLength: 0)
@@ -484,12 +484,10 @@ struct RightClickMenuExplainerDiagram: View {
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 1) {
-                    menuHeading("Pinned Actions")
-                    menuRow("Solo Window", pinned: true)
-                    menuRow("Floating Grid", pinned: true)
-                    Divider().padding(.vertical, 2)
-                    menuHeading("Quick Settings")
-                    menuRow("Desktop Scrub", pinned: false)
+                    menuHeading("Pinned")
+                    menuRow("Solo Window", symbol: "rectangle.center.inset.filled")
+                    menuRow("Floating Grid")
+                    menuRow("Desktop Scrub", symbol: "checkmark.square")
                 }
                 .padding(5)
                 .frame(width: 300)
@@ -510,11 +508,12 @@ struct RightClickMenuExplainerDiagram: View {
             .padding(.top, 2)
     }
 
-    private func menuRow(_ title: String, pinned: Bool) -> some View {
+    private func menuRow(_ title: String, symbol: String? = nil) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: pinned ? "pin.fill" : "checkmark.square")
+            Image(systemName: symbol ?? "square")
+                .opacity(symbol == nil ? 0 : 1)
                 .font(.caption2)
-                .foregroundStyle(pinned ? ExplainerPalette.tiled : ExplainerPalette.titleText.opacity(0.6))
+                .foregroundStyle(ExplainerPalette.tiled)
             Text(title)
                 .font(.caption)
                 .foregroundStyle(Color(red: 0.12, green: 0.15, blue: 0.2))
@@ -523,7 +522,7 @@ struct RightClickMenuExplainerDiagram: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(pinned ? ExplainerPalette.tiled.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .background(ExplainerPalette.tiled.opacity(0.12), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 }
 

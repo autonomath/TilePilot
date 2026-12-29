@@ -322,6 +322,34 @@ def picker(desk):
 
 
 @check
+def switches(desk):
+    """Quick Settings by link, which is how their shortcuts run them."""
+    for name, key in [("window-outlines", "showWindowOutlineOverlay"), ("window-badges", "showWindowBadgeOverlay"),
+                      ("desktop-scrub", "desktopScrubEnabled")]:
+        value = lambda: output("defaults", "read", APP_PREFERENCES, "TilePilot." + key).strip()
+        before = value()
+        feature("app.toggle-" + name)
+        try:
+            expect_soon(lambda: value() != before, f"{name} switches", 5)
+        finally:
+            if value() != before:
+                feature("app.toggle-" + name)
+        expect_soon(lambda: value() == before, "and back", 5)
+    start = settle(desk.ids)
+    feature("screen.toggle-desktop-tiling")
+    if not expect_soon(lambda: active_desktop()["type"] != "float", "tiling switches on for this desktop", 60):
+        return
+    settle(desk.ids)
+    feature("screen.toggle-desktop-tiling")
+    expect_soon(lambda: active_desktop()["type"] == "float", "and off")
+    settle(desk.ids)
+    for _ in range(2):
+        feature("screen.undo-arrangement")
+        time.sleep(1.5)
+    expect_soon(lambda: same(frames(desk.ids), start), "Undo, twice, puts the windows back")
+
+
+@check
 def notes(desk):
     """A shortcut that can't do anything says why."""
     panels = lambda: sum(w["app"] == "TilePilot" and w["layer"] == 25 for w in screen_windows())

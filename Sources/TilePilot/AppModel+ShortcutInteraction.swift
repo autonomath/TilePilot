@@ -136,12 +136,42 @@ func pinnedMenuTitle(_ row: FeatureControlRow, appName: String? = nil) -> String
     }
 }
 
-func pinnedToolState(_ id: FeatureControlID) -> Bool? {
+/// Whether something that stays on is on. Nil for other actions, and while a desktop's layout isn't known.
+func switchState(_ id: FeatureControlID) -> Bool? {
     switch TilePilotTool(id) {
     case .workArea where !workAreas.isEmpty: return hasEnabledWorkArea
     case .holdToMove: return holdToMoveSettings.enabled
-    default: return nil
+    default: break
     }
+    switch QuickSetting(id) {
+    case .tiling: return menuTilingState(for: desktopForQuickMenu())
+    case .desktopScrub: return desktopScrubEnabled
+    case .hoverFocus: return windowBehaviorPolicyDraft.hoverFocusMode != .off
+    case .pointerFollowsFocus: return windowBehaviorPolicyDraft.mouseFollowsFocusEnabled
+    case .windowBadges: return showWindowBadgeOverlay
+    case .windowOutlines: return showWindowOutlineOverlay
+    case .workAreaMenuBar: return isSystemBarSettingOn
+    case nil: return nil
+    }
+}
+
+/// A badge's menu switches tiling for the desktop its window is on, whichever has the keyboard.
+func badgeTiling(windowID: Int) -> (desktop: Int, isOn: Bool)? {
+    guard let desktop = (latestLiveStateSnapshot ?? liveStateSnapshot)?.windows.first(where: { $0.id == windowID })?.space,
+          let isOn = desktopTilingEnabled(spaceIndex: desktop) else { return nil }
+    return (desktop, isOn)
+}
+
+func setTilingFromBadge(desktop: Int, enabled: Bool) {
+    if lastActionMessage != nil { lastActionMessage = nil }
+    Self.$notesFailures.withValue(true) { setDesktopTilingEnabled(spaceIndex: desktop, enabled: enabled) }
+}
+
+/// What the switches in a badge's menu show. The badge is drawn again when this changes.
+func badgeSwitchStates(windowID: Int) -> [Bool?] {
+    let ids = TilePilotTool.allCases.map(\.featureID) + QuickSetting.allCases.filter { $0 != .tiling }.map(\.featureID)
+    let tiling = badgeTiling(windowID: windowID)
+    return ids.map(switchState) + [tiling?.isOn]
 }
 
 func runPinnedFeature(_ id: FeatureControlID, appContext: String? = nil, target: SoloMenuTarget? = nil) {

@@ -174,10 +174,11 @@ func buildFeatureControlRows(from baseRows: [UnifiedControlRow]) -> [FeatureCont
     }
 }
 
-/// Tools and layout actions have a set order, and Work Sets go one set at a time. Other categories
+/// Tools, settings, and layout actions have a set order, and Work Sets go one set at a time. Other categories
 /// go by name, with TilePilot's own actions ahead of other skhdrc lines.
 func featureControlRowSortPriority(_ row: FeatureControlRow) -> Int {
     if let tool = TilePilotTool(row.featureID) { return TilePilotTool.allCases.firstIndex(of: tool) ?? 0 }
+    if let setting = QuickSetting(row.featureID) { return QuickSetting.allCases.firstIndex(of: setting) ?? 0 }
     if row.group == .workSets, let featureID = row.featureID {
         if let id = workSetID(from: featureID) ?? workSetIDForAssignWindowFeature(from: featureID) {
             return 1 + (workSets.firstIndex { $0.id == id } ?? workSets.count)

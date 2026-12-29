@@ -3,6 +3,7 @@ import Foundation
 @MainActor
 extension AppModel {
     private static let toolPinsConvertedKey = "TilePilot.convertedFixedToolsToPins"
+    private static let quickSettingPinsConvertedKey = "TilePilot.convertedQuickSettingsToPins"
 
     var releaseDefaultsResetButtonTitle: String {
         "Restore All Default Settings"
@@ -22,6 +23,7 @@ extension AppModel {
             if hasLegacyFootprint {
                 defaults.set(true, forKey: AppModel.releaseDefaultsInitializedDefaultsKey)
                 convertFixedToolsToPins()
+                convertQuickSettingsToPins()
                 defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)
                 return
             }
@@ -30,6 +32,7 @@ extension AppModel {
         }
 
         convertFixedToolsToPins()
+        convertQuickSettingsToPins()
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)
     }
 
@@ -48,6 +51,24 @@ extension AppModel {
             rebuildShortcutPresentationCaches()
         }
         defaults.set(true, forKey: Self.toolPinsConvertedKey)
+    }
+
+    /// Up to 0.6.0, these switches had a part of the menu of their own, below the pins. Once, they
+    /// become pins and stay there, after the ones already in the list.
+    func convertQuickSettingsToPins() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: Self.quickSettingPinsConvertedKey) else { return }
+        let additions = ReleaseDefaultsService.defaultSettingPins.filter { !pinnedFeatureControlIDs.contains($0) }
+        let earlierPins = pinnedFeatureControlIDs.map { "feature.\($0)" } + pinnedDirectionalGroupIDs.map { "directional.\($0)" }
+            + pinnedShortcutKeys.map { "shortcut.\($0)" }
+        let order = additions.map { "feature.\($0)" }
+        let saved = shortcutsCustomOrderIDs.filter { !order.contains($0) }
+        pinnedFeatureControlIDs += additions
+        shortcutsCustomOrderIDs = saved + earlierPins.filter { !saved.contains($0) } + order
+        persistPinnedFeatureControlIDs()
+        persistShortcutsCustomOrderIDs()
+        rebuildShortcutPresentationCaches()
+        defaults.set(true, forKey: Self.quickSettingPinsConvertedKey)
     }
 
     /// Up to 0.5.0, every version left a copy of its defaults on disk, which nothing read.
@@ -121,6 +142,7 @@ extension AppModel {
 
         let defaults = UserDefaults.standard
         defaults.set(true, forKey: Self.toolPinsConvertedKey)
+        defaults.set(true, forKey: Self.quickSettingPinsConvertedKey)
         defaults.set(true, forKey: AppModel.releaseDefaultsInitializedDefaultsKey)
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsAppliedVersionDefaultsKey)
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)

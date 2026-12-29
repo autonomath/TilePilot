@@ -66,8 +66,8 @@ If you want to use TilePilot the way it is intended, the path looks like this:
   - draw the area per display, keep floating windows inside, allow exceptions, and show the menu bar at the top of the area
 - `Actions & Shortcuts`
   - the action catalog and shortcut learning surface
-  - `Right-Click Menu`, at the top, shows what you've pinned in the menu's order. Drag a pin to move it, click it to see its shortcut, take it out with the ×, or pin more with **Add** or the pin beside any action. Tools start pinned
-  - below it, every action in categories that open and close. `Tools` has the features with their own window or mode: Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move & Resize. The i3-style direction keys are under Keyboard-Only Tiling
+  - `Right-Click Menu`, at the top, shows what you've pinned in the menu's order. Drag a pin to move it, click it to see its shortcut, take it out with the ×, or pin more with **Add** or the pin beside any action. Tools and Quick Settings start pinned
+  - below it, every action in categories that open and close. `Tools` has the features with their own window or mode: Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move & Resize. `Quick Settings` has the switches, such as Desktop Scrub and window outlines. The i3-style direction keys are under Keyboard-Only Tiling
   - record and edit shortcuts. `Shortcut Settings`, at the end, apply to all of them
 - `Keyboard Layers`
   - hold a trigger such as Tab or the right mouse button and press a second key to run an action
@@ -173,9 +173,8 @@ When a shortcut can't do anything, a short note at the top of the screen says wh
 
 Right-click the TilePilot icon in the menu bar. An empty box means off and a checked box means on.
 
-- **Pinned Actions** follows your saved order. Choose **Edit Pins…** to add, remove, or reorder actions. Window badges share these pins. App rules show the name of the app they affect.
+- **Pinned** is one list that you control. Choose **Edit Pins…** to add, remove, or reorder actions and switches. Window badges share these pins. App rules show the name of the app they affect, and **Tiling on Desktop N** changes only the desktop it names. From a badge, that is the desktop its window is on.
 - **Undo & Redo** appears when there’s a change you can reverse. Pinned Undo or Redo stays in its chosen position.
-- **Quick Settings** keeps the switches together. **Tiling on Desktop N** changes only the numbered desktop. **Desktop Scrub** turns the mouse gesture on or off. The other switches control pointer focus, badges, outlines, and the menu bar for configured Work Areas.
 - **TilePilot** gives you access to the app, updates, and Quit even if you remove all your pins.
 
 ## Solo Window

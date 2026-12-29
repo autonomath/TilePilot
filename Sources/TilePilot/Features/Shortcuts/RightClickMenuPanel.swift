@@ -185,7 +185,7 @@ struct RightClickMenuPanel: View {
 
     private func systemImage(of pin: PinnedShortcutContextItem) -> String? {
         guard case .feature(let row) = pin else { return nil }
-        return TilePilotTool(row.featureID)?.systemImage
+        return TilePilotTool(row.featureID)?.systemImage ?? QuickSetting(row.featureID)?.systemImage
     }
 
     private func shortcut(of pin: PinnedShortcutContextItem) -> String? {

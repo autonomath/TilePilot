@@ -3,10 +3,10 @@ import XCTest
 @testable import TilePilot
 
 final class ReleaseDefaultsTests: XCTestCase {
-    func testFreshInstallAndResetPinEachToolOnce() {
+    func testFreshInstallAndResetPinEachToolAndSettingOnce() {
         let pins = ReleaseDefaultsService().currentProfile().userState.pinnedFeatureControlIDs
-        for tool in TilePilotTool.allCases {
-            XCTAssertEqual(pins.filter { $0 == tool.rawValue }.count, 1, tool.rawValue)
+        for id in TilePilotTool.allCases.map(\.rawValue) + QuickSetting.allCases.map(\.rawValue) {
+            XCTAssertEqual(pins.filter { $0 == id }.count, 1, id)
         }
         XCTAssertTrue(pins.contains("screen.grid-floating"))
     }

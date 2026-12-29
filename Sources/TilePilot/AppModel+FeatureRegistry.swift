@@ -406,10 +406,25 @@ extension AppModel {
                 actionID: nil
             )
         )
+        definitions.append(contentsOf: QuickSetting.allCases.map(quickSettingFeatureDefinition))
         definitions.append(contentsOf: windowLayoutTemplates.map(templateFeatureDefinition))
         definitions.append(contentsOf: workSets.map(workSetFeatureDefinition))
         definitions.append(contentsOf: workSets.map(workSetAssignWindowFeatureDefinition))
         return definitions
+    }
+
+    private func quickSettingFeatureDefinition(_ setting: QuickSetting) -> FeatureDefinition {
+        FeatureDefinition(
+            id: setting.featureID,
+            group: .quickSettings,
+            title: setting.title,
+            description: setting.summary + ".",
+            capabilityGate: [.tiling, .hoverFocus, .pointerFollowsFocus].contains(setting) ? .windowControl : .none,
+            commandMatchers: [tilePilotFeatureURL(setting.featureID)],
+            matchAllCommandMatchers: false,
+            preferredCommand: tilePilotFeatureCommand(setting.featureID),
+            actionID: nil
+        )
     }
 
     func templateFeatureDefinition(_ template: WindowLayoutTemplate) -> FeatureDefinition {

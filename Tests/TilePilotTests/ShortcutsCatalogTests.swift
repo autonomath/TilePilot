@@ -19,7 +19,7 @@ final class ShortcutsCatalogTests: XCTestCase {
         )
         let sections = model.shortcutsCatalogSections()
 
-        XCTAssertEqual(sections.map(\.group), [.tools, .tilingLayout, .focusedWindow, .workSets, .desktops, .keyboardTiling, .tilePilot])
+        XCTAssertEqual(sections.map(\.group), [.tools, .tilingLayout, .focusedWindow, .workSets, .desktops, .keyboardTiling, .quickSettings, .tilePilot])
         XCTAssertEqual(titles(sections[0]), ["Solo Window", "Window Picker", "MegaMap", "Work Area", "Hold to Move & Resize"])
         // Focus stays when keys are missing, so they can be recorded. Swap and Resize have none here.
         XCTAssertEqual(rowIDs(try section(.keyboardTiling, in: model)), ["directional.focusWindow", "directional.moveWindow"])
@@ -59,32 +59,33 @@ final class ShortcutsCatalogTests: XCTestCase {
         XCTAssertFalse(zip(empty.items, empty.items.dropFirst()).contains { $0.isSeparatorItem && $1.isSeparatorItem })
     }
 
-    func testQuickSettingsStayTogetherAndShowBothOnAndOffStates() throws {
+    func testQuickSettingsArePinsLikeAnyOtherAndShowBothOnAndOffStates() throws {
         let model = model()
         model.workAreas = []
-        model.pinnedFeatureControlIDs = []
         model.pinnedShortcutKeys = []
         model.pinnedDirectionalGroupIDs = []
+        model.pinnedFeatureControlIDs = ["app.toggle-window-outlines", "screen.grid-floating", "screen.toggle-desktop-tiling", "app.toggle-desktop-scrub", "app.toggle-work-area-menu-bar"]
+        model.shortcutsCustomOrderIDs = model.pinnedFeatureControlIDs.map { "feature.\($0)" }
         model.desktopScrubEnabled = false
         model.showWindowOutlineOverlay = true
         let controller = StatusBarController(model: model, onOpenTilePilot: {}, onQuit: {})
         let menu = controller.buildQuickMenu()
         let names = menu.items.map(\.title)
-        let settings = try XCTUnwrap(names.firstIndex(of: "Quick Settings"))
-        let app = try XCTUnwrap(names.firstIndex(of: "TilePilot"))
-        XCTAssertEqual(names.first, "Pinned Actions")
-        XCTAssertLessThan(menu.indexOfItem(withTitle: "Edit Pins…"), settings)
-        XCTAssertGreaterThan(menu.indexOfItem(withTitle: "Open TilePilot"), app)
-        XCTAssertEqual(names.last, "Quit TilePilot")
+        XCTAssertEqual(names.first, "Pinned")
+        XCTAssertEqual(names[1...2], ["Show Window Outlines", "Floating Grid"])
+        XCTAssertTrue(names[3].hasPrefix("Tiling on "), names[3])
+        XCTAssertEqual(names[4...6], ["Desktop Scrub", "Show Work Area Menu Bar", "Edit Pins…"])
+        XCTAssertFalse(names.contains("Quick Settings"))
+        XCTAssertFalse(names.contains("Focus Windows on Hover"), "Not pinned")
         XCTAssertFalse(names.contains("Undo & Redo"))
-        let switches = menu.items[(settings + 1)..<app].filter { !$0.isSeparatorItem }
-        XCTAssertTrue(switches.first?.title.hasPrefix("Tiling on ") == true)
-        XCTAssertEqual(switches.dropFirst().map(\.title), [
-            "Desktop Scrub", "Focus Windows on Hover", "Move Pointer to Focused Window", "Show Window Badges", "Show Window Outlines"
-        ])
-        XCTAssertTrue(switches.allSatisfy { $0.offStateImage != nil && $0.toolTip != nil })
-        XCTAssertEqual(menu.item(withTitle: "Desktop Scrub")?.state, .off)
-        XCTAssertEqual(menu.item(withTitle: "Show Window Outlines")?.state, .on)
+        XCTAssertEqual(names.last, "Quit TilePilot")
+        for row in [1, 3, 4, 5].map({ menu.items[$0] }) {
+            XCTAssertNotNil(row.offStateImage, row.title)
+            XCTAssertNotNil(row.toolTip, row.title)
+        }
+        XCTAssertEqual(menu.items[1].state, .on)
+        XCTAssertEqual(menu.items[4].state, .off)
+        XCTAssertFalse(menu.items[5].isEnabled, "There is no Work Area yet")
 
         model.desktopScrubEnabled = true
         model.workAreaLastFitBatch = WorkAreaFitBatch(createdAt: Date(), previousFramesByWindowID: [:])
@@ -93,8 +94,30 @@ final class ShortcutsCatalogTests: XCTestCase {
         let updated = controller.buildQuickMenu()
         XCTAssertEqual(updated.item(withTitle: "Desktop Scrub")?.state, .on)
         XCTAssertEqual(updated.item(withTitle: "Show Work Area Menu Bar")?.state, .on)
+        XCTAssertEqual(updated.item(withTitle: "Show Work Area Menu Bar")?.isEnabled, true)
         XCTAssertGreaterThan(updated.indexOfItem(withTitle: "Undo & Redo"), 0)
         XCTAssertEqual(updated.indexOfItem(withTitle: "Undo Last Work Area Fit"), updated.indexOfItem(withTitle: "Undo & Redo") + 1)
+    }
+
+    func testEveryQuickSettingIsAnActionWithALinkAndARow() throws {
+        let model = model()
+        let definitions = model.featureDefinitions.filter { $0.group == .quickSettings }
+        XCTAssertEqual(definitions.map(\.id.rawValue), QuickSetting.allCases.map(\.rawValue))
+        XCTAssertEqual(rowIDs(try section(.quickSettings, in: model)), QuickSetting.allCases.map { "feature.\($0.rawValue)" })
+        for definition in definitions {
+            XCTAssertEqual(definition.preferredCommand?.contains("tilepilot://feature/\(definition.id.rawValue)"), true)
+        }
+        // On a desktop whose layout isn't known, the switch has no state to show.
+        for setting in QuickSetting.allCases where setting != .tiling {
+            XCTAssertNotNil(model.switchState(setting.featureID), setting.rawValue)
+        }
+        XCTAssertNil(model.switchState("screen.grid-floating"))
+
+        let outlines = model.showWindowOutlineOverlay
+        model.runFeatureControl(QuickSetting.windowOutlines.featureID)
+        XCTAssertEqual(model.showWindowOutlineOverlay, !outlines)
+        model.runFeatureControl(QuickSetting.windowOutlines.featureID)
+        XCTAssertEqual(model.showWindowOutlineOverlay, outlines)
     }
 
     func testTilingSwitchMatchesTheVisibleDesktopEvenWhenSeveralAreOnScreen() {
@@ -151,6 +174,48 @@ final class ShortcutsCatalogTests: XCTestCase {
         XCTAssertEqual(relaunched.pinnedFeatureControlIDs, old.pinnedFeatureControlIDs)
         XCTAssertFalse(relaunched.isFeaturePinned(TilePilotTool.soloWindow.featureID))
         XCTAssertFalse(relaunched.isFeaturePinned(TilePilotTool.megamap.featureID))
+    }
+
+    func testUpgradeAddsQuickSettingsAfterThePinsOnceAndNeverReinstatesOne() {
+        let keys = ["TilePilot.pinnedFeatureControlIDs", "TilePilot.pinnedDirectionalGroupIDs", "TilePilot.pinnedShortcutKeys", "TilePilot.shortcutsCustomOrderIDs", "TilePilot.convertedQuickSettingsToPins"]
+        let defaults = UserDefaults.standard
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        let settings = QuickSetting.allCases.map { "feature.\($0.rawValue)" }
+        // As saved by 0.6.0, where the order also lists what isn't pinned, and as saved by a version without one.
+        for order in [["feature.screen.grid-floating", "feature.app.open-tilepilot", "directional.focusWindow", "feature.app.open-megamap", "feature.screen.rotate-layout"], []] {
+            defaults.removeObject(forKey: keys[4])
+            let old = model()
+            old.pinnedShortcutKeys = []
+            old.pinnedDirectionalGroupIDs = ["focusWindow"]
+            old.pinnedFeatureControlIDs = ["screen.grid-floating", "app.open-megamap"]
+            old.shortcutsCustomOrderIDs = order
+            old.persistPinnedDirectionalGroupIDs()
+            old.convertQuickSettingsToPins()
+            let pins = old.pinnedShortcutContextItems.map(\.id)
+            XCTAssertEqual(Array(pins.suffix(settings.count)), settings)
+            XCTAssertEqual(Set(pins.prefix(3)), ["feature.screen.grid-floating", "directional.focusWindow", "feature.app.open-megamap"])
+            if !order.isEmpty { XCTAssertEqual(Array(pins.prefix(3)), ["feature.screen.grid-floating", "directional.focusWindow", "feature.app.open-megamap"]) }
+
+            old.toggleFeaturePinned(QuickSetting.windowBadges.featureID)
+            let relaunched = model()
+            relaunched.convertQuickSettingsToPins()
+            XCTAssertEqual(relaunched.pinnedShortcutContextItems.map(\.id), pins.filter { $0 != "feature.app.toggle-window-badges" })
+        }
+    }
+
+    func testANewInstallHasItsQuickSettingsLast() {
+        let model = model()
+        let fresh = ReleaseDefaultsService().currentProfile().userState
+        model.pinnedShortcutKeys = []
+        model.pinnedDirectionalGroupIDs = fresh.pinnedDirectionalGroupIDs
+        model.pinnedFeatureControlIDs = fresh.pinnedFeatureControlIDs
+        model.shortcutsCustomOrderIDs = fresh.shortcutsCustomOrderIDs
+        model.rebuildShortcutPresentationCaches()
+
+        let pins = model.pinnedShortcutContextItems.map(\.id)
+        XCTAssertEqual(Array(pins.prefix(5)), TilePilotTool.allCases.map { "feature.\($0.rawValue)" })
+        XCTAssertEqual(Array(pins.suffix(7)), QuickSetting.allCases.map { "feature.\($0.rawValue)" })
     }
 
     func testANewPinGoesLastAndMovingPinsLeavesThePageAlone() {

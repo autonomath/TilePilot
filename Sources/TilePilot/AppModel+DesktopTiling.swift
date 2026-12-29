@@ -70,22 +70,26 @@ extension AppModel {
         return tilingEnabled(forSpaceLayout: space.layout)
     }
 
-    func toggleTilingFromMenu(_ selected: WindowServer.Space, wasOn: Bool) {
+    /// Switches tiling for the desktop with the keyboard. A menu passes the desktop and state it showed:
+    /// an outside tool may have changed either while it was open, and then nothing happens.
+    func toggleTiling(shown: (desktop: WindowServer.Space, isOn: Bool)? = nil) {
         Self.$notesFailures.withValue(true) {
             Task {
-                // An outside tool may have changed the layout while the menu was open.
+                if shown == nil { await refreshLiveState() }
                 let running = RunningYabai.isRunning
                 guard let state = await liveStateService.pollLiveState(includingTiling: running).state,
                       state.tilingIsLive || !running,
                       let desktops = WindowServer.desktops(),
                       let current = await desktopWithKeyboard(in: desktops),
-                      current.id == selected.id, current.index == selected.index,
-                      menuTilingState(for: current, in: state.spaces) == wasOn,
-                      menuTilingState(for: current) == wasOn else {
-                    reportFailure("The desktop or layout changed. Open the menu again to check tiling.")
+                      let isOn = menuTilingState(for: current, in: state.spaces),
+                      menuTilingState(for: current) == isOn,
+                      shown == nil || shown?.desktop.id == current.id && shown?.desktop.index == current.index && shown?.isOn == isOn else {
+                    reportFailure(shown == nil
+                        ? "Tiling can’t be switched on this desktop right now."
+                        : "The desktop or layout changed. Open the menu again to check tiling.")
                     return
                 }
-                setDesktopTilingEnabled(spaceIndex: current.index, enabled: !wasOn)
+                setDesktopTilingEnabled(spaceIndex: current.index, enabled: !isOn)
             }
         }
     }

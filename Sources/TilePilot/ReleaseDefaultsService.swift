@@ -1,8 +1,9 @@
 import Foundation
 
 final class ReleaseDefaultsService: @unchecked Sendable {
-    static let currentProfileVersion = "v0.6.0-defaults.2"
+    static let currentProfileVersion = "v0.6.1-defaults.1"
     static let defaultToolPins = TilePilotTool.allCases.map(\.rawValue)
+    static let defaultSettingPins = QuickSetting.allCases.map(\.rawValue)
 
     func currentProfile() -> ReleaseDefaultsProfile {
         ReleaseDefaultsProfile(
@@ -17,7 +18,7 @@ final class ReleaseDefaultsService: @unchecked Sendable {
                     "screen.rotate-layout",
                     "screen.balance-current-desktop",
                     "screen.bring-floating-front",
-                ],
+                ] + Self.defaultSettingPins,
                 pinnedDirectionalGroupIDs: [],
                 shortcutsCustomOrderIDs: [
                     "directional.moveWindow",

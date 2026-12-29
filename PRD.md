@@ -208,7 +208,8 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 - Actions are grouped into categories that open and close. Category headings are larger than the rows inside.
 - Features with their own window or mode share the first category, `Tools`, with equal weight: Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move & Resize. It starts open, the others closed.
 - Direction keys for focus, move, swap, and resize are one category, `Keyboard-Only Tiling`, with one row each.
-- The menu bar icon separates Pinned Actions, contextual Undo & Redo, Quick Settings, and TilePilot controls. Quick Settings includes Desktop Scrub and a tiling switch that names and affects only the desktop with the keyboard.
+- The menu bar icon's menu is one list the user controls. Below it are only contextual Undo & Redo and the TilePilot controls.
+- Switches in that list are pins like any other. `Quick Settings` is their category: tiling, Desktop Scrub, both focus settings, badges, outlines, and the Work Area menu bar. All start pinned, and each can have a shortcut or a layer key. The tiling switch names the one desktop it affects.
 - Legacy shortcut/script entries should resolve to current user-facing names where TilePilot can confidently map them.
 - Unknown custom commands stay together in `Your Own Shortcuts`, apart from first-class actions.
 - `Shortcut Settings`, after the categories, holds what applies to every shortcut. Options of a single shortcut open from its row.

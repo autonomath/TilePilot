@@ -107,6 +107,7 @@ enum UnifiedControlGroup: String, CaseIterable, Sendable {
     case workSets
     case desktops
     case keyboardTiling
+    case quickSettings
     case tilePilot
     case custom
 
@@ -119,6 +120,7 @@ enum UnifiedControlGroup: String, CaseIterable, Sendable {
         case .workSets: return "Work Sets"
         case .desktops: return "Desktops & Displays"
         case .keyboardTiling: return "Keyboard-Only Tiling"
+        case .quickSettings: return "Quick Settings"
         case .tilePilot: return "TilePilot"
         case .custom: return "Your Own Shortcuts"
         }
@@ -134,6 +136,7 @@ enum UnifiedControlGroup: String, CaseIterable, Sendable {
         case .workSets: return "Windows grouped by task"
         case .desktops: return "Switch desktops or move windows there"
         case .keyboardTiling: return "i3-style keys to focus, move, and resize"
+        case .quickSettings: return "Switches that stay on until you turn them off"
         case .tilePilot: return "Open, set up, change a shortcut"
         case .custom: return "Other lines in your skhdrc"
         }
@@ -148,6 +151,7 @@ enum UnifiedControlGroup: String, CaseIterable, Sendable {
         case .workSets: return "square.stack.3d.up"
         case .desktops: return "display.2"
         case .keyboardTiling: return "keyboard"
+        case .quickSettings: return "switch.2"
         case .tilePilot: return "gearshape"
         case .custom: return "terminal"
         }
@@ -156,8 +160,19 @@ enum UnifiedControlGroup: String, CaseIterable, Sendable {
     var sortRank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
+/// An action whose row says what it does and ends with a way into its own window or settings.
+protocol CatalogTool: Sendable {
+    var featureID: FeatureControlID { get }
+    /// What it does, short enough to stay in view.
+    var summary: String { get }
+    var systemImage: String { get }
+    var helpTopic: ContextHelpTopic? { get }
+    /// The tab with its settings. Nil for a tool that opens a window of its own.
+    var settingsTab: TilePilotTab? { get }
+}
+
 /// A feature with its own window or mode, in the order Tools lists them. Raw values are feature IDs.
-enum TilePilotTool: String, CaseIterable, Sendable {
+enum TilePilotTool: String, CaseIterable, CatalogTool {
     case soloWindow = "action.solo-window"
     case windowPicker = "screen.pick-windows-to-tile"
     case megamap = "app.open-megamap"
@@ -171,7 +186,6 @@ enum TilePilotTool: String, CaseIterable, Sendable {
 
     var featureID: FeatureControlID { FeatureControlID(rawValue: rawValue) }
 
-    /// What it does, short enough to stay in view.
     var summary: String {
         switch self {
         case .soloWindow: return "Centers one window and covers the rest"
@@ -192,7 +206,7 @@ enum TilePilotTool: String, CaseIterable, Sendable {
         }
     }
 
-    var helpTopic: ContextHelpTopic {
+    var helpTopic: ContextHelpTopic? {
         switch self {
         case .soloWindow: return .soloWindow
         case .windowPicker: return .windowPicker
@@ -202,13 +216,85 @@ enum TilePilotTool: String, CaseIterable, Sendable {
         }
     }
 
-    /// The tab with its settings. Nil for a tool that opens a window of its own.
     var settingsTab: TilePilotTab? {
         switch self {
         case .soloWindow: return .appearance
         case .windowPicker, .megamap: return nil
         case .workArea: return .workArea
         case .holdToMove: return .windowBehavior
+        }
+    }
+}
+
+/// A setting that can be switched from a menu or with a shortcut, in the order Quick Settings lists
+/// them. Raw values are feature IDs.
+enum QuickSetting: String, CaseIterable, CatalogTool {
+    case tiling = "screen.toggle-desktop-tiling"
+    case desktopScrub = "app.toggle-desktop-scrub"
+    case hoverFocus = "app.toggle-hover-focus"
+    case pointerFollowsFocus = "app.toggle-pointer-follows-focus"
+    case windowBadges = "app.toggle-window-badges"
+    case windowOutlines = "app.toggle-window-outlines"
+    case workAreaMenuBar = "app.toggle-work-area-menu-bar"
+
+    init?(_ featureID: FeatureControlID?) {
+        guard let featureID else { return nil }
+        self.init(rawValue: featureID.rawValue)
+    }
+
+    var featureID: FeatureControlID { FeatureControlID(rawValue: rawValue) }
+
+    var title: String {
+        switch self {
+        case .tiling: return "Tiling on This Desktop"
+        case .desktopScrub: return "Desktop Scrub"
+        case .hoverFocus: return "Focus Windows on Hover"
+        case .pointerFollowsFocus: return "Move Pointer with Focus"
+        case .windowBadges: return "Show Window Badges"
+        case .windowOutlines: return "Show Window Outlines"
+        case .workAreaMenuBar: return "Show Work Area Menu Bar"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .tiling: return "Tiles the windows on this desktop, or lets them float"
+        case .desktopScrub: return "Switches desktops while you hold keys and move the pointer"
+        case .hoverFocus: return "Gives the keyboard to the window under the pointer"
+        case .pointerFollowsFocus: return "Takes the pointer along when you switch windows by keyboard"
+        case .windowBadges: return "Shows a small clickable badge on the focused window"
+        case .windowOutlines: return "Outlines the main window of each app"
+        case .workAreaMenuBar: return "Shows a copy of the menu bar above your Work Areas"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .tiling: return "square.split.2x2"
+        case .desktopScrub: return "arrow.left.and.right"
+        case .hoverFocus: return "cursorarrow.rays"
+        case .pointerFollowsFocus: return "cursorarrow.motionlines"
+        case .windowBadges: return "capsule"
+        case .windowOutlines: return "rectangle"
+        case .workAreaMenuBar: return "menubar.rectangle"
+        }
+    }
+
+    var helpTopic: ContextHelpTopic? {
+        switch self {
+        case .tiling: return .desktopAutoTiling
+        case .desktopScrub: return .desktopScrub
+        case .hoverFocus, .pointerFollowsFocus: return .focusAndCursor
+        case .windowBadges, .windowOutlines: return nil
+        case .workAreaMenuBar: return .workAreaMenuBar
+        }
+    }
+
+    var settingsTab: TilePilotTab? {
+        switch self {
+        case .tiling, .desktopScrub, .hoverFocus, .pointerFollowsFocus: return .windowBehavior
+        case .windowBadges, .windowOutlines: return .appearance
+        case .workAreaMenuBar: return .workArea
         }
     }
 }

@@ -138,6 +138,10 @@ private func performFeatureControl(_ featureID: FeatureControlID, appContext: St
         toggleHoldToMoveFromShortcut()
         return
     }
+    if let setting = QuickSetting(featureID) {
+        toggle(setting)
+        return
+    }
     // A line that opens this feature's own link would only come back here; run the action instead.
     if let entry = resolvedRow?.shortcutEntry, !entry.command.contains(tilePilotFeatureURL(featureID)) {
         runShortcut(entry)
@@ -282,6 +286,37 @@ func suggestShortcutAlternatives(for combo: String) -> [String] {
     }
     .prefix(4)
     .map { $0 }
+}
+
+private func toggle(_ setting: QuickSetting) {
+    switch setting {
+    case .tiling:
+        toggleTiling()
+    case .desktopScrub:
+        setDesktopScrubEnabled(!desktopScrubEnabled)
+        lastErrorMessage = desktopScrubStatusIsError ? desktopScrubStatusMessage : nil
+        lastActionMessage = lastErrorMessage == nil ? "Desktop Scrub \(desktopScrubEnabled ? "on" : "off")." : nil
+    case .hoverFocus:
+        setHoverFocusMode(windowBehaviorPolicyDraft.hoverFocusMode == .off ? .autofocus : .off)
+    case .pointerFollowsFocus:
+        setMouseFollowsFocusEnabled(!windowBehaviorPolicyDraft.mouseFollowsFocusEnabled)
+    case .windowBadges:
+        toggleWindowBadgeOverlay()
+    case .windowOutlines:
+        toggleWindowOutlineOverlay()
+    case .workAreaMenuBar:
+        setSystemBarEnabledForAllWorkAreas(nil)
+    }
+}
+
+/// Read when it's shown, because rows keep theirs until the next rebuild.
+func disabledReason(for setting: QuickSetting) -> String? {
+    switch setting {
+    case .tiling: return tilingDisabledReason
+    case .hoverFocus, .pointerFollowsFocus: return windowControlDisabledReason
+    case .workAreaMenuBar: return workAreas.isEmpty ? "Set up a Work Area first." : nil
+    case .desktopScrub, .windowBadges, .windowOutlines: return nil
+    }
 }
 
 func featureDisabledReason(for gate: FeatureCapabilityGate) -> String? {

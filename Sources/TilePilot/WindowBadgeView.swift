@@ -38,7 +38,7 @@ struct WindowBadgeView: View {
         .buttonStyle(.plain)
         .help(helpText)
         .contextMenu {
-            Section("Pinned Actions") {
+            Section("Pinned") {
                 pinnedActions
                 Button("Edit Pins…") { model.editPins() }
             }
@@ -105,9 +105,18 @@ struct WindowBadgeView: View {
                             Text(title)
                         }
                         .disabled(row.disabledReason != nil)
-                    } else if let enabled = model.pinnedToolState(featureID) {
+                    } else if QuickSetting(featureID) == .tiling {
+                        let tiling = model.badgeTiling(windowID: badge.windowID)
+                        Toggle(tiling.map { "Tiling on Desktop \($0.desktop)" } ?? title, isOn: Binding(
+                            get: { tiling?.isOn == true },
+                            set: { enabled in
+                                if let tiling { model.setTilingFromBadge(desktop: tiling.desktop, enabled: enabled) }
+                            }
+                        ))
+                        .disabled(tiling == nil || model.disabledReason(for: .tiling) != nil)
+                    } else if let enabled = model.switchState(featureID) {
                         Toggle(title, isOn: Binding(get: { enabled }, set: { _ in model.runPinnedFeature(featureID) }))
-                            .disabled(row.disabledReason != nil)
+                            .disabled((QuickSetting(featureID).map { model.disabledReason(for: $0) } ?? row.disabledReason) != nil)
                     } else {
                         Button(title) {
                             model.runPinnedFeature(featureID, appContext: badge.app,

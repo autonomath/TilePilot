@@ -212,7 +212,8 @@ Mini-map details:
 - `Tools` starts open and the other categories closed. What the user opens or closes is remembered.
 - Category headings are larger than anything inside them (15 pt semibold over 13 pt rows), with an accent-colored icon, a few words on what's inside, and a count. Clicking anywhere on a heading opens or closes it.
 - `Tools` is the first category: every feature with its own window or mode, all with equal weight (`TilePilotTool`). Each row has the tool's icon and ⓘ, its shortcut, a few words on what it does, and one way in: `Open` for a window, `Settings…` for a mode, and a switch if the mode stays on. A new feature of that kind belongs here, never on a card of its own.
-- Tools start pinned. The pin beside each tool controls both the menu bar icon and the badge menu. Both menus use the same saved order. Solo Window targets the window in use before the menu opened or the window whose badge was clicked.
+- `Quick Settings` (`QuickSetting`) is the category for settings switched from a menu or by shortcut. Its rows look like those in `Tools` and all have a switch and `Settings…`. A new setting of that kind goes here and never straight into the menu.
+- Tools and Quick Settings start pinned. The pin beside each one controls both the menu bar icon and the badge menu. Both menus use the same saved order. Solo Window targets the window in use before the menu opened or the window whose badge was clicked.
 - Rows are one 30 pt line: pin, short name, shortcut recorder field, Run. Names, shortcuts, and heading summaries share columns, so everything lines up down the page.
 - Nothing on a row is a sentence. The description and the link to the skhdrc line appear at the end of the row while the pointer is over it.
 - Under Templates and Work Sets, rows leave out what the heading already says: the template's own name, `Activate Writing`. While open, their headings have `Edit…`, which goes to that tab.
@@ -220,7 +221,7 @@ Mini-map details:
 - `Your Own Shortcuts` holds skhdrc lines TilePilot doesn't recognize, named by what they run.
 - `Shortcut Settings` holds what applies to every shortcut: apps where they are off, as chips with an Add App menu, ⌘Q twice as a switch, and remapped keys as pairs of recorder fields.
 - A shortcut's own options open in a sheet from the ⋯ on its row or by right-clicking its keys: pressed once, twice, or followed by another key, and the apps it works in. A row that doesn't work everywhere says so in a small tag after Run.
-- The menu bar icon groups `Pinned Actions`, available `Undo & Redo` commands, one-click `Quick Settings`, and `TilePilot` controls. Setting boxes show both on and off states. Tiling names the current desktop. App rules name the affected app.
+- The menu bar icon's menu has `Pinned`, the user's one list, then available `Undo & Redo` commands and `TilePilot` controls. Setting boxes show both on and off states. Tiling names the desktop it affects, which from a badge is the one its window is on. App rules name the affected app.
 - Search shows matching rows with their categories open. Names, categories, and shortcuts come first; descriptions count only when nothing else matches.
 - Messages appear below the list so rows don't move under the pointer.
 - First-class actions include dynamic template apply actions and Work Set actions.

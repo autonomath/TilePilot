@@ -163,8 +163,8 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .rightClickMenu:
             return [
                 .init("A checked box means a setting is on. An app name shows which app the setting affects.", systemImage: "checkmark.square"),
-                .init("Quick Settings keeps frequent switches together. Tiling applies only to the numbered desktop shown.", systemImage: "switch.2"),
-                .init("Undo & Redo appears when a window arrangement can be undone or redone.", systemImage: "arrow.uturn.backward"),
+                .init("Tiling applies only to the desktop it names. From a badge, that is the one with the badge's window.", systemImage: "square.split.2x2"),
+                .init("Undo & Redo appears below your pins when a window arrangement can be undone or redone.", systemImage: "arrow.uturn.backward"),
                 .init("You can always edit pins, open TilePilot, check for updates, or quit, even with no pins.", systemImage: "menubar.rectangle"),
             ]
         case .shortcutSettings:
