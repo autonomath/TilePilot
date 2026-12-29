@@ -299,6 +299,7 @@ final class StatusBarController: NSObject {
             applyMenuShortcut(to: solo, comboRaw: row.shortcutEntry?.combo ?? row.assignedCombo)
         }
         menu.addItem(solo)
+        addArrangementHistoryItems(to: menu)
         menu.addItem(.separator())
 
         _ = addPinnedContextItems(to: menu)
@@ -362,6 +363,19 @@ final class StatusBarController: NSObject {
         menu.addItem(.separator())
         menu.addItem(item("Quit", action: #selector(quitApp)))
         return menu
+    }
+
+    /// "Undo Floating Grid", while there is something to undo or redo.
+    private func addArrangementHistoryItems(to menu: NSMenu) {
+        for (verb, redoing, featureID) in [("Undo", false, AppModel.undoArrangementFeatureID), ("Redo", true, AppModel.redoArrangementFeatureID)] {
+            guard let arrangement = model.nextArrangement(redoing: redoing) else { continue }
+            let menuItem = item("\(verb) \(arrangement.name)", action: #selector(runPinnedFeature(_:)))
+            menuItem.representedObject = featureID.rawValue
+            if let row = model.featureControlRow(forID: featureID) {
+                applyMenuShortcut(to: menuItem, comboRaw: row.shortcutEntry?.combo ?? row.assignedCombo)
+            }
+            menu.addItem(menuItem)
+        }
     }
 
     private func item(_ title: String, action: Selector, enabled: Bool = true) -> NSMenuItem {

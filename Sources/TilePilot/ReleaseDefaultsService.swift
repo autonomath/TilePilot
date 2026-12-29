@@ -1,7 +1,7 @@
 import Foundation
 
 final class ReleaseDefaultsService: @unchecked Sendable {
-    static let currentProfileVersion = "v0.4.31-defaults.4"
+    static let currentProfileVersion = "v0.6.0-defaults.1"
 
     func currentProfile() -> ReleaseDefaultsProfile {
         ReleaseDefaultsProfile(
@@ -168,6 +168,8 @@ enum DefaultShortcutProfile {
         ctrl + shift + alt - p : \(featureCommand("screen.pick-windows-to-tile"))
         # TILEPILOT_FEATURE screen.bring-floating-front
         ctrl + shift + alt - u : \(featureCommand("screen.bring-floating-front"))
+        # TILEPILOT_FEATURE screen.undo-arrangement
+        ctrl + shift + alt - z : \(featureCommand("screen.undo-arrangement"))
         # TILEPILOT_FEATURE screen.balance-current-desktop
         alt - 0 : yabai -m space --balance
 

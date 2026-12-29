@@ -12,9 +12,7 @@ struct TemplateApplyRunResult {
 @MainActor
 extension AppModel {
     func applyWindowLayoutTemplate(templateID: UUID) {
-        Task { [weak self] in
-            await self?.applyWindowLayoutTemplateInternal(templateID: templateID)
-        }
+        arrange("Template \(templateID)") { await self.applyWindowLayoutTemplateInternal(templateID: templateID) }
     }
 
     private func applyWindowLayoutTemplateInternal(templateID: UUID) async {
@@ -42,14 +40,16 @@ extension AppModel {
             return
         }
 
-        let result = await performTemplateApply(
-            template: template,
-            candidateWindows: state.windows,
-            display: display,
-            spaceIndex: state.spaceIndex,
-            requireMatchingDisplayShape: false,
-            noMatchesMessage: "No windows matched this template on the current desktop."
-        )
+        let result = await undoably("Template “\(template.name)”", desktop: state.spaceIndex) {
+            await performTemplateApply(
+                template: template,
+                candidateWindows: state.windows,
+                display: display,
+                spaceIndex: state.spaceIndex,
+                requireMatchingDisplayShape: false,
+                noMatchesMessage: "No windows matched this template on the current desktop."
+            )
+        }
 
         if let errorMessage = result.errorMessage {
             self.lastErrorMessage = errorMessage

@@ -119,6 +119,8 @@ final class ShortcutsCatalogTests: XCTestCase {
         let arrange = rowIDs(try section(.tilingLayout, in: model))
         XCTAssertEqual(arrange.first, "feature.screen.set-floating-all-visible")
         XCTAssertEqual(arrange.last, "feature.screen.rotate-layout")
+        let picker = try XCTUnwrap(arrange.firstIndex(of: "feature.screen.pick-windows-to-tile"))
+        XCTAssertEqual(arrange[(picker + 1)...(picker + 2)], ["feature.screen.undo-arrangement", "feature.screen.redo-arrangement"])
     }
 
     func testActionNamesAreShort() {

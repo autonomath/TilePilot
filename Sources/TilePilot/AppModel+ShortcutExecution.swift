@@ -102,6 +102,14 @@ private func performFeatureControl(_ featureID: FeatureControlID, appContext: St
         presentRecentWindowTiler()
         return
     }
+    if featureID == Self.undoArrangementFeatureID {
+        undoArrangement()
+        return
+    }
+    if featureID == Self.redoArrangementFeatureID {
+        redoArrangement()
+        return
+    }
     if featureID.rawValue == "app.open-megamap" {
         presentMegamap()
         return
@@ -266,7 +274,7 @@ func suggestShortcutAlternatives(for combo: String) -> [String] {
     let used = Set(shortcutEntries.map { normalizedShortcutCombo($0.combo) })
     // Keys the release defaults leave free: Hyper + digit, then unused ⌃⇧⌥ letters.
     let pool = (1...9).map { "ctrl + shift + alt + cmd - \($0)" }
-        + ["d", "e", "x", "y", "z", "c", "h", "q"].map { "ctrl + shift + alt - \($0)" }
+        + ["d", "e", "x", "y", "c", "h", "q"].map { "ctrl + shift + alt - \($0)" }
     let normalizedCurrent = normalizedShortcutCombo(combo)
     return pool.filter { candidate in
         let normalizedCandidate = normalizedShortcutCombo(candidate)

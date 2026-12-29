@@ -1,10 +1,10 @@
 import Foundation
 
-enum DesktopArrangement {
-    case floatAll
-    case tileAll
-    case gridFloating
-    case rebuildTileLayout
+enum DesktopArrangement: String {
+    case floatAll = "Float All Windows"
+    case tileAll = "Tile All Windows"
+    case gridFloating = "Floating Grid"
+    case rebuildTileLayout = "Retile & Balance"
 }
 
 @MainActor
@@ -17,21 +17,24 @@ extension AppModel {
 
     func rebuildTileLayoutCurrentDesktop() { arrangeCurrentDesktop(.rebuildTileLayout) }
 
-    /// One arrangement after the other, each starting from what the last one left.
-    private func arrangeCurrentDesktop(_ kind: DesktopArrangement) {
+    private func arrangeCurrentDesktop(_ operation: DesktopArrangement) {
+        arrange(operation.rawValue) { await self.applyVisibleWindowsLayoutOperation(operation) }
+    }
+
+    /// One arrangement after the other, each starting from what the last one left. Asking again for the
+    /// one under way does nothing, because holding the keys keeps asking. `everyTime` is for those that
+    /// say themselves which desktop they mean, and that count each time.
+    func arrange(_ name: String, everyTime: Bool = false, _ work: @escaping () async -> Void) {
         let desktop = activeDesktopIndex
-        // Holding the keys asks again and again.
-        guard arrangement?.kind != kind || arrangement?.desktop != desktop else { return }
+        guard everyTime || arrangement?.name != name || arrangement?.desktop != desktop else { return }
         let previous = arrangement?.task
         let id = UUID()
-        arrangement = (id, kind, desktop, Task { [weak self] in
+        arrangement = (id, name, desktop, Task { [weak self] in
             await previous?.value
             guard let self else { return }
             if previous != nil { await self.refreshLiveState() }
             // Whoever has gone to another desktop since didn't mean that one.
-            if previous == nil || self.activeDesktopIndex == desktop {
-                await self.applyVisibleWindowsLayoutOperation(kind)
-            }
+            if previous == nil || everyTime || self.activeDesktopIndex == desktop { await work() }
             if self.arrangement?.id == id { self.arrangement = nil }
         })
     }
@@ -54,7 +57,14 @@ extension AppModel {
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Arrange windows")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         await endSoloWindow()
-        guard var state = await currentDesktopVisibleWindowsForBulkLayout() else { return }
+        guard let state = await currentDesktopVisibleWindowsForBulkLayout() else { return }
+        await undoably(operation.rawValue, desktop: state.spaceIndex) { await arrangeWindows(operation, state) }
+    }
+
+    private func arrangeWindows(
+        _ operation: DesktopArrangement, _ desktop: (spaceIndex: Int, display: DisplayState?, windows: [WindowState])
+    ) async {
+        var state = desktop
         if operation == .tileAll || operation == .rebuildTileLayout, !RunningYabai.isRunning {
             // yabai knows which windows it tiles, so look again once it runs.
             guard await startYabai() else { return }
@@ -314,5 +324,6 @@ extension AppModel {
 
         self.lastActionMessage = actionMessage
         self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
+        if updatedCount == 0, Self.notesFailures { showWhyNothingHappened(([actionMessage] + issues).joined(separator: " ")) }
     }
 }

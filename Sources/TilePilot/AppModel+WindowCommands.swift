@@ -137,7 +137,9 @@ extension AppModel {
             guard let target = index.map({ index in state.spaces.first { $0.index == index } }) ?? desktop else {
                 return finish("There’s no such desktop.")
             }
-            return finish(await setDesktopLayout(layout, spaceIndex: target.index) ? nil : lastErrorMessage ?? "Tiling didn’t start.")
+            let name = layout == "stack" ? "Stack Layout" : isTiledLayout(layout) ? "Desktop Tiling On" : "Desktop Tiling Off"
+            let changed = await undoably(name, desktop: target.index) { await setDesktopLayout(layout, spaceIndex: target.index) }
+            return finish(changed ? nil : lastErrorMessage ?? "Tiling didn’t start.")
         case .toggleFloating where isPartOfMore:
             // yabai lets a script pick windows on a floating desktop first and tile the desktop after.
             guard !RunningYabai.isRunning else { return await askYabai() }

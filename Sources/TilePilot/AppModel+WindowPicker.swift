@@ -394,18 +394,23 @@ extension AppModel {
             persistRecentWindowTilerLastTemplateID(templateID)
         }
         recentWindowTilerState = nil
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.applyRecentWindowTilerSelectionInternal(
-                orderedWindowIDs: orderedWindowIDs,
-                mode: mode,
-                backdropEnabled: backdropEnabled,
-                backdropColor: backdropColor,
-                templateID: templateID,
-                templateSlotWindowIDs: templateSlotWindowIDs,
-                targetSpaceIndex: targetSpaceIndex,
-                targetDisplayID: targetDisplayID
-            )
+        lastActionMessage = nil
+        // With the picker gone, only a note on screen can say what went wrong.
+        Self.$notesFailures.withValue(true) {
+            arrange("Pick Windows to Tile", everyTime: true) {
+                await self.undoably("Pick Windows to Tile", desktop: targetSpaceIndex ?? self.activeDesktopIndex) {
+                    await self.applyRecentWindowTilerSelectionInternal(
+                        orderedWindowIDs: orderedWindowIDs,
+                        mode: mode,
+                        backdropEnabled: backdropEnabled,
+                        backdropColor: backdropColor,
+                        templateID: templateID,
+                        templateSlotWindowIDs: templateSlotWindowIDs,
+                        targetSpaceIndex: targetSpaceIndex,
+                        targetDisplayID: targetDisplayID
+                    )
+                }
+            }
         }
     }
 

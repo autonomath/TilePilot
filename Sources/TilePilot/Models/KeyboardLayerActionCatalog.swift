@@ -374,6 +374,8 @@ enum KeyboardLayerActionCatalog {
         case "action.focus-right": return .symbol("arrow.right")
         case "action.focus-up": return .symbol("arrow.up")
         case "action.focus-down": return .symbol("arrow.down")
+        case "screen.undo-arrangement": return .symbol("arrow.uturn.backward")
+        case "screen.redo-arrangement": return .symbol("arrow.uturn.forward")
         case "screen.fill-work-area": return .placement(CGRect(x: 0, y: 0, width: 1, height: 1))
         default: return .symbol(fallback)
         }

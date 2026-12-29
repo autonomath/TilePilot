@@ -9,7 +9,11 @@ struct RuntimeLayoutWindow: Decodable {
     let id: Int
     let frame: Frame
     let isFloating: Bool
+    let isMinimized: Bool
+    let isHidden: Bool
     let hasFocus: Bool
+    /// yabai's name for how it is zoomed, if it is.
+    let zoom: String?
     /// Empty or "none" for a window without a tile, and for one that has the desktop to itself.
     let splitType: String
 
@@ -21,7 +25,11 @@ struct RuntimeLayoutWindow: Decodable {
         case id
         case frame
         case isFloating = "is-floating"
+        case isMinimized = "is-minimized"
+        case isHidden = "is-hidden"
         case hasFocus = "has-focus"
+        case hasFullscreenZoom = "has-fullscreen-zoom"
+        case hasParentZoom = "has-parent-zoom"
         case splitType = "split-type"
     }
 
@@ -30,7 +38,11 @@ struct RuntimeLayoutWindow: Decodable {
         id = try container.decode(Int.self, forKey: .id)
         frame = try container.decode(Frame.self, forKey: .frame)
         isFloating = try container.decodeIfPresent(Bool.self, forKey: .isFloating) ?? false
+        isMinimized = try container.decodeIfPresent(Bool.self, forKey: .isMinimized) ?? false
+        isHidden = try container.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
         hasFocus = try container.decodeIfPresent(Bool.self, forKey: .hasFocus) ?? false
+        zoom = try container.decodeIfPresent(Bool.self, forKey: .hasFullscreenZoom) == true ? "zoom-fullscreen"
+            : try container.decodeIfPresent(Bool.self, forKey: .hasParentZoom) == true ? "zoom-parent" : nil
         splitType = try container.decodeIfPresent(String.self, forKey: .splitType) ?? ""
     }
 }
@@ -134,9 +146,11 @@ extension AppModel {
             return
         }
 
-        Task { [weak self] in
-            guard let self,
-                  await self.setDesktopLayout(enabled ? "bsp" : "float", spaceIndex: spaceIndex) else { return }
+        let name = enabled ? "Desktop Tiling On" : "Desktop Tiling Off"
+        arrange(name, everyTime: true) {
+            guard await self.undoably(name, desktop: spaceIndex, {
+                await self.setDesktopLayout(enabled ? "bsp" : "float", spaceIndex: spaceIndex)
+            }) else { return }
             self.lastActionMessage = enabled ? "Desktop \(spaceIndex) tiling enabled." : "Desktop \(spaceIndex) tiling disabled."
             self.lastErrorMessage = nil
             await self.refreshLiveState()
@@ -164,14 +178,17 @@ extension AppModel {
             return
         }
 
-        Task { [weak self] in
-            guard let self else { return }
+        let name = enabled ? "Desktop Tiling On" : "Desktop Tiling Off"
+        arrange(name, everyTime: true) {
             if enabled {
                 guard await self.startYabai() else { return }
             }
             var successCount = 0
-            for spaceIndex in targetSpaces where await self.setDesktopLayout(enabled ? "bsp" : "float", spaceIndex: spaceIndex) {
-                successCount += 1
+            for spaceIndex in targetSpaces {
+                let changed = await self.undoably(name, desktop: spaceIndex) {
+                    await self.setDesktopLayout(enabled ? "bsp" : "float", spaceIndex: spaceIndex)
+                }
+                if changed { successCount += 1 }
             }
             if successCount == targetSpaces.count {
                 self.lastActionMessage = enabled ? "Enabled tiling on all desktops." : "Disabled tiling on all desktops."
@@ -306,7 +323,7 @@ extension AppModel {
         // yabai has no hold of TilePilot's own windows.
         var packable = windows.filter { $0.isRuntimeManageable && $0.pid != Int(getpid()) }
         guard !packable.isEmpty else { return (0, 0) }
-        while desktopBeingTiled != nil { try? await Task.sleep(for: .milliseconds(30)) }
+        await tilingSettles()
         desktopBeingTiled = spaceIndex
         defer { desktopBeingTiled = nil }
 
@@ -317,7 +334,7 @@ extension AppModel {
         }
         // Whenever a window leaves or joins, yabai resizes the ones around it, and every app takes a
         // moment to follow. With tiling off, it only notes which windows float and moves nothing.
-        guard let before = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex),
+        guard let before = await windowsReadyToTile(Set(packable.map(\.id)), spaceIndex: spaceIndex),
               await runBestEffortYabaiCommand(["-m", "space", String(spaceIndex), "--layout", "float"], timeout: 1.5, log: true) else {
             return (0, packable.count)
         }
@@ -368,6 +385,129 @@ extension AppModel {
         return (count, packable.count - count)
     }
 
+    /// Makes the tiles a desktop had, for the windows that are `present`. Of the rest, those in `known` float,
+    /// and any that opened on a tiled desktop since then keep a tile. `sendHome` sends off those that belong
+    /// elsewhere and returns the ones to tile there. Returns how many windows got no tile.
+    func restoreTiles(
+        of arrangement: WindowArrangement, present: Set<Int>, known: Set<Int>, on desktop: SpaceState, remember: Bool,
+        sendHome: () async -> [Int]
+    ) async -> Int {
+        let tiles = arrangement.tiles.filter { present.contains($0.id) }
+        var steps = tiles.reversed().map { TileTree.Step(window: $0.id, place: .anywhere) }
+        if arrangement.layout != "stack" {
+            // All of them tell how the tiles lay, also those of windows that are gone.
+            let tree = TileTree(arrangement.tiles.map { ($0.id, $0.frame) }, room: arrangement.tileRoom)?.keeping(present)
+            steps = tree?.steps ?? steps
+        }
+        await tilingSettles()
+        desktopBeingTiled = desktop.index
+        defer { desktopBeingTiled = nil }
+        // As in rebuildBalancedTileLayout, nothing moves while tiling is off.
+        guard await startYabai(),
+              await focusDesktopInternal(index: desktop.index, updateMessages: false, megamapCapturePolicy: .none),
+              let before = await windowsReadyToTile(Set(tiles.map(\.id)), spaceIndex: desktop.index),
+              await runBestEffortYabaiCommand(["-m", "space", String(desktop.index), "--layout", "float"], timeout: 1.5, log: true) else {
+            _ = await sendHome()
+            return tiles.count
+        }
+        // Hidden and minimized windows tile once they show again, as they would have.
+        let showing = before.filter { !$0.isFloating && !$0.isMinimized && !$0.isHidden }
+        for window in showing { await toggleFloating(windowID: window.id) }
+        await letTileLater(await sendHome())
+        guard await setDesktopLayout(arrangement.layout, spaceIndex: desktop.index, remember: remember) else { return tiles.count }
+
+        await borrowYabaiSettings([("auto_balance", "off")])
+        for step in steps where activeDesktopIndex == desktop.index { await join(step) }
+        if isTiledLayout(desktop.layout) {
+            for window in showing where !known.contains(window.id) { await toggleFloating(windowID: window.id) }
+        }
+        await returnYabaiSettings()
+        // Windows on the only tile have no neighbor to tell by.
+        let isOneTile = steps.dropFirst().allSatisfy { if case .onTop = $0.place { true } else { false } }
+        guard arrangement.layout != "stack", !isOneTile,
+              let tiled = await tiledWindows(among: steps.map(\.window), spaceIndex: desktop.index) else { return 0 }
+        return steps.count - tiled.count
+    }
+
+    /// Tiles a window in its place among those that are there.
+    private func join(_ step: TileTree.Step) async {
+        let window = String(step.window)
+        func split(_ neighbor: Int, _ side: String, _ share: CGFloat) async {
+            let insert = ["-m", "window", String(neighbor), "--insert", side]
+            let isMarked = await runBestEffortYabaiCommand(insert, timeout: 1.5, log: true)
+            let joined = await doctorService.runSupportCommand(
+                yabaiCommand(["-m", "window", window, "--toggle", "float", "--ratio", String(format: "abs:%.4f", Double(share))], timeout: 1.5)
+            )
+            appendCommandLog(from: joined)
+            // Asking for the same side again takes away the mark that yabai keeps for the next window. After
+            // a timeout, yabai is still at it.
+            if isMarked, !joined.isSuccess, joined.errorType != .timeout { await runBestEffortYabaiCommand(insert, timeout: 1.5, log: true) }
+        }
+        switch step.place {
+        case .anywhere: await toggleFloating(windowID: step.window)
+        case .onTop(let neighbor):
+            await runBestEffortYabaiCommand(["-m", "window", String(neighbor), "--stack", window], timeout: 1.5, log: true)
+        case .right(let neighbor, let share): await split(neighbor, "east", share)
+        case .below(let neighbor, let share): await split(neighbor, "south", share)
+        }
+    }
+
+    /// Lets windows of other desktops tile again. With the desktop in use floating, yabai only takes note,
+    /// and tiles them once their own is in use.
+    func letTileLater(_ windowIDs: [Int]) async {
+        for id in windowIDs where await queryRuntimeWindow(windowID: id)?.isFloating == true { await toggleFloating(windowID: id) }
+    }
+
+    /// Where yabai tiles on a desktop, worked out as in display_bounds_constrained and view_update.
+    func tileRoom(on desktop: SpaceState, in state: LiveStateService.State) async -> TileRoom? {
+        guard let display = state.displays.first(where: { $0.id == desktop.displayId }), let visible = workAreaVisibleFrame(for: display) else { return nil }
+        func setting(_ name: String, _ scope: [String] = ["--space", String(desktop.index)]) async -> String {
+            let answer = await doctorService.runSupportCommand(yabaiCommand(["-m", "config"] + scope + [name], timeout: 1.0))
+            return answer.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        func points(_ name: String) async -> CGFloat { Double(await setting(name)).map { CGFloat($0) } ?? 0 }
+        let (left, right) = (await points("left_padding"), await points("right_padding"))
+        var (top, bottom) = (await points("top_padding"), await points("bottom_padding"))
+        // Such as "all:32:0", for a bar of someone else's.
+        let bar = await setting("external_bar", []).split(separator: ":")
+        if bar.count == 3, bar[0] == "all" || bar[0] == "main" && display.frameX == 0 && display.frameY == 0 {
+            top += Double(bar[1]).map { CGFloat($0) } ?? 0
+            bottom += Double(bar[2]).map { CGFloat($0) } ?? 0
+        }
+        return TileRoom(
+            area: CGRect(x: visible.minX + left, y: visible.minY + top, width: visible.width - left - right, height: visible.height - top - bottom),
+            gap: await points("window_gap")
+        )
+    }
+
+    /// A zoomed window covers the other tiles, and nobody could tell where its own is. Whatever arranges a
+    /// desktop ends the zoom anyway.
+    func endZoom(spaceIndex: Int) async {
+        guard RunningYabai.isRunning, let zoomed = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex)?.filter({ $0.zoom != nil }), !zoomed.isEmpty else { return }
+        func frames() -> [CGRect?] { zoomed.map { Self.windowServerBounds(windowID: $0.id) } }
+        let before = frames()
+        for window in zoomed {
+            // Windows stacked on one tile share its zoom, so the one before may have ended it.
+            guard let zoom = await queryRuntimeWindow(windowID: window.id)?.zoom else { continue }
+            await runBestEffortYabaiCommand(["-m", "window", String(window.id), "--toggle", zoom], timeout: 1.5, log: true)
+        }
+        // The apps take a moment to follow.
+        var last = before
+        for _ in 0..<12 {
+            try? await Task.sleep(for: .milliseconds(40))
+            let now = frames()
+            if now == last, now != before { break }
+            last = now
+        }
+    }
+
+    /// Waits while a desktop is being tiled, even when cancelled.
+    func tilingSettles() async {
+        while desktopBeingTiled != nil {
+            await Task.detached(priority: .userInitiated) { try? await Task.sleep(for: .milliseconds(30)) }.value
+        }
+    }
+
     /// Those of these windows that have a tile, in the same order, or nil when yabai doesn't answer.
     private func tiledWindows(among windowIDs: [Int], spaceIndex: Int) async -> [Int]? {
         guard let now = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex) else { return nil }
@@ -381,7 +521,7 @@ extension AppModel {
         await runBestEffortYabaiCommand(["-m", "window", String(windowID), "--toggle", "float"], timeout: 1.5, log: true)
     }
 
-    private func tilingAreaSize(spaceIndex: Int) -> CGSize {
+    func tilingAreaSize(spaceIndex: Int) -> CGSize {
         let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         guard let space = snapshot?.spaces.first(where: { $0.index == spaceIndex }),
               let display = snapshot?.displays.first(where: { $0.id == space.displayId }) else {
@@ -447,6 +587,18 @@ extension AppModel {
         }
 
         return false
+    }
+
+    /// The windows of a desktop, once these are out of the Dock. yabai tiles one that was minimized only
+    /// after its app has said that it is back.
+    private func windowsReadyToTile(_ windowIDs: Set<Int>, spaceIndex: Int) async -> [RuntimeLayoutWindow]? {
+        var windows = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex)
+        for _ in 0..<40 {
+            guard windows?.contains(where: { windowIDs.contains($0.id) && $0.isMinimized }) == true else { break }
+            try? await Task.sleep(for: .milliseconds(50))
+            windows = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex)
+        }
+        return windows
     }
 
     private func queryRuntimeWindowsOnSpace(spaceIndex: Int) async -> [RuntimeLayoutWindow]? {

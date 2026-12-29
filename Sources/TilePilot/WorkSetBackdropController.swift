@@ -145,6 +145,7 @@ final class WorkSetBackdropController {
             panelsByScope[scopeKey] = panel
             update(panel: panel, with: presentation)
         }
+        model.backdropWindowNumbers = panelsByScope.mapValues(\.windowNumber)
     }
 
     private func createPanel(scopeKey: WorkSetScopeKey) -> BackdropPanel {

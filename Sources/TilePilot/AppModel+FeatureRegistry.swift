@@ -140,6 +140,28 @@ extension AppModel {
                 actionID: nil
             ),
             FeatureDefinition(
+                id: Self.undoArrangementFeatureID,
+                group: .tilingLayout,
+                title: "Undo Last Arrangement",
+                description: "Puts windows back where they were before a grid, tiling, a template, or a Work Set. Press again to go back further.",
+                capabilityGate: .windowControl,
+                commandMatchers: [tilePilotFeatureURL(Self.undoArrangementFeatureID)],
+                matchAllCommandMatchers: false,
+                preferredCommand: tilePilotFeatureCommand(Self.undoArrangementFeatureID),
+                actionID: nil
+            ),
+            FeatureDefinition(
+                id: Self.redoArrangementFeatureID,
+                group: .tilingLayout,
+                title: "Redo Arrangement",
+                description: "Brings back an arrangement you just undid.",
+                capabilityGate: .windowControl,
+                commandMatchers: [tilePilotFeatureURL(Self.redoArrangementFeatureID)],
+                matchAllCommandMatchers: false,
+                preferredCommand: tilePilotFeatureCommand(Self.redoArrangementFeatureID),
+                actionID: nil
+            ),
+            FeatureDefinition(
                 id: "screen.layout-bsp-balance",
                 group: .tilingLayout,
                 title: "Desktop Tiling On & Rebalance",

@@ -192,6 +192,8 @@ func featureControlRowSortPriority(_ row: FeatureControlRow) -> Int {
         case "screen.grid-floating": return 30
         case "screen.grid-auto-tiled": return 40
         case "screen.pick-windows-to-tile": return 45
+        case "screen.undo-arrangement": return 46
+        case "screen.redo-arrangement": return 47
         case "screen.balance-current-desktop": return 50
         case "screen.current-desktop-tiling-on": return 55
         case "screen.current-desktop-tiling-off": return 56

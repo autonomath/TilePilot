@@ -17,7 +17,10 @@ extension AppModel {
             _ = await previousTask?.result
             guard let self else { return }
             guard self.workSetActivationRequestID == requestID else { return }
-            await self.activateWorkSetInternal(workSetID: workSetID, requestID: requestID)
+            let workSet = self.workSet(withID: workSetID)
+            await self.undoably("Work Set “\(workSet?.name ?? "")”", desktop: workSet?.scopeKey.spaceIndex) {
+                await self.activateWorkSetInternal(workSetID: workSetID, requestID: requestID)
+            }
             if self.workSetActivationRequestID == requestID {
                 self.workSetActivationTask = nil
             }
@@ -811,6 +814,10 @@ extension AppModel {
         scopeKey: WorkSetScopeKey,
         targetDisplay: DisplayState?
     ) async -> Bool {
+        // yabai pulls its tiles back when something else moves them.
+        if isTiled(window, in: (latestLiveStateSnapshot ?? liveStateSnapshot)?.spaces ?? []) {
+            _ = await setFloatingStateForWindows([window], shouldFloat: true)
+        }
         let sent = logged(await WindowControl.send(windowID: window.id, toDesktop: scopeKey.spaceIndex))
         if sent, await workSetWindowIsInScope(windowID: window.id, scopeKey: scopeKey, targetDisplay: targetDisplay) {
             return true

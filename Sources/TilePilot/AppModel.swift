@@ -489,8 +489,12 @@ final class AppModel: ObservableObject {
     var desktopBeingTiled: Int?
     /// What settings were before TilePilot changed them to tile a desktop, until yabai has them back.
     var borrowedYabaiSettings: (yabai: pid_t, values: [String: String])?
-    /// The last Tile All, Float All, Floating Grid, or Retile & Balance, while it is under way.
-    var arrangement: (id: UUID, kind: DesktopArrangement, desktop: Int?, task: Task<Void, Never>)?
+    /// The last thing that arranges a whole desktop, while it is under way.
+    var arrangement: (id: UUID, name: String, desktop: Int?, task: Task<Void, Never>)?
+    /// Oldest first.
+    var arrangementsToUndo: [WindowArrangement] = []
+    var arrangementsToRedo: [WindowArrangement] = []
+    var backdropWindowNumbers: [WorkSetScopeKey: Int] = [:]
     var windowCommandTask: Task<CommandResult, Never>?
     var desktopSwitchTask: Task<Void, Never>?
     /// The focused window a command just sent to another desktop. Going there next takes it along.
