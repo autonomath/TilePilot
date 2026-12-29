@@ -48,6 +48,7 @@ final class YabaiSocketTests: XCTestCase {
             guard bound == 0, Darwin.listen(descriptor, 1) == 0 else { throw POSIXError(.EADDRINUSE) }
             Thread.detachNewThread { [self] in
                 let client = Darwin.accept(descriptor, nil, nil)
+                unlink(path)
                 var buffer = [UInt8](repeating: 0, count: 1024)
                 while case let count = recv(client, &buffer, buffer.count, 0), count > 0 { message += buffer.prefix(count) }
                 done.signal()
@@ -62,9 +63,6 @@ final class YabaiSocketTests: XCTestCase {
             return message
         }
 
-        deinit {
-            close(descriptor)
-            unlink(path)
-        }
+        deinit { close(descriptor) }
     }
 }
