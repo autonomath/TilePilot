@@ -3672,9 +3672,11 @@ extension AppModel {
         }
         // With several displays, a desktop can be in view while another one has the keyboard. macOS's
         // shortcut does nothing then.
-        var switched = target.isActive
-        if !switched, isInView {
-            switched = await desktop(index, becomes: \.isActive, attempts: target.isVisible ? 1 : 3)
+        var switched = false
+        if target.isActive {
+            switched = await activeDisplayHasKeyboard(on: target)
+        } else if isInView, !target.isVisible {
+            switched = await desktop(index, becomes: \.isActive, attempts: 3)
         }
         if !switched, isInView {
             if await !focusAnyWindowOnDesktop(index: index, preferredWindowID: preferredWindowID),
@@ -3689,6 +3691,21 @@ extension AppModel {
             lastErrorMessage = switched ? nil : "Could not switch to Desktop \(index)."
         }
         return switched
+    }
+
+    /// An app without a menu bar, such as TilePilot, can have the keyboard on one display while macOS
+    /// still counts another as the active one.
+    private func activeDisplayHasKeyboard(on desktop: WindowServer.Space) async -> Bool {
+        guard let pid = WindowServer.frontmostPID(), Self.hasNoMenuBar(pid) else { return true }
+        let focused = pid == getpid()
+            ? NSApp.keyWindow?.windowNumber
+            : await Task.detached(priority: .userInitiated) { SoloWindowPosition.focusedWindowID(pid: pid) }.value
+        let spaces = focused.map(WindowServer.spaceIDs(ofWindow:)) ?? []
+        return spaces.isEmpty || spaces.contains(desktop.id)
+    }
+
+    private static func hasNoMenuBar(_ pid: pid_t) -> Bool {
+        NSRunningApplication(processIdentifier: pid).map { $0.activationPolicy != .regular } ?? false
     }
 
     private func desktop(_ index: Int, becomes state: KeyPath<WindowServer.Space, Bool>, attempts: Int = 8) async -> Bool {
@@ -3719,6 +3736,12 @@ extension AppModel {
                 && ($0.pid != Int(getpid()) || NSApp.window(withWindowNumber: $0.id)?.canBecomeMain == true)
         }
         guard let window = windows.first(where: { $0.id == preferredWindowID }) ?? windows.first else { return false }
+        if desktop.isVisible, !desktop.isActive, Self.hasNoMenuBar(pid_t(window.pid)),
+           let display = desktops.displays.first(where: { $0.index == desktop.displayIndex }) {
+            // Focusing it wouldn't make this display the active one, so Finder does that first.
+            _ = WindowServer.focusEmptyDesktop(on: display)
+            _ = await self.desktop(index, becomes: \.isActive)
+        }
         return logged(await WindowControl.focus(windowID: window.id, pid: window.pid, waits: false))
     }
 
