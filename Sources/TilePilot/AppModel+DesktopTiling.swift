@@ -312,11 +312,12 @@ extension AppModel {
         return (updated, failed)
     }
 
-    /// Tiles windows from scratch, in reading order and all about the same size. Windows that
-    /// `floating` picks float.
+    /// Tiles windows from scratch, all about the same size, in the reading order they have now or,
+    /// with `keepsOrder`, the one given. Windows that `floating` picks float.
     func rebuildBalancedTileLayout(
         spaceIndex: Int,
         windows: [WindowState],
+        keepsOrder: Bool = false,
         rememberLayout: Bool = true,
         floating: (RuntimeLayoutWindow) -> Bool
     ) async -> (updated: Int, failed: Int) {
@@ -340,12 +341,14 @@ extension AppModel {
         }
         // The last snapshot may be from before the windows were moved.
         let frames = Dictionary(before.map { ($0.id, CGPoint(x: $0.frameX, y: $0.frameY)) }) { one, _ in one }
-        packable.sort { lhs, rhs in
-            let one = frames[lhs.id] ?? CGPoint(x: lhs.frameX, y: lhs.frameY)
-            let other = frames[rhs.id] ?? CGPoint(x: rhs.frameX, y: rhs.frameY)
-            if abs(one.y - other.y) > 8 { return one.y < other.y }
-            if abs(one.x - other.x) > 8 { return one.x < other.x }
-            return lhs.id < rhs.id
+        if !keepsOrder {
+            packable.sort { lhs, rhs in
+                let one = frames[lhs.id] ?? CGPoint(x: lhs.frameX, y: lhs.frameY)
+                let other = frames[rhs.id] ?? CGPoint(x: rhs.frameX, y: rhs.frameY)
+                if abs(one.y - other.y) > 8 { return one.y < other.y }
+                if abs(one.x - other.x) > 8 { return one.x < other.x }
+                return lhs.id < rhs.id
+            }
         }
         let packableIDs = Set(packable.map(\.id))
         for window in before where !window.isFloating && (packableIDs.contains(window.id) || floating(window)) {

@@ -41,6 +41,14 @@ enum TileJoinOrder {
         return places
     }
 
+    /// The tiles of so many windows, in reading order.
+    static func tiles(count: Int, in area: CGSize) -> [CGRect] {
+        let layout = layout(count: count, in: area)
+        var tiles = layout
+        for (turn, place) in places(count: count, in: area).enumerated() { tiles[place] = layout[turn] }
+        return tiles
+    }
+
     /// Where each window ends up once yabai has balanced the desktop, by the turn it joined.
     static func layout(count: Int, in area: CGSize) -> [CGRect] {
         guard count > 0 else { return [] }

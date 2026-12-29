@@ -23,8 +23,8 @@ final class TileJoinOrderTests: XCTestCase {
     /// Retiling a tidy desktop leaves every window where it is.
     func testReadingOrderOfTheResultIsTheOrderAskedFor() {
         for count in 1...24 {
-            let layout = TileJoinOrder.layout(count: count, in: wide)
-            let placed = zip(TileJoinOrder.places(count: count, in: wide), layout).sorted { $0.0 < $1.0 }.map(\.1)
+            let placed = TileJoinOrder.tiles(count: count, in: wide)
+            XCTAssertEqual(placed.count, count)
             for (one, next) in zip(placed, placed.dropFirst()) {
                 XCTAssertTrue(next.minY > one.minY + 8 || (abs(next.minY - one.minY) <= 8 && next.minX > one.minX), "\(count) windows")
             }

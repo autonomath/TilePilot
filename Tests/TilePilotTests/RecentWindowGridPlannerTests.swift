@@ -251,6 +251,54 @@ final class RecentWindowGridPlannerTests: XCTestCase {
         }
     }
 
+    /// yabai can't tile TilePilot's own window. It keeps its place for the other modes.
+    func testTiledModeLeavesOutWindowsThatCannotTile() {
+        let candidates = [(1, true), (2, false), (3, true)].map { id, canTile in
+            RecentWindowTilerCandidate(windowID: id, pid: 100, app: "App \(id)", title: "", focused: false, floating: true, canTile: canTile)
+        }
+        var state = RecentWindowTilerPresentationState(
+            candidates: candidates, selectedWindowIDs: [1, 2], mode: .tiled, targetSpaceIndex: 1, targetDisplayID: 1, targetOptions: [],
+            displayAspectRatio: 1.6, displayFrame: nil, templateOptions: [], selectedTemplateID: nil, templateSlotWindowIDs: [], highlightedWindowID: 2
+        )
+        XCTAssertEqual(state.listedCandidates.map(\.windowID), [1, 3])
+        XCTAssertEqual(state.orderedSelectedWindowIDs, [1])
+        XCTAssertEqual(state.selectedCount, 1)
+        XCTAssertEqual(state.currentHighlightedWindowID, 1)
+        state.mode = .floatingGrid
+        XCTAssertEqual(state.orderedSelectedWindowIDs, [1, 2])
+        XCTAssertEqual(state.currentHighlightedWindowID, 2)
+        // As many windows stay picked, and a look at another mode changes nothing.
+        state.switchMode(to: .tiled)
+        XCTAssertEqual(state.orderedSelectedWindowIDs, [1, 3])
+        state.switchMode(to: .floatingGrid)
+        XCTAssertEqual(state.orderedSelectedWindowIDs, [1, 2])
+        state.switchMode(to: .tiled)
+        state.selectedWindowIDs = [3]
+        state.switchMode(to: .floatingGrid)
+        XCTAssertEqual(state.orderedSelectedWindowIDs, [3])
+    }
+
+    /// Never Auto-Tile apps get a tile only by hand. The numbers in the list are those in the preview.
+    func testTiledModePicksNoWindowsThatAvoidTiles() {
+        let candidates = [(1, true), (2, false), (3, false)].map { id, avoids in
+            RecentWindowTilerCandidate(windowID: id, pid: 100, app: "App \(id)", title: "", focused: false, floating: true, avoidsTiles: avoids)
+        }
+        XCTAssertEqual(RecentWindowTilerPresentationState.suited(candidates, for: .tiled).map(\.windowID), [2, 3])
+        XCTAssertEqual(RecentWindowTilerPresentationState.suited(candidates, for: .floatingGrid).map(\.windowID), [1, 2, 3])
+        var state = RecentWindowTilerPresentationState(
+            candidates: candidates, selectedWindowIDs: [1, 3], mode: .floatingGrid, targetSpaceIndex: 1, targetDisplayID: 1, targetOptions: [],
+            displayAspectRatio: 1.6, displayFrame: nil, templateOptions: [], selectedTemplateID: nil, templateSlotWindowIDs: []
+        )
+        XCTAssertEqual(state.placeNumbers, [1: 1, 3: 2])
+        state.switchMode(to: .tiled)
+        XCTAssertEqual(state.orderedSelectedWindowIDs, [2, 3])
+        state.selectedWindowIDs.insert(1)
+        XCTAssertEqual(state.placeNumbers, [1: 1, 2: 2, 3: 3])
+        state.mode = .template
+        state.templateSlotWindowIDs = [nil, 3, 1]
+        XCTAssertEqual(state.placeNumbers, [3: 2, 1: 3])
+    }
+
     private func makeCandidate(
         windowID: Int = 1,
         app: String,

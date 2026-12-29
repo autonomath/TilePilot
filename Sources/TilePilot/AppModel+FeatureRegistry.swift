@@ -132,7 +132,7 @@ extension AppModel {
                 id: "screen.pick-windows-to-tile",
                 group: .tilingLayout,
                 title: "Pick Windows to Tile…",
-                description: "Choose frontmost windows on this desktop, then tile only those windows.",
+                description: "Choose some of the windows on this desktop, then tile them, put them in a grid, or fill a template.",
                 capabilityGate: .windowControl,
                 commandMatchers: [tilePilotFeatureURL("screen.pick-windows-to-tile")],
                 matchAllCommandMatchers: false,

@@ -24,18 +24,19 @@ struct RecentWindowTilerPickerView: View {
                         model: model
                     )
 
+                    let numbers = state.placeNumbers
                     let idealListHeight = listHeight(for: state)
                     ScrollViewReader { scrollProxy in
                         ScrollView {
                             LazyVStack(spacing: 4) {
-                                ForEach(Array(state.candidates.enumerated()), id: \.element.windowID) { index, candidate in
+                                ForEach(Array(state.listedCandidates.enumerated()), id: \.element.windowID) { index, candidate in
                                     VStack(spacing: 4) {
-                                        if shouldShowOtherMonitorDivider(index: index, candidates: state.candidates) {
+                                        if shouldShowOtherMonitorDivider(index: index, candidates: state.listedCandidates) {
                                             RecentWindowTilerMonitorDivider()
                                         }
 
                                         RecentWindowTilerCandidateRow(
-                                            order: index + 1,
+                                            order: numbers[candidate.windowID],
                                             candidate: candidate,
                                             isSelected: state.selectedWindowIDs.contains(candidate.windowID),
                                             isHighlighted: candidate.windowID == state.currentHighlightedWindowID,
@@ -167,6 +168,8 @@ struct RecentWindowTilerPickerView: View {
 
     private func primaryActionTitle(for state: RecentWindowTilerPresentationState) -> String {
         switch state.mode {
+        case .tiled:
+            return "Tile Selected Windows"
         case .floatingGrid:
             return "Arrange Selected Windows"
         case .template:
@@ -217,6 +220,7 @@ struct RecentWindowTilerPickerView: View {
                 }
                 .font(.caption.weight(.semibold))
                 .buttonStyle(.bordered)
+                .menuIndicator(.hidden)
                 .frame(maxWidth: 180)
                 .help("Choose which monitor this picker will arrange windows on")
             }
@@ -243,9 +247,9 @@ struct RecentWindowTilerPickerView: View {
     }
 
     private func listHeight(for state: RecentWindowTilerPresentationState) -> CGFloat {
-        let count = state.candidates.count
+        let count = state.listedCandidates.count
         let visibleCount = min(max(count, 1), 10)
-        let dividerHeight = hasOtherMonitorDivider(state.candidates) ? monitorDividerHeight + 6 : 0
+        let dividerHeight = hasOtherMonitorDivider(state.listedCandidates) ? monitorDividerHeight + 6 : 0
         return CGFloat(visibleCount) * rowHeight + CGFloat(max(0, visibleCount - 1) * 4) + dividerHeight
     }
 
@@ -301,38 +305,47 @@ private struct RecentWindowTilerResultPreview: View {
                 model: model
             )
         } else {
-            RecentWindowTilerGridPreview(
+            RecentWindowTilerFramesPreview(
                 candidates: state.orderedSelectedCandidates,
+                frames: frames(in:),
                 displayAspectRatio: displayAspectRatio,
-                displayWidth: state.displayFrame?.width ?? 1440,
                 draggedWindowID: $draggedWindowID,
                 model: model
             )
         }
     }
+
+    /// Where the selected windows go, scaled to the preview.
+    private func frames(in canvas: CGSize) -> [CGRect] {
+        let count = state.orderedSelectedCandidates.count
+        let scale = canvas.width / max(state.displayFrame?.width ?? 1440, 1)
+        if state.mode == .tiled {
+            let gap = CGFloat(model.windowBehaviorPolicyDraft.windowGap) * scale
+            let area = state.tilingArea
+            return TileJoinOrder.tiles(count: count, in: area).map {
+                CGRect(
+                    x: $0.minX / area.width * canvas.width, y: $0.minY / area.height * canvas.height,
+                    width: $0.width / area.width * canvas.width, height: $0.height / area.height * canvas.height
+                ).insetBy(dx: gap / 2, dy: gap / 2)
+            }
+        }
+        let grid = RecentWindowGridPlanner.dimensions(windowCount: count, displayAspectRatio: displayAspectRatio)
+        return RecentWindowGridPlanner.placements(windowCount: count, rows: grid.rows, cols: grid.cols).map {
+            $0.cellRect(
+                in: CGRect(origin: .zero, size: canvas), rows: grid.rows, cols: grid.cols,
+                gap: CGFloat(model.floatingGridGap) * scale
+            )
+        }
+    }
 }
 
-private struct RecentWindowTilerGridPreview: View {
+private struct RecentWindowTilerFramesPreview: View {
     let candidates: [RecentWindowTilerCandidate]
+    /// A frame for each candidate, in a preview of this size.
+    let frames: (CGSize) -> [CGRect]
     let displayAspectRatio: Double
-    let displayWidth: CGFloat
     @Binding var draggedWindowID: Int?
     let model: AppModel
-
-    private var grid: (rows: Int, cols: Int) {
-        RecentWindowGridPlanner.dimensions(
-            windowCount: candidates.count,
-            displayAspectRatio: displayAspectRatio
-        )
-    }
-
-    private var placements: [RecentWindowGridPlacement] {
-        RecentWindowGridPlanner.placements(
-            windowCount: candidates.count,
-            rows: grid.rows,
-            cols: grid.cols
-        )
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -342,6 +355,7 @@ private struct RecentWindowTilerGridPreview: View {
                     x: (proxy.size.width - canvas.width) / 2,
                     y: (proxy.size.height - canvas.height) / 2
                 )
+                let frames = frames(canvas)
 
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -349,27 +363,9 @@ private struct RecentWindowTilerGridPreview: View {
                         .frame(width: canvas.width, height: canvas.height)
                         .position(x: origin.x + (canvas.width / 2), y: origin.y + (canvas.height / 2))
 
-                    ForEach(0..<(grid.rows * grid.cols), id: \.self) { index in
-                        let row = index / max(grid.cols, 1)
-                        let col = index % max(grid.cols, 1)
-                        let rect = cellRect(row: row, col: col, rowSpan: 1, colSpan: 1, canvas: canvas)
-
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(Color.secondary.opacity(0.18), lineWidth: 1)
-                            .frame(width: rect.width, height: rect.height)
-                            .position(x: origin.x + rect.midX, y: origin.y + rect.midY)
-                    }
-
                     ForEach(Array(candidates.enumerated()), id: \.element.windowID) { index, candidate in
-                        if placements.indices.contains(index) {
-                            let placement = placements[index]
-                            let rect = cellRect(
-                                row: placement.row,
-                                col: placement.col,
-                                rowSpan: placement.rowSpan,
-                                colSpan: placement.colSpan,
-                                canvas: canvas
-                            )
+                        if frames.indices.contains(index) {
+                            let rect = frames[index]
                             let iconSize = min(44, max(30, min(rect.width, rect.height) * 0.66))
 
                             RecentWindowTilerGridPreviewTile(candidate: candidate, order: index + 1, iconSize: iconSize)
@@ -383,18 +379,15 @@ private struct RecentWindowTilerGridPreview: View {
                                             let activeWindowID = draggedWindowID ?? candidate.windowID
                                             draggedWindowID = activeWindowID
 
-                                            guard let targetWindowID = previewTargetWindowID(
-                                                at: value.location,
-                                                canvas: canvas,
-                                                origin: origin
-                                            ),
-                                                targetWindowID != activeWindowID else {
+                                            let point = CGPoint(x: value.location.x - origin.x, y: value.location.y - origin.y)
+                                            guard let target = zip(candidates, frames).first(where: { $0.1.contains(point) })?.0,
+                                                target.windowID != activeWindowID else {
                                                 return
                                             }
 
                                             model.reorderRecentWindowTilerCandidate(
                                                 draggedWindowID: activeWindowID,
-                                                targetWindowID: targetWindowID
+                                                targetWindowID: target.windowID
                                             )
                                         }
                                         .onEnded { _ in
@@ -422,38 +415,6 @@ private struct RecentWindowTilerGridPreview: View {
         return CGSize(width: size.width, height: size.width / aspectRatio)
     }
 
-    private func cellRect(
-        row: Int,
-        col: Int,
-        rowSpan: Int,
-        colSpan: Int,
-        canvas: CGSize
-    ) -> CGRect {
-        RecentWindowGridPlacement(row: row, col: col, rowSpan: rowSpan, colSpan: colSpan).cellRect(
-            in: CGRect(origin: .zero, size: canvas),
-            rows: grid.rows,
-            cols: grid.cols,
-            gap: CGFloat(model.floatingGridGap) * canvas.width / max(displayWidth, 1)
-        )
-    }
-
-    private func previewTargetWindowID(at point: CGPoint, canvas: CGSize, origin: CGPoint) -> Int? {
-        for (index, candidate) in candidates.enumerated().reversed() {
-            guard placements.indices.contains(index) else { continue }
-            let placement = placements[index]
-            let rect = cellRect(
-                row: placement.row,
-                col: placement.col,
-                rowSpan: placement.rowSpan,
-                colSpan: placement.colSpan,
-                canvas: canvas
-            ).offsetBy(dx: origin.x, dy: origin.y)
-            if rect.contains(point) {
-                return candidate.windowID
-            }
-        }
-        return nil
-    }
 }
 
 private struct RecentWindowTilerTemplatePreview: View {
@@ -660,7 +621,8 @@ private struct RecentWindowTilerPrimaryButtonStyle: ButtonStyle {
 }
 
 private struct RecentWindowTilerCandidateRow: View {
-    let order: Int
+    /// Its number in the preview, if it has a place there.
+    let order: Int?
     let candidate: RecentWindowTilerCandidate
     let isSelected: Bool
     let isHighlighted: Bool
@@ -671,7 +633,7 @@ private struct RecentWindowTilerCandidateRow: View {
     var body: some View {
         HStack(spacing: 6) {
             HStack(spacing: 8) {
-                Text("\(order)")
+                Text(order.map { "\($0)" } ?? "")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(isSelected ? .white : .secondary)
                     .frame(width: 22, height: 22)
@@ -687,7 +649,6 @@ private struct RecentWindowTilerCandidateRow: View {
                         .font(.callout.weight(.medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .layoutPriority(1)
                     if candidate.focused {
                         chip("Focused", tint: .blue)
                     }
@@ -761,6 +722,8 @@ private struct RecentWindowTilerCandidateRow: View {
     private func chip(_ text: String, tint: Color) -> some View {
         Text(text)
             .font(.caption2.weight(.semibold))
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 4)
             .padding(.vertical, 2)
             .background(tint.opacity(0.10), in: Capsule())

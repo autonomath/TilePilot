@@ -71,6 +71,7 @@ extension AppModel {
                 targetOptions: state.targetOptions,
                 displayAspectRatio: self.recentWindowGridAspectRatio(display: state.display),
                 displayFrame: displayFrame,
+                tilingArea: self.tilingAreaSize(spaceIndex: state.spaceIndex),
                 templateOptions: templateOptions,
                 selectedTemplateID: selectedTemplateID,
                 templateSlotWindowIDs: prepared.templateSlotWindowIDs
@@ -135,7 +136,7 @@ extension AppModel {
 
             try? await Task.sleep(for: .milliseconds(260))
             if let updatedState = self.recentWindowTilerState {
-                await self.refreshRecentWindowTilerSnapshot(preserving: updatedState)
+                await self.refreshRecentWindowTilerSnapshot(preserving: updatedState, keepsOrder: true)
             }
         }
     }
@@ -162,11 +163,10 @@ extension AppModel {
     }
 
     func moveRecentWindowTilerHighlight(by offset: Int) {
-        guard var state = recentWindowTilerState,
-              let index = state.candidates.firstIndex(where: { $0.windowID == state.currentHighlightedWindowID }) else {
-            return
-        }
-        state.highlightedWindowID = state.candidates[min(max(index + offset, 0), state.candidates.count - 1)].windowID
+        guard var state = recentWindowTilerState else { return }
+        let listed = state.listedCandidates
+        guard let index = listed.firstIndex(where: { $0.windowID == state.currentHighlightedWindowID }) else { return }
+        state.highlightedWindowID = listed[min(max(index + offset, 0), listed.count - 1)].windowID
         recentWindowTilerState = state
     }
 
@@ -187,7 +187,8 @@ extension AppModel {
         preserving existingState: RecentWindowTilerPresentationState,
         targetSpaceIndex: Int? = nil,
         targetDisplayID: Int? = nil,
-        resetSelection: Bool = false
+        resetSelection: Bool = false,
+        keepsOrder: Bool = false
     ) async {
         await refreshLiveState()
         guard let targetState = await currentDesktopWindowsForRecentWindowTiler(
@@ -221,7 +222,14 @@ extension AppModel {
             return recentWindowTilerDefaultTemplateID(templateOptions: templateOptions)
         }()
 
-        let candidates = freshCandidates
+        var candidates = freshCandidates
+        if keepsOrder {
+            // Someone may have dragged them into place.
+            let places = Dictionary(existingState.candidates.enumerated().map { ($0.element.windowID, $0.offset) }) { one, _ in one }
+            candidates = candidates.enumerated().sorted { one, other in
+                (places[one.element.windowID] ?? .max, one.offset) < (places[other.element.windowID] ?? .max, other.offset)
+            }.map(\.element)
+        }
 
         var selectedWindowIDs = resetSelection ? [] : existingState.selectedWindowIDs.intersection(Set(candidates.map(\.windowID)))
 
@@ -261,6 +269,7 @@ extension AppModel {
             targetOptions: targetState.targetOptions,
             displayAspectRatio: recentWindowGridAspectRatio(display: targetState.display),
             displayFrame: displayFrame,
+            tilingArea: tilingAreaSize(spaceIndex: targetState.spaceIndex),
             templateOptions: templateOptions,
             selectedTemplateID: selectedTemplateID,
             templateSlotWindowIDs: templateSlotWindowIDs,
@@ -273,8 +282,8 @@ extension AppModel {
         guard var state = recentWindowTilerState, state.mode != mode else { return }
         guard mode != .template || state.canUseTemplateMode else { return }
 
-        state.mode = mode
         if mode == .template, let selectedTemplateID = state.selectedTemplateID {
+            state.mode = mode
             let prepared = preparedRecentWindowTilerCandidates(
                 state.candidates,
                 mode: mode,
@@ -286,7 +295,7 @@ extension AppModel {
             state.selectedWindowIDs = prepared.selectedWindowIDs
             state.templateSlotWindowIDs = prepared.templateSlotWindowIDs
         } else {
-            state.templateSlotWindowIDs = []
+            state.switchMode(to: mode)
         }
         persistRecentWindowTilerLastMode(mode)
         persistRecentWindowTilerPreferredSelectionCount(state.selectedCount)
@@ -460,7 +469,7 @@ extension AppModel {
     ) -> RecentWindowTilerMode {
         let stored = UserDefaults.standard.string(forKey: AppModel.recentWindowTilerLastModeDefaultsKey)
             .flatMap(RecentWindowTilerMode.init(rawValue:))
-        return stored == .template && !templateOptions.isEmpty ? .template : .floatingGrid
+        return stored == .template && templateOptions.isEmpty ? .floatingGrid : stored ?? .floatingGrid
     }
 
     private func recentWindowTilerDefaultTemplateID(
@@ -538,7 +547,8 @@ extension AppModel {
         }
 
         let preferredSelectionCount = recentWindowTilerPreferredSelectionCount()
-        return (candidates, Set(candidates.prefix(preferredSelectionCount).map(\.windowID)), [])
+        let suited = RecentWindowTilerPresentationState.suited(candidates, for: mode)
+        return (candidates, Set(suited.prefix(preferredSelectionCount).map(\.windowID)), [])
     }
 
     private func recentWindowTilerTemplateSlotWindowIDs(for state: RecentWindowTilerPresentationState) -> [Int?] {
@@ -575,6 +585,8 @@ extension AppModel {
             floating: effectiveFloating,
             minimized: window.isMinimized,
             isOnTargetDisplay: isOnTargetDisplay,
+            canTile: NSRunningApplication(processIdentifier: pid_t(window.pid))?.activationPolicy == .regular,
+            avoidsTiles: isNeverAutoTileEnabled(for: window.app),
             frame: CGRect(x: window.frameX, y: window.frameY, width: window.frameW, height: window.frameH),
             frontToBackOrder: frontToBackOrder
         )
@@ -596,6 +608,11 @@ extension AppModel {
             lastActionMessage = nil
             return
         }
+        if mode == .tiled, !RunningYabai.isRunning {
+            // yabai knows which windows it tiles, so look once it runs.
+            guard await startYabai() else { return }
+            await refreshLiveState()
+        }
 
         guard let state = await currentDesktopWindowsForRecentWindowTiler(
             targetSpaceIndex: targetSpaceIndex,
@@ -606,7 +623,7 @@ extension AppModel {
             primaryWindowIDs: state.primaryWindowIDs,
             tilingEnabledBySpaceIndex: state.tilingEnabledBySpaceIndex
         )
-        let allowedWindowIDs = Set(candidates.map(\.windowID))
+        let allowedWindowIDs = Set(candidates.filter { mode != .tiled || $0.canTile }.map(\.windowID))
         let explicitTemplateSlotWindowIDs = mode == .template && !templateSlotWindowIDs.isEmpty
             ? templateSlotWindowIDs
             : []
@@ -648,6 +665,12 @@ extension AppModel {
                 )
                 selectedWindows = selectedWindowIDs.compactMap { refreshedByID[$0] ?? windowsByID[$0] }
             }
+            if mode == .tiled {
+                // One that didn't come over can't have a tile here.
+                selectedWindows = selectedWindows.filter {
+                    workSetWindowMatchesScope($0, scopeKey: primaryScope, targetDisplay: display)
+                }
+            }
         }
 
         let minimizedSelectedWindows = selectedWindows.filter(\.isMinimized)
@@ -660,13 +683,7 @@ extension AppModel {
             let refreshedByID = Dictionary(
                 uniqueKeysWithValues: (latestLiveStateSnapshot ?? liveStateSnapshot)?.windows.map { ($0.id, $0) } ?? []
             )
-            selectedWindows = selectedWindowIDs.compactMap { windowID in
-                guard let window = refreshedByID[windowID] ?? windowsByID[windowID],
-                      !window.isMinimized else {
-                    return nil
-                }
-                return window
-            }
+            selectedWindows = selectedWindows.map { refreshedByID[$0.id] ?? $0 }.filter { !$0.isMinimized }
         }
 
         guard !selectedWindows.isEmpty || !explicitTemplateSlotWindowIDs.isEmpty else {
@@ -688,6 +705,19 @@ extension AppModel {
         var appliedWindowCount = selectedWindows.count
         var appliedTemplateName: String?
         switch mode {
+        case .tiled:
+            showRecentWindowTilerBackdropIfEnabled(
+                backdropEnabled,
+                color: backdropColor,
+                display: state.display,
+                spaceIndex: state.spaceIndex,
+                selectedWindows: selectedWindows
+            )
+            result = await applyRecentTiledLayout(
+                spaceIndex: state.spaceIndex,
+                selectedWindows: selectedWindows,
+                requiresBackdropClearance: backdropEnabled
+            )
         case .floatingGrid:
             showRecentWindowTilerBackdropIfEnabled(
                 backdropEnabled,
@@ -781,6 +811,8 @@ extension AppModel {
         }
 
         switch mode {
+        case .tiled:
+            self.lastActionMessage = result.updated > 0 ? "Tiled \(result.updated) selected window(s)." : nil
         case .floatingGrid:
             self.lastActionMessage = "Arranged \(selectedWindows.count) selected window(s) into a floating grid."
         case .template:
@@ -803,6 +835,25 @@ extension AppModel {
             color: color,
             excluding: Set(selectedWindows.map(\.id))
         )
+    }
+
+    /// Tiles these windows in this order. The others on the desktop float where they are.
+    private func applyRecentTiledLayout(
+        spaceIndex: Int,
+        selectedWindows: [WindowState],
+        requiresBackdropClearance: Bool
+    ) async -> (updated: Int, failed: Int, primaryFocused: Bool) {
+        let tiles = Set(selectedWindows.map(\.id))
+        let rebuild = await rebuildBalancedTileLayout(spaceIndex: spaceIndex, windows: selectedWindows, keepsOrder: true) {
+            !tiles.contains($0.id)
+        }
+        // Those others may be in front.
+        let stack = await stackWorkSetWindows(
+            selectedWindows.reversed(),
+            primaryWindowID: selectedWindows.first?.id,
+            requiresBackdropClearance: requiresBackdropClearance
+        )
+        return (rebuild.updated, rebuild.failed + stack.failed, stack.primaryFocused)
     }
 
     private func applyRecentFloatingGridLayout(

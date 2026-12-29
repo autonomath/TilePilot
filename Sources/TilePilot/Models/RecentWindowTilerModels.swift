@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 
 enum RecentWindowTilerMode: String, CaseIterable, Identifiable, Sendable {
+    case tiled
     case floatingGrid
     case template
 
@@ -9,6 +10,8 @@ enum RecentWindowTilerMode: String, CaseIterable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
+        case .tiled:
+            return "Tiled"
         case .floatingGrid:
             return "Floating Grid"
         case .template:
@@ -26,6 +29,10 @@ struct RecentWindowTilerCandidate: Identifiable, Equatable, Sendable {
     let floating: Bool
     let minimized: Bool
     let isOnTargetDisplay: Bool
+    /// yabai knows only the windows of apps with a Dock icon, so not TilePilot's own either.
+    let canTile: Bool
+    /// Its app is set to Never Auto-Tile. It gets a tile only when picked by hand.
+    let avoidsTiles: Bool
     let frame: CGRect
     let frontToBackOrder: Int
 
@@ -38,6 +45,8 @@ struct RecentWindowTilerCandidate: Identifiable, Equatable, Sendable {
         floating: Bool,
         minimized: Bool = false,
         isOnTargetDisplay: Bool = true,
+        canTile: Bool = true,
+        avoidsTiles: Bool = false,
         frame: CGRect = .zero,
         frontToBackOrder: Int = 0
     ) {
@@ -49,6 +58,8 @@ struct RecentWindowTilerCandidate: Identifiable, Equatable, Sendable {
         self.floating = floating
         self.minimized = minimized
         self.isOnTargetDisplay = isOnTargetDisplay
+        self.canTile = canTile
+        self.avoidsTiles = avoidsTiles
         self.frame = frame
         self.frontToBackOrder = frontToBackOrder
     }
@@ -157,15 +168,62 @@ struct RecentWindowTilerPresentationState: Equatable, Sendable {
     var targetOptions: [RecentWindowTilerTargetOption]
     let displayAspectRatio: Double
     let displayFrame: CGRect?
+    /// The room for tiles. Its shape decides how they split.
+    var tilingArea = CGSize(width: 16, height: 10)
     var templateOptions: [RecentWindowTilerTemplateOption]
     var selectedTemplateID: UUID?
     var templateSlotWindowIDs: [Int?]
     /// Row the arrow keys move; Space toggles it.
     var highlightedWindowID: Int? = nil
 
+    struct LastSelection: Equatable, Sendable {
+        let mode: RecentWindowTilerMode
+        let windowIDs: Set<Int>
+        /// What the next mode made of it.
+        var became: Set<Int> = []
+    }
+
+    var lastSelection: LastSelection?
+
+    /// The windows this mode can place.
+    var listedCandidates: [RecentWindowTilerCandidate] {
+        mode == .tiled ? candidates.filter(\.canTile) : candidates
+    }
+
+    /// For the modes without slots. The next windows in the list make up for selected ones that don't
+    /// suit the mode. Going back without a change brings back the selection from before.
+    mutating func switchMode(to newMode: RecentWindowTilerMode) {
+        let count = selectedCount
+        let last = lastSelection
+        lastSelection = LastSelection(mode: mode, windowIDs: selectedWindowIDs)
+        mode = newMode
+        templateSlotWindowIDs = []
+        defer { lastSelection?.became = selectedWindowIDs }
+        if let last, last.mode == newMode, last.became == selectedWindowIDs {
+            selectedWindowIDs = last.windowIDs.intersection(candidates.map(\.windowID))
+            return
+        }
+        let suited = Self.suited(candidates, for: newMode).map(\.windowID)
+        selectedWindowIDs.formIntersection(suited)
+        let more = suited.filter { !selectedWindowIDs.contains($0) }.prefix(max(0, count - selectedWindowIDs.count))
+        selectedWindowIDs.formUnion(more)
+    }
+
+    /// The windows a mode picks by itself.
+    static func suited(_ candidates: [RecentWindowTilerCandidate], for mode: RecentWindowTilerMode) -> [RecentWindowTilerCandidate] {
+        mode == .tiled ? candidates.filter { $0.canTile && !$0.avoidsTiles } : candidates
+    }
+
+    /// The number of each picked window's place in the preview.
+    var placeNumbers: [Int: Int] {
+        let places = mode == .template ? templateSlotWindowIDs : orderedSelectedWindowIDs
+        return Dictionary(places.enumerated().compactMap { index, id in id.map { ($0, index + 1) } }) { one, _ in one }
+    }
+
     /// The highlighted row, or the first row when none is set or that window is gone.
     var currentHighlightedWindowID: Int? {
-        candidates.contains { $0.windowID == highlightedWindowID } ? highlightedWindowID : candidates.first?.windowID
+        let listed = listedCandidates
+        return listed.contains { $0.windowID == highlightedWindowID } ? highlightedWindowID : listed.first?.windowID
     }
 
     var selectedTemplateOption: RecentWindowTilerTemplateOption? {
@@ -183,7 +241,7 @@ struct RecentWindowTilerPresentationState: Equatable, Sendable {
 
     /// In the template's slot order first, if there is one, then in list order.
     var orderedSelectedCandidates: [RecentWindowTilerCandidate] {
-        let selected = candidates.filter { selectedWindowIDs.contains($0.windowID) }
+        let selected = listedCandidates.filter { selectedWindowIDs.contains($0.windowID) }
         guard mode == .template else { return selected }
         let inSlots = templateSlotWindowIDs.compactMap { windowID in selected.first { $0.windowID == windowID } }
         let slotWindowIDs = Set(inSlots.map(\.windowID))
@@ -198,7 +256,7 @@ struct RecentWindowTilerPresentationState: Equatable, Sendable {
     }
 
     var selectedCount: Int {
-        selectedWindowIDs.count
+        orderedSelectedCandidates.count
     }
 }
 

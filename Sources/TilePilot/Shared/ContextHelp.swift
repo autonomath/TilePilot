@@ -198,9 +198,10 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
                 .init("The list is front-to-back order on this desktop; click rows to include or skip them", systemImage: "checkmark.circle"),
                 .init("Keyboard: ↑ ↓ pick a row, Space includes or skips it, Return applies, Esc cancels", systemImage: "keyboard"),
                 .init("Numbers are placement order; drag rows or preview tiles to change it", systemImage: "list.number"),
+                .init("Tiled turns on tiling for the desktop and leaves the windows you skipped floating", systemImage: "rectangle.split.2x1"),
                 .init("Floating Grid places windows into exact slots and leaves them floating", systemImage: "rectangle.grid.2x2"),
                 .init("Template uses the slots of a saved template that fits this display", systemImage: "rectangle.3.offgrid"),
-                .init("Spare grid cells are filled by stretching nearby windows down", systemImage: "arrow.down.to.line.compact"),
+                .init("Undo Last Arrangement puts everything back", systemImage: "arrow.uturn.backward"),
                 .init("The picker starts with as many windows as you picked last time", systemImage: "number"),
             ]
         }
