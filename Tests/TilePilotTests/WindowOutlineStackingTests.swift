@@ -19,7 +19,7 @@ final class WindowOutlineStackingTests: XCTestCase {
                 floating: true, hasAXReference: true, canMove: true, canResize: true,
                 title: "", role: "AXWindow", subrole: subrole,
                 focused: false, isVisible: true, isMinimized: false, isHidden: false,
-                windowServerOrderIndex: order, source: .live, lastUpdatedAt: Date()
+                windowServerOrderIndex: order, source: .live
             )
         }
         let codexMain = window(1, pid: 10, order: 5)

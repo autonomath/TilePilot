@@ -1,6 +1,6 @@
 import Foundation
 
-enum PerformancePreset: String, CaseIterable, Codable, Sendable {
+enum PerformancePreset: String, CaseIterable, Sendable {
     case balanced
     case responsive
     case passiveBaseline
@@ -22,7 +22,7 @@ enum PerformancePreset: String, CaseIterable, Codable, Sendable {
     }
 }
 
-enum PerformanceDegradationMode: String, Codable, Sendable, Equatable {
+enum PerformanceDegradationMode: String, Sendable, Equatable {
     case full
     case reducedOverlayResponsiveness
     case reducedKeepOnTopResponsiveness
@@ -55,12 +55,12 @@ enum PerformanceDegradationMode: String, Codable, Sendable, Equatable {
     }
 }
 
-enum OverlayRefreshPolicy: String, Codable, Sendable, Equatable {
+enum OverlayRefreshPolicy: String, Sendable, Equatable {
     case full
     case reduced
 }
 
-struct PerformanceSettings: Codable, Sendable, Equatable {
+struct PerformanceSettings: Sendable, Equatable {
     var preset: PerformancePreset
     var foregroundPollingSeconds: Double
     var backgroundPollingSeconds: Double
@@ -113,49 +113,6 @@ struct PerformanceSettings: Codable, Sendable, Equatable {
         fastLiveRefreshEnabled: false,
         keepOnTopEnforcementEnabled: false
     )
-
-    private enum CodingKeys: String, CodingKey {
-        case preset
-        case foregroundPollingSeconds
-        case backgroundPollingSeconds
-        case keepOnTopEnforcementSeconds
-        case miniMapHoverTitlesEnabled
-        case hideMinimizedHelperWindowsInMaps
-        case fastLiveRefreshEnabled
-        case keepOnTopEnforcementEnabled
-    }
-
-    init(
-        preset: PerformancePreset,
-        foregroundPollingSeconds: Double,
-        backgroundPollingSeconds: Double,
-        keepOnTopEnforcementSeconds: Double,
-        miniMapHoverTitlesEnabled: Bool,
-        hideMinimizedHelperWindowsInMaps: Bool,
-        fastLiveRefreshEnabled: Bool,
-        keepOnTopEnforcementEnabled: Bool
-    ) {
-        self.preset = preset
-        self.foregroundPollingSeconds = foregroundPollingSeconds
-        self.backgroundPollingSeconds = backgroundPollingSeconds
-        self.keepOnTopEnforcementSeconds = keepOnTopEnforcementSeconds
-        self.miniMapHoverTitlesEnabled = miniMapHoverTitlesEnabled
-        self.hideMinimizedHelperWindowsInMaps = hideMinimizedHelperWindowsInMaps
-        self.fastLiveRefreshEnabled = fastLiveRefreshEnabled
-        self.keepOnTopEnforcementEnabled = keepOnTopEnforcementEnabled
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        preset = try container.decode(PerformancePreset.self, forKey: .preset)
-        foregroundPollingSeconds = try container.decode(Double.self, forKey: .foregroundPollingSeconds)
-        backgroundPollingSeconds = try container.decode(Double.self, forKey: .backgroundPollingSeconds)
-        keepOnTopEnforcementSeconds = try container.decode(Double.self, forKey: .keepOnTopEnforcementSeconds)
-        miniMapHoverTitlesEnabled = try container.decode(Bool.self, forKey: .miniMapHoverTitlesEnabled)
-        hideMinimizedHelperWindowsInMaps = try container.decodeIfPresent(Bool.self, forKey: .hideMinimizedHelperWindowsInMaps) ?? true
-        fastLiveRefreshEnabled = try container.decode(Bool.self, forKey: .fastLiveRefreshEnabled)
-        keepOnTopEnforcementEnabled = try container.decode(Bool.self, forKey: .keepOnTopEnforcementEnabled)
-    }
 
     static func defaults(for preset: PerformancePreset) -> PerformanceSettings {
         switch preset {

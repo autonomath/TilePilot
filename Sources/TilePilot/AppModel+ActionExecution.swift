@@ -11,9 +11,7 @@ extension AppModel {
 
     func performTilePilotAction(_ actionID: TilePilotActionID) {
         guard activeActionID == nil else { return }
-        let availability = actionAvailability(for: actionID)
-        guard availability.enabled else {
-            let message = availability.disabledReason ?? "This action is unavailable right now."
+        if let message = actionDisabledReason {
             actionsLastErrorMessage = message
             actionsLastActionMessage = nil
             lastErrorMessage = message
@@ -37,35 +35,22 @@ extension AppModel {
             let result = await self.doctorService.runSupportCommand(
                 ShellCommand("/bin/zsh", ["-lc", commandText], timeout: timeout)
             )
-            await MainActor.run {
-                let logEntry = CommandLogEntry(
-                    id: UUID(),
-                    command: "shortcut: \(shortcutLabel)",
-                    startedAt: result.startedAt,
-                    endedAt: result.endedAt,
-                    durationMs: result.durationMs,
-                    exitStatus: result.exitStatus,
-                    stdoutSnippet: result.stdout.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160).description,
-                    stderrSnippet: result.stderr.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160).description,
-                    errorType: result.errorType
-                )
-                self.commandLogs = Array(([logEntry] + self.commandLogs).prefix(200))
+            self.prependCommandLogs([CommandLogEntry(result, command: "shortcut: \(shortcutLabel)")])
 
-                if result.isSuccess {
-                    self.lastActionMessage = "Ran shortcut: \(shortcutLabel)"
-                    self.lastErrorMessage = nil
-                    Task {
-                        await self.refreshLiveState()
-                    }
-                } else {
-                    let stderr = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if result.errorType == .timeout {
-                        self.lastErrorMessage = "Shortcut timed out after \(Int(timeout))s: \(shortcutLabel)"
-                    } else {
-                        self.lastErrorMessage = stderr.isEmpty ? "Shortcut command failed: \(shortcutLabel)" : "Shortcut failed: \(stderr)"
-                    }
-                    self.lastActionMessage = nil
+            if result.isSuccess {
+                self.lastActionMessage = "Ran shortcut: \(shortcutLabel)"
+                self.lastErrorMessage = nil
+                Task {
+                    await self.refreshLiveState()
                 }
+            } else {
+                let stderr = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                if result.errorType == .timeout {
+                    self.lastErrorMessage = "Shortcut timed out after \(Int(timeout))s: \(shortcutLabel)"
+                } else {
+                    self.lastErrorMessage = stderr.isEmpty ? "Shortcut command failed: \(shortcutLabel)" : "Shortcut failed: \(stderr)"
+                }
+                self.lastActionMessage = nil
             }
         }
     }
@@ -75,73 +60,46 @@ extension AppModel {
         Task { [weak self] in
             guard let self else { return }
             let result = await self.doctorService.runSupportCommand(command)
-            await MainActor.run {
-                let logEntry = CommandLogEntry(
-                    id: UUID(),
-                    command: result.command,
-                    startedAt: result.startedAt,
-                    endedAt: result.endedAt,
-                    durationMs: result.durationMs,
-                    exitStatus: result.exitStatus,
-                    stdoutSnippet: result.stdout.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160).description,
-                    stderrSnippet: result.stderr.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160).description,
-                    errorType: result.errorType
-                )
-                self.commandLogs = Array(([logEntry] + self.commandLogs).prefix(200))
-                if result.isSuccess {
-                    self.lastActionMessage = successMessage
-                    self.lastErrorMessage = nil
-                    Task {
-                        await self.refreshLiveState()
-                        await self.refreshDoctor()
-                        await self.refreshBootstrapSetup()
-                        await self.refreshWindowBehaviorConfig()
-                    }
-                } else {
-                    let stderr = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                    if result.command.contains("yabai"), stderr.contains("could not connect") {
-                        self.lastErrorMessage = "yabai is not running. Start yabai, then try again."
-                    } else if result.command.contains("yabai"), (stderr.contains("no such file") || stderr.contains("not found")) {
-                        self.lastErrorMessage = "yabai is not installed or not available in PATH."
-                    } else {
-                        self.lastErrorMessage = "Command failed: \(result.command)"
-                    }
-                    self.lastActionMessage = nil
+            self.appendCommandLog(from: result)
+            if result.isSuccess {
+                self.lastActionMessage = successMessage
+                self.lastErrorMessage = nil
+                Task {
+                    await self.refreshLiveState()
+                    await self.refreshDoctor()
+                    await self.refreshBootstrapSetup()
+                    await self.refreshWindowBehaviorConfig()
                 }
+            } else {
+                let stderr = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if result.command.contains("yabai"), stderr.contains("could not connect") {
+                    self.lastErrorMessage = "yabai is not running. Start yabai, then try again."
+                } else if result.command.contains("yabai"), (stderr.contains("no such file") || stderr.contains("not found")) {
+                    self.lastErrorMessage = "yabai is not installed or not available in PATH."
+                } else {
+                    self.lastErrorMessage = "Command failed: \(result.command)"
+                }
+                self.lastActionMessage = nil
             }
         }
     }
 
     var actionCards: [TilePilotActionCard] {
-        TilePilotActionID.allCases
-            .filter { $0 != .browserReliefPlaceholder }
-            .map { actionID in
-                let meta = TilePilotActionCatalog.meta(for: actionID)
-                let availability = actionAvailability(for: actionID)
-                return TilePilotActionCard(
-                    id: actionID,
-                    title: meta.title,
-                    subtitle: meta.subtitle,
-                    category: meta.category,
-                    enabled: availability.enabled,
-                    disabledReason: availability.disabledReason
-                )
-            }
+        let disabledReason = actionDisabledReason
+        return TilePilotActionID.allCases.map { actionID in
+            let meta = TilePilotActionCatalog.meta(for: actionID)
+            return TilePilotActionCard(
+                id: actionID,
+                title: meta.title,
+                subtitle: meta.subtitle,
+                category: meta.category,
+                disabledReason: disabledReason
+            )
+        }
     }
 
     func appendCommandLog(from result: CommandResult) {
-        let logEntry = CommandLogEntry(
-            id: UUID(),
-            command: result.command,
-            startedAt: result.startedAt,
-            endedAt: result.endedAt,
-            durationMs: result.durationMs,
-            exitStatus: result.exitStatus,
-            stdoutSnippet: result.stdout.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160).description,
-            stderrSnippet: result.stderr.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160).description,
-            errorType: result.errorType
-        )
-        commandLogs = Array(([logEntry] + commandLogs).prefix(200))
+        prependCommandLogs([CommandLogEntry(result)])
     }
 
     func prependCommandLogs(_ logs: [CommandLogEntry]) {
@@ -217,7 +175,6 @@ extension AppModel {
         let layouts = snapshot.spaces.map { "\($0.index):\($0.layout ?? "?")" }.joined(separator: ",")
         return [
             snapshot.source.rawValue,
-            snapshot.degraded ? "1" : "0",
             String(snapshot.windows.count),
             String(focusedWindow),
             String(focusedSpace),
@@ -225,36 +182,15 @@ extension AppModel {
         ].joined(separator: "|")
     }
 
-    private func actionAvailability(for actionID: TilePilotActionID) -> (enabled: Bool, disabledReason: String?) {
-        let meta = TilePilotActionCatalog.meta(for: actionID)
-
-        if actionID == .browserReliefPlaceholder {
-            return (false, "This action is not available yet.")
+    /// Why no action can run right now, or nil when they can.
+    private var actionDisabledReason: String? {
+        if let windowControlDisabledReason { return windowControlDisabledReason }
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot else {
+            return "Overview is still loading. Try again in a moment."
         }
-
-        if let windowControlDisabledReason {
-            return (false, windowControlDisabledReason)
+        guard snapshot.source == .live else {
+            return "TilePilot lost the live window view. Open Overview and wait for it to recover."
         }
-
-        if meta.requiresLiveState {
-            guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot else {
-                return (false, "Overview is still loading. Try again in a moment.")
-            }
-            if snapshot.source != .live {
-                return (false, "TilePilot lost the live window view. Open Overview and wait for it to recover.")
-            }
-        }
-
-        if meta.disableInDegradedMode {
-            if let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.degraded {
-                return (false, "This layout action is temporarily unavailable because TilePilot is using a reduced-precision view.")
-            }
-        }
-
-        if activeActionID != nil {
-            return (false, "Another action is already running.")
-        }
-
-        return (true, nil)
+        return activeActionID == nil ? nil : "Another action is already running."
     }
 }

@@ -407,8 +407,6 @@ final class SystemBarModelsTests: XCTestCase {
         """
         let configuration = try JSONDecoder().decode(WorkAreaConfiguration.self, from: Data(json.utf8))
         XCTAssertFalse(configuration.systemBarEnabled)
-        XCTAssertFalse(configuration.notificationMirrorEnabled)
-        XCTAssertTrue(configuration.panelMirrorEnabled)
 
         var updated = configuration
         updated.systemBarEnabled = true

@@ -16,8 +16,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     frameH: 1440,
                     focused: false,
                     windowCount: 1,
-                    source: .live,
-                    lastUpdatedAt: .distantPast
+                    source: .live
                 ),
                 DisplayState(
                     id: 1,
@@ -28,8 +27,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     frameH: 900,
                     focused: true,
                     windowCount: 2,
-                    source: .live,
-                    lastUpdatedAt: .distantPast
+                    source: .live
                 ),
             ],
             spaces: [
@@ -41,8 +39,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     visible: true,
                     layout: "bsp",
                     windowCount: 2,
-                    source: .live,
-                    lastUpdatedAt: .distantPast
+                    source: .live
                 ),
                 SpaceState(
                     index: 2,
@@ -52,8 +49,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     visible: false,
                     layout: "bsp",
                     windowCount: 1,
-                    source: .live,
-                    lastUpdatedAt: .distantPast
+                    source: .live
                 ),
             ],
             windows: [
@@ -76,8 +72,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     isVisible: true,
                     isMinimized: false,
                     isHidden: false,
-                    source: .live,
-                    lastUpdatedAt: .distantPast
+                    source: .live
                 ),
                 WindowState(
                     id: 102,
@@ -98,8 +93,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     isVisible: true,
                     isMinimized: false,
                     isHidden: false,
-                    source: .live,
-                    lastUpdatedAt: .distantPast
+                    source: .live
                 ),
                 WindowState(
                     id: 201,
@@ -120,15 +114,12 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     isVisible: true,
                     isMinimized: false,
                     isHidden: false,
-                    source: .live,
-                    lastUpdatedAt: .distantPast
+                    source: .live
                 ),
             ],
             fallbackDisplays: [],
             source: .live,
             lastUpdatedAt: .distantPast,
-            degraded: false,
-            degradedReason: nil,
             lastErrorMessage: nil
         )
 
@@ -151,8 +142,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
             frameH: 500,
             focused: true,
             windowCount: 1,
-            source: .live,
-            lastUpdatedAt: .distantPast
+            source: .live
         )
         let window = WindowState(
             id: 77,
@@ -173,8 +163,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
             isVisible: true,
             isMinimized: false,
             isHidden: false,
-            source: .live,
-            lastUpdatedAt: .distantPast
+            source: .live
         )
 
         let preview = try XCTUnwrap(OverviewPreviewBuilder.normalizedPreview(for: window, in: display, desktopIndex: 1))

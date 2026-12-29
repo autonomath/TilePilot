@@ -9,7 +9,7 @@ extension BehaviorOptionDisplayable {
     var pickerDisplayName: String { displayName }
 }
 
-enum HoverFocusMode: String, Codable, CaseIterable, Sendable, BehaviorOptionDisplayable {
+enum HoverFocusMode: String, CaseIterable, Sendable, BehaviorOptionDisplayable {
     case off
     case autofocus
     case autoraise
@@ -23,7 +23,7 @@ enum HoverFocusMode: String, Codable, CaseIterable, Sendable, BehaviorOptionDisp
     }
 }
 
-enum MouseModifierKey: String, Codable, CaseIterable, Sendable, BehaviorOptionDisplayable {
+enum MouseModifierKey: String, CaseIterable, Sendable, BehaviorOptionDisplayable {
     case cmd
     case alt
     case shift
@@ -51,7 +51,7 @@ enum MouseModifierKey: String, Codable, CaseIterable, Sendable, BehaviorOptionDi
     }
 }
 
-enum MouseDragAction: String, Codable, CaseIterable, Sendable, BehaviorOptionDisplayable {
+enum MouseDragAction: String, CaseIterable, Sendable, BehaviorOptionDisplayable {
     case move
     case resize
 
@@ -63,7 +63,7 @@ enum MouseDragAction: String, Codable, CaseIterable, Sendable, BehaviorOptionDis
     }
 }
 
-enum MouseDropAction: String, Codable, CaseIterable, Sendable, BehaviorOptionDisplayable {
+enum MouseDropAction: String, CaseIterable, Sendable, BehaviorOptionDisplayable {
     case swap
     case stack
 
@@ -75,7 +75,7 @@ enum MouseDropAction: String, Codable, CaseIterable, Sendable, BehaviorOptionDis
     }
 }
 
-struct ManagedWindowBehaviorPolicy: Codable, Sendable, Equatable {
+struct ManagedWindowBehaviorPolicy: Sendable, Equatable {
     var manualTilingModeEnabled: Bool
     var hoverFocusMode: HoverFocusMode
     var mouseFollowsFocusEnabled: Bool
@@ -104,16 +104,13 @@ struct ManagedWindowBehaviorPolicy: Codable, Sendable, Equatable {
 }
 
 struct YabaiConfigDocumentState: Sendable {
-    let filePath: String
     let fileExists: Bool
     let fullContent: String
-    let managedSectionBody: String
     let hasManagedSection: Bool
-    let backups: [ConfigBackupInfo]
     let policy: ManagedWindowBehaviorPolicy
 }
 
-enum AppTilingBehavior: String, Codable, CaseIterable, Sendable {
+enum AppTilingBehavior: String, CaseIterable, Sendable {
     case useDefault
     case neverTile
     case alwaysTile
@@ -127,7 +124,7 @@ enum AppTilingBehavior: String, Codable, CaseIterable, Sendable {
     }
 }
 
-enum AppForegroundPolicy: String, Codable, CaseIterable, Sendable {
+enum AppForegroundPolicy: String, CaseIterable, Sendable {
     case useDefault
     case keepFrontWhenFloating
 

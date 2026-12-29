@@ -285,7 +285,7 @@ extension AppModel {
         workAreaTilingWasLive = snapshot.tilingIsLive
         workAreaContainmentCoordinator.updateMouseMonitor(on: self, needed: hasActiveWorkAreaContainment)
         updateSystemBar(using: snapshot)
-        guard snapshot.source == .live, !snapshot.degraded else { return }
+        guard snapshot.source == .live else { return }
         if tilingWasLive != snapshot.tilingIsLive {
             // yabai keeps per-desktop padding only while it runs.
             invalidateWorkAreaPaddingCache()

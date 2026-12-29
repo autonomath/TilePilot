@@ -6,12 +6,6 @@ extension Notification.Name {
     static let tilePilotHideMegamap = Notification.Name("TilePilotHideMegamap")
 }
 
-enum MegamapCaptureReason: String, Sendable {
-    case manualRefresh
-    case beforeTilePilotDesktopSwitch
-    case afterTilePilotDesktopSwitch
-}
-
 @MainActor
 extension AppModel {
     func presentMegamap() {
@@ -101,21 +95,12 @@ extension AppModel {
                 try? await Task.sleep(for: .milliseconds(delayMilliseconds))
             }
             guard !Task.isCancelled else { return }
-            await self.captureMegamapDesktopIfNeeded(
-                spaceIndex: spaceIndex,
-                reason: .afterTilePilotDesktopSwitch,
-                minimumAgeSeconds: minimumAgeSeconds
-            )
+            await self.captureMegamapDesktopIfNeeded(spaceIndex: spaceIndex, minimumAgeSeconds: minimumAgeSeconds)
         }
     }
 
-    func captureMegamapDesktopIfNeeded(
-        spaceIndex: Int,
-        reason: MegamapCaptureReason,
-        minimumAgeSeconds: TimeInterval = 1.0,
-        requireCacheArmed: Bool = true
-    ) async {
-        guard (!requireCacheArmed || megamapCacheArmed), !isRefreshingMegamap else { return }
+    func captureMegamapDesktopIfNeeded(spaceIndex: Int, minimumAgeSeconds: TimeInterval = 1.0) async {
+        guard megamapCacheArmed, !isRefreshingMegamap else { return }
         let screenRecordingAuthorized = megamapCaptureService.screenRecordingAuthorized()
         guard screenRecordingAuthorized else {
             megamapScreenRecordingAuthorized = false
@@ -144,23 +129,19 @@ extension AppModel {
         let resolvedDisplaysByID = megamapCaptureService.resolveScreenDescriptors(for: [display])
         guard let resolvedDisplay = resolvedDisplaysByID[display.id] else { return }
 
-        do {
-            let record = try megamapCaptureService.capture(display: display, desktopIndex: spaceIndex, screen: resolvedDisplay)
-            if let old = megamapCaptureRecordsByDesktopID[desktopID], old.screenshotPath != record.screenshotPath {
-                megamapCaptureService.removeCapture(at: old.screenshotPath)
-                MegamapScreenshotCache.shared.removeImage(at: old.screenshotPath)
-            }
-            megamapCaptureRecordsByDesktopID[desktopID] = record
-            megamapDesktopMessagesByID[desktopID] = nil
-            megamapLastCaptureDateByDesktopID[desktopID] = now
-            setMegamapCacheArmed(true)
-            if isMegamapVisible {
-                rebuildMegamapSections()
-            }
-        } catch {
-            if reason == .manualRefresh {
-                megamapDesktopMessagesByID[desktopID] = "This desktop could not be captured just now."
-            }
+        // After a failed capture, the next switch to this desktop tries again.
+        guard let record = try? megamapCaptureService.capture(
+            display: display, desktopIndex: spaceIndex, screen: resolvedDisplay
+        ) else { return }
+        if let old = megamapCaptureRecordsByDesktopID[desktopID], old.screenshotPath != record.screenshotPath {
+            megamapCaptureService.removeCapture(at: old.screenshotPath)
+            MegamapScreenshotCache.shared.removeImage(at: old.screenshotPath)
+        }
+        megamapCaptureRecordsByDesktopID[desktopID] = record
+        megamapLastCaptureDateByDesktopID[desktopID] = now
+        setMegamapCacheArmed(true)
+        if isMegamapVisible {
+            rebuildMegamapSections()
         }
     }
 
@@ -179,14 +160,13 @@ extension AppModel {
         }
 
         var snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
-        if snapshot == nil || snapshot?.source != .live || snapshot?.degraded == true {
+        if snapshot?.source != .live {
             await refreshLiveState()
             snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         }
 
         guard let snapshot,
               snapshot.source == .live,
-              !snapshot.degraded,
               let space = snapshot.spaces.first(where: { $0.index == spaceIndex }),
               let display = snapshot.displays.first(where: { $0.id == space.displayId }) else {
             megamapLastActionMessage = nil
@@ -239,7 +219,6 @@ extension AppModel {
                 MegamapScreenshotCache.shared.removeImage(at: old.screenshotPath)
             }
             megamapCaptureRecordsByDesktopID[desktopID] = record
-            megamapDesktopMessagesByID[desktopID] = nil
             megamapLastCaptureDateByDesktopID[desktopID] = record.capturedAt
             setMegamapCacheArmed(true)
             megamapLastActionMessage = "Desktop \(spaceIndex) refreshed."
@@ -257,9 +236,7 @@ extension AppModel {
         Task { [weak self] in
             guard let self else { return }
             await self.refreshLiveState()
-            await MainActor.run {
-                self.rebuildMegamapSections()
-            }
+            self.rebuildMegamapSections()
         }
     }
 
@@ -299,14 +276,13 @@ extension AppModel {
         }
 
         var snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
-        if snapshot == nil || snapshot?.source != .live || snapshot?.degraded == true {
+        if snapshot?.source != .live {
             await refreshLiveState()
             snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         }
 
         guard let snapshot,
-              snapshot.source == .live,
-              !snapshot.degraded else {
+              snapshot.source == .live else {
             megamapLastErrorMessage = "Live desktop data is unavailable right now, so MegaMap could not start a fresh sweep."
             megamapLastActionMessage = nil
             rebuildMegamapSections()
@@ -331,7 +307,6 @@ extension AppModel {
         var successCount = 0
         var failureCount = 0
         var updatedCaptureRecordsByDesktopID = megamapCaptureRecordsByDesktopID
-        var updatedDesktopMessagesByID = megamapDesktopMessagesByID
         var replacedCapturePaths: [String] = []
         var pendingPayloads: [(desktopID: String, payload: MegamapCaptureService.CapturedImagePayload)] = []
         var switchVerificationDurations: [Double] = []
@@ -355,7 +330,6 @@ extension AppModel {
             guard switched else {
                 failureCount += 1
                 switchFailureDesktopIndexes.append(target.desktopIndex)
-                updatedDesktopMessagesByID[desktopID] = "Could not switch to Desktop \(target.desktopIndex) during sweep. Using any last capture available."
                 continue
             }
 
@@ -381,10 +355,6 @@ extension AppModel {
             } catch {
                 failureCount += 1
                 captureFailureDesktopIndexes.append(target.desktopIndex)
-                let hasPriorCapture = updatedCaptureRecordsByDesktopID[desktopID] != nil
-                updatedDesktopMessagesByID[desktopID] = hasPriorCapture
-                    ? "Using the last capture because this desktop could not be captured just now."
-                    : "This desktop could not be captured just now."
             }
         }
 
@@ -402,22 +372,14 @@ extension AppModel {
                     MegamapScreenshotCache.shared.removeImage(at: old.screenshotPath)
                 }
                 updatedCaptureRecordsByDesktopID[item.desktopID] = record
-                updatedDesktopMessagesByID[item.desktopID] = nil
             } catch {
                 failureCount += 1
                 successCount = max(0, successCount - 1)
-                if let desktopIndex = item.payload.desktopIndex as Int? {
-                    saveFailureDesktopIndexes.append(desktopIndex)
-                }
-                let hasPriorCapture = updatedCaptureRecordsByDesktopID[item.desktopID] != nil
-                updatedDesktopMessagesByID[item.desktopID] = hasPriorCapture
-                    ? "Using the last capture because this desktop could not be saved just now."
-                    : "This desktop could not be saved just now."
+                saveFailureDesktopIndexes.append(item.payload.desktopIndex)
             }
         }
 
         megamapCaptureRecordsByDesktopID = updatedCaptureRecordsByDesktopID
-        megamapDesktopMessagesByID = updatedDesktopMessagesByID
         for (desktopID, record) in updatedCaptureRecordsByDesktopID {
             megamapLastCaptureDateByDesktopID[desktopID] = record.capturedAt
         }
@@ -430,12 +392,9 @@ extension AppModel {
         Task { [weak self] in
             guard let self else { return }
             await self.refreshLiveState()
-            await MainActor.run {
-                self.rebuildMegamapSections()
-            }
+            self.rebuildMegamapSections()
         }
 
-        megamapLastRefreshedAt = Date()
         if successCount > 0 {
             setMegamapCacheArmed(true)
         }
@@ -515,7 +474,7 @@ extension AppModel {
     func rebuildMegamapSections() {
         let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         let previewDisplays: [OverviewDisplayPreview]
-        if let snapshot, snapshot.source == .live, !snapshot.degraded {
+        if let snapshot, snapshot.source == .live {
             previewDisplays = buildOverviewPreviews(from: snapshot)
         } else {
             previewDisplays = []
@@ -566,15 +525,8 @@ extension AppModel {
                     contentMode = .unavailable
                 }
 
-                let message = megamapDesktopMessagesByID[desktopID]
-                    ?? (contentMode == .syntheticFallback && !megamapScreenRecordingAuthorized
-                        ? "Screen Recording is needed for real screenshots. Showing the synthetic fallback for now."
-                        : nil)
-
                 return MegamapDesktopSection(
                     id: desktopID,
-                    displayID: displayID,
-                    displayName: name,
                     displayAspectRatio: capture?.displayAspectRatio ?? previewDisplay?.aspectRatio ?? 1.6,
                     displayFrameX: displayState?.frameX ?? capture?.capturedFrameX ?? 0,
                     displayFrameY: displayState?.frameY ?? capture?.capturedFrameY ?? 0,
@@ -582,8 +534,6 @@ extension AppModel {
                     displayFrameH: displayState?.frameH ?? capture?.capturedFrameH ?? 1,
                     desktopIndex: desktopIndex,
                     focused: preview?.focused ?? false,
-                    visible: preview?.visible ?? false,
-                    tilingEnabled: preview?.tilingEnabled,
                     contentMode: contentMode,
                     screenshotPath: screenshotPath,
                     screenshotCropX: capture?.capturedFrameX ?? displayState?.frameX ?? 0,
@@ -591,8 +541,7 @@ extension AppModel {
                     screenshotCropW: capture?.capturedFrameW ?? displayState?.frameW ?? 1,
                     screenshotCropH: capture?.capturedFrameH ?? displayState?.frameH ?? 1,
                     capturedAt: capture?.capturedAt,
-                    fallbackPreview: preview,
-                    message: message
+                    fallbackPreview: preview
                 )
             }
 

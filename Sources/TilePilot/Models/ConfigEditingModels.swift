@@ -1,6 +1,6 @@
 import Foundation
 
-struct ConfigBackupInfo: Identifiable, Codable, Sendable {
+struct ConfigBackupInfo: Identifiable, Sendable {
     let id: UUID
     let path: String
     let createdAt: Date
@@ -12,7 +12,7 @@ struct EditorTarget: Equatable, Sendable {
     let line: Int?
 }
 
-enum EditableFileKind: String, Codable, CaseIterable, Sendable {
+enum EditableFileKind: String, CaseIterable, Sendable {
     case yabairc
     case skhdrc
     case script
@@ -28,7 +28,7 @@ enum EditableFileKind: String, Codable, CaseIterable, Sendable {
     }
 }
 
-struct EditableConfigFile: Identifiable, Codable, Sendable, Hashable {
+struct EditableConfigFile: Identifiable, Sendable, Hashable {
     let path: String
     let displayName: String
     let kind: EditableFileKind

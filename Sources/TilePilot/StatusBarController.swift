@@ -682,7 +682,7 @@ final class StatusBarController: NSObject {
     @objc private func openShortcuts() {
         model.acknowledgeInitialStatusIfNeeded()
         ExpandedShortcutSections.open(ExpandedShortcutSections.rightClickMenuID)
-        model.requestOpenTilePilotTab(.shortcuts)
+        model.requestOpenTilePilotTab(.actions)
         onOpenTilePilot()
     }
 
@@ -884,27 +884,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     actionRaw.hasSuffix("/on") ? true : (actionRaw.hasSuffix("/off") ? false : nil)
                 )
             case "system-bar/status":
-                guard model.experimentalNativeSpacesScrubSpikeEnabled else { return }
                 model.writeSystemBarDiagnostics()
             case "system-bar/drop-capture":
-                guard model.experimentalNativeSpacesScrubSpikeEnabled else { return }
                 model.lastActionMessage = model.systemBarController.simulateCaptureStopForDiagnostics()
             case let raw where raw.hasPrefix("system-bar/click/") || raw.hasPrefix("system-bar/right-click/"):
-                guard model.experimentalNativeSpacesScrubSpikeEnabled,
-                      let index = Int(raw.split(separator: "/").last ?? "") else { return }
+                guard let index = Int(raw.split(separator: "/").last ?? "") else { return }
                 let result = model.systemBarController.simulateClick(slotIndex: index, rightClick: raw.contains("right-click"))
                 model.lastActionMessage = result
-            case "native-spaces-scrub-spike":
-                guard model.experimentalNativeSpacesScrubSpikeEnabled else { return }
-                Task { [weak self] in
-                    guard let self else { return }
-                    await self.model.runExperimentalNativeSpacesScrubSpike()
-                }
-            case "enable-native-spaces-scrub":
-                guard model.experimentalNativeSpacesScrubSpikeEnabled else { return }
-                model.enableExperimentalNativeSpacesScrubInteraction()
-            case "disable-native-spaces-scrub":
-                model.disableExperimentalNativeSpacesScrubInteraction()
             default:
                 return
             }

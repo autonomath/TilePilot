@@ -8,9 +8,8 @@ final class MegamapPresentationTests: XCTestCase {
         XCTAssertEqual(MegamapEmptyState(snapshot: nil), .loading)
     }
 
-    func testFallbackAndDegradedDesktopDataExplainConnectionFailure() {
+    func testFallbackDesktopDataExplainsConnectionFailure() {
         XCTAssertEqual(MegamapEmptyState(snapshot: snapshot(source: .fallback)), .desktopDataUnavailable)
-        XCTAssertEqual(MegamapEmptyState(snapshot: snapshot(degraded: true)), .desktopDataUnavailable)
     }
 
     func testOneDesktopPerDisplayExplainsMultipleDesktopRequirement() {
@@ -34,22 +33,20 @@ final class MegamapPresentationTests: XCTestCase {
         XCTAssertEqual(NSApp.windows.filter { $0.title == "MegaMap" && $0.isVisible }.count, 1)
     }
 
-    private func snapshot(source: StateSourceQuality = .live, degraded: Bool = false) -> LiveStateSnapshot {
+    private func snapshot(source: StateSourceQuality = .live) -> LiveStateSnapshot {
         LiveStateSnapshot(
             displays: [1, 2].map {
                 DisplayState(id: $0, name: "Display \($0)", frameX: 0, frameY: 0, frameW: 1440, frameH: 900,
-                             focused: $0 == 1, windowCount: 0, source: source, lastUpdatedAt: .distantPast)
+                             focused: $0 == 1, windowCount: 0, source: source)
             },
             spaces: [1, 2].map {
                 SpaceState(index: $0, label: nil, displayId: $0, focused: $0 == 1, visible: true,
-                           layout: "bsp", windowCount: 0, source: source, lastUpdatedAt: .distantPast)
+                           layout: "bsp", windowCount: 0, source: source)
             },
             windows: [],
             fallbackDisplays: [],
             source: source,
             lastUpdatedAt: .distantPast,
-            degraded: degraded,
-            degradedReason: degraded ? "Desktop query failed" : nil,
             lastErrorMessage: nil
         )
     }

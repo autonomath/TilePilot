@@ -55,8 +55,7 @@ extension AppModel {
         windowBehaviorPolicyDraft.mouseModifier = .fn
         windowBehaviorPolicyDraft.mouseAction1 = .move
         windowBehaviorPolicyDraft.mouseAction2 = .resize
-        recomputeYabaiConfigDiffPreview()
-        scheduleDebouncedWindowBehaviorSave(reason: "retire-click-drag")
+        scheduleDebouncedWindowBehaviorSave()
     }
 
     func resetManagedConfigDraft() {
@@ -80,10 +79,8 @@ extension AppModel {
                 await self.refreshShortcuts()
                 await self.applySavedShortcuts(saying: message)
             } catch {
-                await MainActor.run {
-                    self.lastErrorMessage = "Config save failed: \(error.localizedDescription)"
-                    self.lastActionMessage = nil
-                }
+                self.lastErrorMessage = "Config save failed: \(error.localizedDescription)"
+                self.lastActionMessage = nil
             }
         }
     }
@@ -107,19 +104,15 @@ extension AppModel {
             do {
                 try await self.configService.restoreBackup(path: backup.path)
                 let reloaded = try await self.configService.loadConfigDocument()
-                await MainActor.run {
-                    self.applyConfigDocumentState(reloaded, preserveUserDraftIfDirty: false)
-                    self.lastActionMessage = "Restored backup: \(URL(fileURLWithPath: backup.path).lastPathComponent)"
-                    self.lastErrorMessage = nil
-                }
+                self.applyConfigDocumentState(reloaded, preserveUserDraftIfDirty: false)
+                self.lastActionMessage = "Restored backup: \(URL(fileURLWithPath: backup.path).lastPathComponent)"
+                self.lastErrorMessage = nil
 
                 await self.refreshShortcuts()
                 await self.applySavedShortcuts(saying: "Shortcuts saved.")
             } catch {
-                await MainActor.run {
-                    self.lastErrorMessage = "Restore failed: \(error.localizedDescription)"
-                    self.lastActionMessage = nil
-                }
+                self.lastErrorMessage = "Restore failed: \(error.localizedDescription)"
+                self.lastActionMessage = nil
             }
         }
     }
@@ -130,61 +123,51 @@ extension AppModel {
 
     func enableManualTilingMode() {
         windowBehaviorPolicyDraft.manualTilingModeEnabled = true
-        recomputeYabaiConfigDiffPreview()
         saveWindowBehaviorPolicy()
     }
 
     func setHoverFocusMode(_ mode: HoverFocusMode) {
         windowBehaviorPolicyDraft.hoverFocusMode = mode
-        recomputeYabaiConfigDiffPreview()
         saveWindowBehaviorPolicy()
     }
 
     func setMouseFollowsFocusEnabled(_ enabled: Bool) {
         windowBehaviorPolicyDraft.mouseFollowsFocusEnabled = enabled
-        recomputeYabaiConfigDiffPreview()
         saveWindowBehaviorPolicy()
     }
 
     func updateManualTilingModeDraft(_ enabled: Bool) {
         windowBehaviorPolicyDraft.manualTilingModeEnabled = enabled
-        recomputeYabaiConfigDiffPreview()
-        scheduleDebouncedWindowBehaviorSave(reason: "manual-tiling")
+        scheduleDebouncedWindowBehaviorSave()
     }
 
     func updateHoverFocusModeDraft(_ mode: HoverFocusMode) {
         windowBehaviorPolicyDraft.hoverFocusMode = mode
-        recomputeYabaiConfigDiffPreview()
-        scheduleDebouncedWindowBehaviorSave(reason: "hover-focus")
+        scheduleDebouncedWindowBehaviorSave()
     }
 
     func updateMouseFollowsFocusDraft(_ enabled: Bool) {
         windowBehaviorPolicyDraft.mouseFollowsFocusEnabled = enabled
-        recomputeYabaiConfigDiffPreview()
-        scheduleDebouncedWindowBehaviorSave(reason: "mouse-follows-focus")
+        scheduleDebouncedWindowBehaviorSave()
     }
 
     func updateOuterPaddingDraft(_ value: Int) {
         windowBehaviorPolicyDraft.outerPadding = clampedGlobalSpacingValue(value)
-        recomputeYabaiConfigDiffPreview()
-        scheduleDebouncedWindowBehaviorSave(reason: "outer-padding")
+        scheduleDebouncedWindowBehaviorSave()
     }
 
     func updateWindowGapDraft(_ value: Int) {
         windowBehaviorPolicyDraft.windowGap = clampedGlobalSpacingValue(value)
-        recomputeYabaiConfigDiffPreview()
-        scheduleDebouncedWindowBehaviorSave(reason: "window-gap")
+        scheduleDebouncedWindowBehaviorSave()
     }
 
     func updateMouseDropActionDraft(_ value: MouseDropAction) {
         windowBehaviorPolicyDraft.mouseDropAction = value
-        recomputeYabaiConfigDiffPreview()
-        scheduleDebouncedWindowBehaviorSave(reason: "mouse-drop-action")
+        scheduleDebouncedWindowBehaviorSave()
     }
 
     func disableHoverFocus() {
         windowBehaviorPolicyDraft.hoverFocusMode = .off
-        recomputeYabaiConfigDiffPreview()
         saveWindowBehaviorPolicy()
     }
 
@@ -278,15 +261,14 @@ extension AppModel {
         // Rules now change in one place, so the staged lists follow the draft instead of
         // waiting for a separate apply step.
         syncStagedAppRuleListsFromDraft(preservePendingChanges: false)
-        recomputeYabaiConfigDiffPreview()
         if autosave {
-            scheduleDebouncedWindowBehaviorSave(reason: "app-behavior")
+            scheduleDebouncedWindowBehaviorSave()
         }
     }
 
     func alwaysTileConflictDesktopIndex(for appName: String) -> Int? {
         guard appTilingBehavior(for: appName) == .alwaysTile else { return nil }
-        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live, !snapshot.degraded else { return nil }
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live else { return nil }
         guard let activeSpace = activeSpaceIndex(in: snapshot) else { return nil }
         guard desktopTilingEnabled(spaceIndex: activeSpace) == false else { return nil }
         return activeSpace
@@ -325,39 +307,35 @@ extension AppModel {
             do {
                 try await self.yabaiRulesConfigService.saveWindowBehaviorPolicy(draft)
                 let reloaded = try await self.yabaiRulesConfigService.loadConfigDocument()
-                await MainActor.run {
-                    self.applyYabaiConfigDocumentState(reloaded, preserveDraftIfDirty: false)
-                    if wasApplyingStagedRules {
-                        self.lastActionMessage = "App rule list changes applied."
-                        self.windowBehaviorAutosaveActionMessage = nil
-                        self.windowBehaviorAutosaveErrorMessage = nil
-                    } else if case let .manual(message) = reason {
-                        self.lastActionMessage = message ?? "Window behavior saved to yabairc."
-                        self.windowBehaviorAutosaveActionMessage = nil
-                        self.windowBehaviorAutosaveErrorMessage = nil
-                    } else {
-                        self.lastActionMessage = nil
-                        self.windowBehaviorAutosaveActionMessage = "Behavior changes saved."
-                        self.windowBehaviorAutosaveErrorMessage = nil
-                    }
-                    self.lastErrorMessage = nil
-                    if wasApplyingStagedRules {
-                        self.isApplyingStagedAppRules = false
-                        self.syncStagedAppRuleListsFromDraft(preservePendingChanges: false)
-                    }
+                self.applyYabaiConfigDocumentState(reloaded, preserveDraftIfDirty: false)
+                if wasApplyingStagedRules {
+                    self.lastActionMessage = "App rule list changes applied."
+                    self.windowBehaviorAutosaveActionMessage = nil
+                    self.windowBehaviorAutosaveErrorMessage = nil
+                } else if case let .manual(message) = reason {
+                    self.lastActionMessage = message ?? "Window behavior saved to yabairc."
+                    self.windowBehaviorAutosaveActionMessage = nil
+                    self.windowBehaviorAutosaveErrorMessage = nil
+                } else {
+                    self.lastActionMessage = nil
+                    self.windowBehaviorAutosaveActionMessage = "Behavior changes saved."
+                    self.windowBehaviorAutosaveErrorMessage = nil
+                }
+                self.lastErrorMessage = nil
+                if wasApplyingStagedRules {
+                    self.isApplyingStagedAppRules = false
+                    self.syncStagedAppRuleListsFromDraft(preservePendingChanges: false)
                 }
                 await self.applyWindowBehaviorRuntime(previous: previousPolicy, current: draft)
             } catch {
-                await MainActor.run {
-                    self.lastErrorMessage = "Saving yabairc settings failed: \(error.localizedDescription)"
-                    self.lastActionMessage = nil
-                    if case .autosave = reason, !wasApplyingStagedRules {
-                        self.windowBehaviorAutosaveErrorMessage = "Could not save behavior changes. Try again."
-                        self.windowBehaviorAutosaveActionMessage = nil
-                    }
-                    if wasApplyingStagedRules {
-                        self.isApplyingStagedAppRules = false
-                    }
+                self.lastErrorMessage = "Saving yabairc settings failed: \(error.localizedDescription)"
+                self.lastActionMessage = nil
+                if case .autosave = reason, !wasApplyingStagedRules {
+                    self.windowBehaviorAutosaveErrorMessage = "Could not save behavior changes. Try again."
+                    self.windowBehaviorAutosaveActionMessage = nil
+                }
+                if wasApplyingStagedRules {
+                    self.isApplyingStagedAppRules = false
                 }
             }
         }
@@ -384,13 +362,10 @@ extension AppModel {
     }
 
     private func applyYabaiConfigDocumentState(_ state: YabaiConfigDocumentState, preserveDraftIfDirty: Bool = true) {
-        yabaiConfigFilePath = state.filePath
-        yabaiConfigFileExists = state.fileExists
         yabaiConfigHasManagedSection = state.hasManagedSection
         // Without a yabairc in ~/.config, yabai reads the one in the home folder.
         let content = state.fileExists ? state.fullContent : ConfigFileStore.readableText(at: NSString(string: "~/.yabairc").expandingTildeInPath)
         yabaiConfigNeed = YabaiConfigNeed(content: content ?? "")
-        yabaiConfigBackups = state.backups
         externalYabaiAppBehaviorByName = parseExternalYabaiAppBehaviors(
             from: state.fullContent,
             beginMarker: yabaiRulesConfigService.section.beginMarker,
@@ -398,20 +373,13 @@ extension AppModel {
         )
         let wasDirty = isWindowBehaviorDraftDirty
         originalWindowBehaviorPolicy = state.policy
-        originalYabaiManagedConfigSection = state.managedSectionBody
         if !(preserveDraftIfDirty && wasDirty) {
             windowBehaviorPolicyDraft = state.policy
         }
         syncStagedAppRuleListsFromDraft(preservePendingChanges: true)
-        recomputeYabaiConfigDiffPreview()
     }
 
-    private func recomputeYabaiConfigDiffPreview() {
-        let proposed = yabaiRulesConfigService.renderManagedBody(for: windowBehaviorPolicyDraft)
-        yabaiConfigDiffPreviewText = ManagedSection.diff(from: originalYabaiManagedConfigSection, to: proposed)
-    }
-
-    private func scheduleDebouncedWindowBehaviorSave(reason _: String) {
+    private func scheduleDebouncedWindowBehaviorSave() {
         windowBehaviorAutoSaveTask?.cancel()
         windowBehaviorAutoSaveTask = Task { [weak self] in
             guard let self else { return }
@@ -421,14 +389,12 @@ extension AppModel {
                 return
             }
             if Task.isCancelled { return }
-            await MainActor.run {
-                guard self.isWindowBehaviorDraftDirty else { return }
-                if self.isSavingYabaiConfig || self.isRestoringYabaiConfig {
-                    self.scheduleDebouncedWindowBehaviorSave(reason: "retry-after-busy")
-                    return
-                }
-                self.saveWindowBehaviorPolicy(reason: .autosave)
+            guard self.isWindowBehaviorDraftDirty else { return }
+            if self.isSavingYabaiConfig || self.isRestoringYabaiConfig {
+                self.scheduleDebouncedWindowBehaviorSave()
+                return
             }
+            self.saveWindowBehaviorPolicy(reason: .autosave)
         }
     }
 
@@ -499,11 +465,9 @@ extension AppModel {
             if !result.isSuccess {
                 configApplyFailed = true
             }
-            await MainActor.run {
-                self.appendCommandLog(from: result)
-                if !result.isSuccess {
-                    self.lastActionMessage = "Saved settings, but runtime apply may require restarting yabai."
-                }
+            self.appendCommandLog(from: result)
+            if !result.isSuccess {
+                self.lastActionMessage = "Saved settings, but runtime apply may require restarting yabai."
             }
         }
         // The global padding commands above reset every desktop, including Work Area desktops.
@@ -513,9 +477,7 @@ extension AppModel {
         var ruleApplyFailed = false
         for command in ruleCommands {
             let result = await doctorService.runSupportCommand(command)
-            await MainActor.run {
-                self.appendCommandLog(from: result)
-            }
+            self.appendCommandLog(from: result)
             if !result.isSuccess {
                 ruleApplyFailed = true
             }
@@ -527,36 +489,34 @@ extension AppModel {
         }
         let alwaysTileConflict = firstAlwaysTileDesktopConflict(for: Set(current.alwaysTileApps))
 
-        await MainActor.run {
-            let baseMessage: String?
-            if current.manualTilingModeEnabled {
-                if !ruleApplyFailed && !configApplyFailed {
-                    baseMessage = "Manual Tiling Mode enabled. Existing windows stay as-is; new windows should stop auto-tiling."
-                } else if self.lastErrorMessage == nil {
-                    self.lastErrorMessage = "Saved settings, but some live yabai rules did not apply. Restart yabai if behavior looks wrong."
-                    baseMessage = nil
-                } else {
-                    baseMessage = nil
-                }
+        let baseMessage: String?
+        if current.manualTilingModeEnabled {
+            if !ruleApplyFailed && !configApplyFailed {
+                baseMessage = "Manual Tiling Mode enabled. Existing windows stay as-is; new windows should stop auto-tiling."
+            } else if self.lastErrorMessage == nil {
+                self.lastErrorMessage = "Saved settings, but some live yabai rules did not apply. Restart yabai if behavior looks wrong."
+                baseMessage = nil
             } else {
-                if !ruleApplyFailed && !configApplyFailed {
-                    baseMessage = "Window behavior updated."
-                } else if self.lastErrorMessage == nil {
-                    self.lastErrorMessage = "Saved settings, but some runtime updates did not apply. Restart yabai if behavior looks wrong."
-                    baseMessage = nil
-                } else {
-                    baseMessage = nil
-                }
+                baseMessage = nil
             }
+        } else {
+            if !ruleApplyFailed && !configApplyFailed {
+                baseMessage = "Window behavior updated."
+            } else if self.lastErrorMessage == nil {
+                self.lastErrorMessage = "Saved settings, but some runtime updates did not apply. Restart yabai if behavior looks wrong."
+                baseMessage = nil
+            } else {
+                baseMessage = nil
+            }
+        }
 
-            if let baseMessage {
-                if let conflict = alwaysTileConflict {
-                    self.lastActionMessage = "\(baseMessage) Desktop tiling is off on Desktop \(conflict.desktop); enable it to tile \(conflict.app) there."
-                } else {
-                    self.lastActionMessage = baseMessage
-                }
-                self.lastErrorMessage = nil
+        if let baseMessage {
+            if let conflict = alwaysTileConflict {
+                self.lastActionMessage = "\(baseMessage) Desktop tiling is off on Desktop \(conflict.desktop); enable it to tile \(conflict.app) there."
+            } else {
+                self.lastActionMessage = baseMessage
             }
+            self.lastErrorMessage = nil
         }
         await refreshLiveState()
         await refreshDoctor()
@@ -572,9 +532,7 @@ extension AppModel {
             let result = await doctorService.runSupportCommand(
                 yabaiCommand(["-m", "window", String(window.id), "--toggle", "float"], timeout: 1.5)
             )
-            await MainActor.run {
-                self.appendCommandLog(from: result)
-            }
+            self.appendCommandLog(from: result)
             if result.isSuccess {
                 await bringWindowToFront(windowID: window.id)
             }

@@ -14,7 +14,6 @@ enum TilePilotActionID: String, CaseIterable, Identifiable {
     case focusNorth
     case focusSouth
     case fillWorkArea
-    case browserReliefPlaceholder
 
     var id: String { rawValue }
 }
@@ -24,22 +23,7 @@ struct TilePilotActionCard: Identifiable {
     let title: String
     let subtitle: String
     let category: String
-    let enabled: Bool
     let disabledReason: String?
-}
-
-struct WorkSetSavedWindowFrame: Sendable {
-    let x: Double
-    let y: Double
-    let width: Double
-    let height: Double
-
-    init(window: WindowState) {
-        self.x = window.frameX
-        self.y = window.frameY
-        self.width = window.frameW
-        self.height = window.frameH
-    }
 }
 
 @MainActor
@@ -204,7 +188,6 @@ final class AppModel: ObservableObject {
     }
     @Published var megamapDisplaySections: [MegamapDisplaySection] = []
     @Published var isRefreshingMegamap = false
-    @Published var megamapLastRefreshedAt: Date?
     @Published var megamapScreenRecordingAuthorized = false
     @Published var megamapLastActionMessage: String?
     @Published var megamapLastErrorMessage: String?
@@ -221,7 +204,7 @@ final class AppModel: ObservableObject {
     }
     var hoveredWindowIDForBadges: Int?
     @Published private(set) var requestedTilePilotTab: TilePilotTab?
-    @Published private(set) var requestedSystemPanelSection: SystemPanelSection?
+    @Published private(set) var isCommandLogRequested = false
     @Published var appUpdateStatus: AppUpdateStatus = .idle
     @Published var appUpdateLastSuccessfulCheckAt: Date? = UserDefaults.standard.object(forKey: AppModel.appUpdateLastSuccessfulCheckAtDefaultsKey) as? Date
     @Published var dismissedAppUpdateVersion: String? = UserDefaults.standard.string(forKey: AppModel.appUpdateDismissedVersionDefaultsKey)
@@ -259,7 +242,6 @@ final class AppModel: ObservableObject {
     @Published var recordingFeatureID: FeatureControlID?
     @Published var recordingShortcutStableKey: String?
     @Published private(set) var requestedFileEditorTarget: EditorTarget?
-    @Published var releaseDefaultsStatus: ReleaseDefaultsStatus = .neverApplied(currentVersion: ReleaseDefaultsService.currentProfileVersion)
     @Published var managedConfigDraft: String = ""
     @Published var editableFiles: [EditableConfigFile] = [] {
         didSet {
@@ -272,11 +254,6 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var selectedEditableFileBackups: [ConfigBackupInfo] = []
-    @Published var selectedEditableFileExists = false {
-        didSet {
-            rebuildSelectedEditableFileCache()
-        }
-    }
     @Published var selectedEditableFileKind: EditableFileKind = .other {
         didSet {
             rebuildSelectedEditableFileCache()
@@ -308,20 +285,13 @@ final class AppModel: ObservableObject {
     @Published var actionsLastActionMessage: String?
     @Published var lastErrorMessage: String?
     @Published var lastActionMessage: String?
-    @Published var nativeSpacesScrubFeasibilityReport: NativeSpacesScrubFeasibilityReport?
-    @Published var nativeSpacesScrubFeasibilityReportURL: URL?
-    @Published private(set) var shortcutFilePath: String?
     @Published var shortcutParseIssues: [String] = []
     @Published var configFilePath: String?
     @Published var configBackups: [ConfigBackupInfo] = []
     @Published var configFileExists = false
     @Published var configHasManagedSection = false
     @Published var configDiffPreviewText: String = "No changes."
-    @Published var yabaiConfigFilePath: String?
-    @Published var yabaiConfigBackups: [ConfigBackupInfo] = []
-    @Published var yabaiConfigFileExists = false
     @Published var yabaiConfigHasManagedSection = false
-    @Published var yabaiConfigDiffPreviewText: String = "No changes."
     @Published var isRefreshingYabaiConfig = false
     @Published var isSavingYabaiConfig = false
     @Published var isRestoringYabaiConfig = false
@@ -483,7 +453,7 @@ final class AppModel: ObservableObject {
     let releaseDefaultsService = ReleaseDefaultsService()
     let megamapCaptureService = MegamapCaptureService()
     let appUpdateService = AppUpdateService()
-    let nativeSpacesScrubSpikeCoordinator = NativeSpacesScrubSpikeCoordinator()
+    let desktopScrubCoordinator = DesktopScrubCoordinator()
     let holdToMoveCoordinator = HoldToMoveCoordinator()
     let keyboardLayerEventTap = KeyboardLayerEventTap()
     let capsLockRemapper = CapsLockRemapper()
@@ -537,7 +507,6 @@ final class AppModel: ObservableObject {
     var shortcutPrograms: [String: ShortcutProgram?] = [:]
     var runningShortcuts = 0
     var runningShellShortcuts: Set<String> = []
-    /// Keys macOS wouldn't give TilePilot.
     /// Lines skhd.zig turned down, with its reason.
     var unreadableShortcutLines: [Int: String] = [:]
     /// Which line of skhdrc each line of skhd.zig's config came from.
@@ -592,11 +561,9 @@ final class AppModel: ObservableObject {
     var latestLiveStateSnapshot: LiveStateSnapshot?
     var dismissedWorkSetBackdropIDsByScope: [WorkSetScopeKey: UUID] = [:]
     var savedDesktopLayoutBeforeTiledWorkSetByScope: [WorkSetScopeKey: String] = [:]
-    var savedWindowFramesBeforeTiledWorkSetByScope: [WorkSetScopeKey: [Int: WorkSetSavedWindowFrame]] = [:]
     var lastWorkSetScopeReconciliationSignature: String?
     var workSetActivationTask: Task<Void, Never>?
     var workSetActivationRequestID = 0
-    var workSetActivationInProgress = false
     private var overviewCachesDirty = true
     private var shortcutPresentationCachesDirty = true
     private var runtimeBurstSamples: [RuntimeBurstSource: [Date]] = [:]
@@ -604,12 +571,10 @@ final class AppModel: ObservableObject {
     var lastRuntimeDiagnosticsPublishAt: Date?
     var lastWindowBadgeRefreshSignature: String?
     var megamapCaptureRecordsByDesktopID: [String: MegamapCaptureRecord] = [:]
-    var megamapDesktopMessagesByID: [String: String] = [:]
     var megamapLastCaptureDateByDesktopID: [String: Date] = [:]
     var megamapIncrementalDestinationCaptureTask: Task<Void, Never>?
     var originalManagedConfigSection: String = ""
     var originalWindowBehaviorPolicy = ManagedWindowBehaviorPolicy.default
-    var originalYabaiManagedConfigSection: String = ""
     var scriptHeaderDescriptionCache: [String: String?] = [:]
     var externalYabaiAppBehaviorByName: [String: AppTilingBehavior] = [:] {
         didSet {
@@ -712,7 +677,7 @@ final class AppModel: ObservableObject {
         windowBehaviorAutoSaveTask?.cancel()
         windowBehaviorAutoSaveTask = nil
         stopShortcutRecording()
-        nativeSpacesScrubSpikeCoordinator.disableInteractiveScrubMode()
+        desktopScrubCoordinator.disableInteractiveScrubMode()
         stopKeyboardLayers()
         commandListener.stop()
         stopListeningForShortcuts()
@@ -794,15 +759,13 @@ final class AppModel: ObservableObject {
             managedHelperAutoUpgradeTask = Task { [weak self] in
                 guard let self else { return }
                 let upgradeResult = await ManagedHelperService.shared.installBundledHelpers(helpersInUse: self.helpersInUse)
-                await MainActor.run {
-                    self.managedHelperInstallState = upgradeResult.installState
-                    self.prependCommandLogs(upgradeResult.commandLogs.reversed())
-                    if let errorMessage = upgradeResult.errorMessage {
-                        self.lastErrorMessage = errorMessage
-                        self.lastActionMessage = nil
-                    }
-                    self.managedHelperAutoUpgradeTask = nil
+                self.managedHelperInstallState = upgradeResult.installState
+                self.prependCommandLogs(upgradeResult.commandLogs.reversed())
+                if let errorMessage = upgradeResult.errorMessage {
+                    self.lastErrorMessage = errorMessage
+                    self.lastActionMessage = nil
                 }
+                self.managedHelperAutoUpgradeTask = nil
                 await self.refreshBootstrapSetup()
                 await self.refreshDoctor()
             }
@@ -819,8 +782,8 @@ final class AppModel: ObservableObject {
         requestedTilePilotTab = tab
     }
 
-    func requestOpenSystemSection(_ section: SystemPanelSection) {
-        requestedSystemPanelSection = section
+    func requestOpenCommandLog() {
+        isCommandLogRequested = true
         requestedTilePilotTab = .system
     }
 
@@ -835,9 +798,10 @@ final class AppModel: ObservableObject {
         return requestedTilePilotTab
     }
 
-    func consumeRequestedSystemPanelSection() -> SystemPanelSection? {
-        defer { requestedSystemPanelSection = nil }
-        return requestedSystemPanelSection
+    func consumeCommandLogRequest() -> Bool {
+        guard isCommandLogRequested else { return false }
+        isCommandLogRequested = false
+        return true
     }
 
     func consumeRequestedFileEditorTarget() -> EditorTarget? {
@@ -963,7 +927,6 @@ final class AppModel: ObservableObject {
         // A file that is gone for a moment, as when it's being replaced, costs nobody their pins and order.
         if result.wasRead { prunePinnedShortcutKeysToLoadedEntries() }
         scriptHeaderDescriptionCache.removeAll()
-        shortcutFilePath = result.filePath
         // Problems with single lines come from what TilePilot listens for.
         if shortcutFile == nil { shortcutParseIssues = result.issues }
         migrateLegacyPinnedShortcutsToFeaturePins()
@@ -1224,8 +1187,6 @@ final class AppModel: ObservableObject {
             return "window-focus-south"
         case .fillWorkArea:
             return "window-fill-work-area"
-        case .browserReliefPlaceholder:
-            return "browser-relief"
         }
     }
 
@@ -1315,8 +1276,6 @@ final class AppModel: ObservableObject {
                 fallbackDisplays: [],
                 source: .live,
                 lastUpdatedAt: poll.timestamp,
-                degraded: false,
-                degradedReason: nil,
                 lastErrorMessage: poll.errorMessage,
                 windowServerLooksTransformed: state.windowServerLooksTransformed,
                 tilingIsLive: state.tilingIsLive
@@ -1333,8 +1292,7 @@ final class AppModel: ObservableObject {
                     frameH: 0,
                     focused: false,
                     windowCount: item.windowCount,
-                    source: .fallback,
-                    lastUpdatedAt: item.lastUpdatedAt
+                    source: .fallback
                 )
             },
             spaces: [],
@@ -1342,8 +1300,6 @@ final class AppModel: ObservableObject {
             fallbackDisplays: poll.fallbackDisplays,
             source: .fallback,
             lastUpdatedAt: poll.timestamp,
-            degraded: true,
-            degradedReason: poll.errorMessage,
             lastErrorMessage: poll.errorMessage
         )
     }
@@ -1534,8 +1490,6 @@ final class AppModel: ObservableObject {
         }.joined(separator: "||")
         return [
             snapshot.source.rawValue,
-            snapshot.degraded ? "1" : "0",
-            snapshot.degradedReason ?? "",
             snapshot.tilingIsLive ? "1" : "0",
             snapshot.lastErrorMessage ?? "",
             displays,

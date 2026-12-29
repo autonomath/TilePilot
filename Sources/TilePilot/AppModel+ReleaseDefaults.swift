@@ -7,17 +7,15 @@ extension AppModel {
     }
 
     func ensureReleaseDefaultsInitializedIfNeeded() async {
-        updateReleaseDefaultsStatus()
         guard !hasAttemptedReleaseDefaultsInitialization else { return }
         hasAttemptedReleaseDefaultsInitialization = true
 
-        let profile = releaseDefaultsService.currentProfile()
-        do {
-            try releaseDefaultsService.writeProfileSnapshotToDisk(profile)
-        } catch {
-            // Snapshot file is informational. Keep runtime defaults flow alive.
-        }
+        // Up to 0.5.0, every version left a copy of its defaults here, which nothing read.
+        try? FileManager.default.removeItem(
+            atPath: NSString(string: "~/Library/Application Support/TilePilot/Defaults").expandingTildeInPath
+        )
 
+        let profile = releaseDefaultsService.currentProfile()
         let defaults = UserDefaults.standard
         let initialized = defaults.bool(forKey: AppModel.releaseDefaultsInitializedDefaultsKey)
         if !initialized {
@@ -25,29 +23,19 @@ extension AppModel {
             if hasLegacyFootprint {
                 defaults.set(true, forKey: AppModel.releaseDefaultsInitializedDefaultsKey)
                 defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)
-                updateReleaseDefaultsStatus(currentProfile: profile)
                 return
             }
-            _ = await applyReleaseDefaultsProfile(profile, mode: .firstInstall)
-            updateReleaseDefaultsStatus(currentProfile: profile)
+            await applyReleaseDefaultsProfile(profile, mode: .firstInstall)
             return
         }
 
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)
-        updateReleaseDefaultsStatus(currentProfile: profile)
     }
 
     func resetToReleaseDefaults() {
         Task { [weak self] in
             guard let self else { return }
-            let profile = self.releaseDefaultsService.currentProfile()
-            do {
-                try self.releaseDefaultsService.writeProfileSnapshotToDisk(profile)
-            } catch {
-                // Keep reset flow running even if snapshot write fails.
-            }
-            _ = await self.applyReleaseDefaultsProfile(profile, mode: .manualReset)
-            self.updateReleaseDefaultsStatus(currentProfile: profile)
+            await self.applyReleaseDefaultsProfile(self.releaseDefaultsService.currentProfile(), mode: .manualReset)
         }
     }
 
@@ -77,11 +65,11 @@ extension AppModel {
         return false
     }
 
-    private func applyReleaseDefaultsProfile(_ profile: ReleaseDefaultsProfile, mode: ReleaseDefaultsApplyMode) async -> Bool {
+    private func applyReleaseDefaultsProfile(_ profile: ReleaseDefaultsProfile, mode: ReleaseDefaultsApplyMode) async {
         if isSavingConfig || isSavingYabaiConfig || isRestoringConfig || isRestoringYabaiConfig {
             lastErrorMessage = "Please wait for current save/restore operations to finish."
             lastActionMessage = nil
-            return false
+            return
         }
 
         let previousPolicy = (try? await yabaiRulesConfigService.loadConfigDocument())?.policy ?? originalWindowBehaviorPolicy
@@ -91,7 +79,7 @@ extension AppModel {
         } catch {
             lastErrorMessage = "Applying release defaults failed while saving skhdrc: \(error.localizedDescription)"
             lastActionMessage = nil
-            return false
+            return
         }
 
         do {
@@ -99,7 +87,7 @@ extension AppModel {
         } catch {
             lastErrorMessage = "Applying release defaults failed while saving yabairc: \(error.localizedDescription)"
             lastActionMessage = nil
-            return false
+            return
         }
 
         applyReleaseDefaultsUserState(profile.userState)
@@ -128,7 +116,6 @@ extension AppModel {
             lastActionMessage = "Applied release defaults \(profile.profileVersion)."
         }
         lastErrorMessage = nil
-        return true
     }
 
     private func applyReleaseDefaultsUserState(_ state: ReleaseDefaultsUserState) {
@@ -186,19 +173,5 @@ extension AppModel {
         workAreaUnfitWindows = []
         reconcileShortcutsCustomOrderIDsToCurrentItems()
         refreshWindowBadges()
-    }
-
-    private func updateReleaseDefaultsStatus(currentProfile: ReleaseDefaultsProfile? = nil) {
-        let profile = currentProfile ?? releaseDefaultsService.currentProfile()
-        let defaults = UserDefaults.standard
-        if let applied = defaults.string(forKey: AppModel.releaseDefaultsAppliedVersionDefaultsKey) {
-            if applied == profile.profileVersion {
-                releaseDefaultsStatus = .upToDate(version: profile.profileVersion)
-            } else {
-                releaseDefaultsStatus = .updateAvailable(currentVersion: profile.profileVersion, lastAppliedVersion: applied)
-            }
-        } else {
-            releaseDefaultsStatus = .neverApplied(currentVersion: profile.profileVersion)
-        }
     }
 }

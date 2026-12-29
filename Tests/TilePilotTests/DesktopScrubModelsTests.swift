@@ -16,25 +16,15 @@ final class DesktopScrubModelsTests: XCTestCase {
         XCTAssertEqual(normalized, [.shift, .option, .command])
     }
 
-    func testFlagsRoundTripBackToModifiers() {
-        let modifiers: [DesktopScrubModifier] = [.shift, .control, .option]
-        let flags = DesktopScrubModifier.flags(for: modifiers)
-
-        XCTAssertEqual(DesktopScrubModifier.from(flags: flags), modifiers)
+    func testFlagsHoldEveryModifier() {
+        XCTAssertEqual(DesktopScrubModifier.flags(for: [.shift, .control, .option]), [.shift, .control, .option])
     }
 
-    func testCharacterKeyParsesLettersAndDigitsFromText() {
-        XCTAssertEqual(DesktopScrubCharacterKey.from(eventCharacters: "a"), .a)
-        XCTAssertEqual(DesktopScrubCharacterKey.from(eventCharacters: "A"), .a)
-        XCTAssertEqual(DesktopScrubCharacterKey.from(eventCharacters: "4"), .four)
-        XCTAssertNil(DesktopScrubCharacterKey.from(eventCharacters: "ab"))
-    }
+    func testEveryCharacterKeyHasItsOwnKeyCode() {
+        let keyCodes = DesktopScrubCharacterKey.allCases.compactMap(\.keyCode)
 
-    func testCharacterKeyParsesLettersAndDigitsFromKeyCodes() {
-        XCTAssertEqual(DesktopScrubCharacterKey.from(keyCode: 0), .a)
-        XCTAssertEqual(DesktopScrubCharacterKey.from(keyCode: 18), .one)
-        XCTAssertEqual(DesktopScrubCharacterKey.from(keyCode: 29), .zero)
-        XCTAssertNil(DesktopScrubCharacterKey.from(keyCode: 53))
+        XCTAssertEqual(Set(keyCodes).count, 36)
+        XCTAssertNil(DesktopScrubCharacterKey.none.keyCode)
     }
 }
 #endif

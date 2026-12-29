@@ -52,17 +52,11 @@ struct RuntimeLayoutWindow: Decodable {
     struct Frame: Decodable {
         let x: Double
         let y: Double
-        let w: Double
-        let h: Double
     }
 
     let id: Int
     let frame: Frame
     let isFloating: Bool
-    let isVisible: Bool
-    let isMinimized: Bool
-    let isHidden: Bool
-    let isNativeFullscreen: Bool
     let hasFocus: Bool
     /// Empty or "none" for a window without a tile, and for one that has the desktop to itself.
     let splitType: String
@@ -70,17 +64,11 @@ struct RuntimeLayoutWindow: Decodable {
     var hasNeighborTile: Bool { !splitType.isEmpty && splitType != "none" }
     var frameX: Double { frame.x }
     var frameY: Double { frame.y }
-    var frameW: Double { frame.w }
-    var frameH: Double { frame.h }
 
     private enum CodingKeys: String, CodingKey {
         case id
         case frame
         case isFloating = "is-floating"
-        case isVisible = "is-visible"
-        case isMinimized = "is-minimized"
-        case isHidden = "is-hidden"
-        case isNativeFullscreen = "is-native-fullscreen"
         case hasFocus = "has-focus"
         case splitType = "split-type"
     }
@@ -90,10 +78,6 @@ struct RuntimeLayoutWindow: Decodable {
         id = try container.decode(Int.self, forKey: .id)
         frame = try container.decode(Frame.self, forKey: .frame)
         isFloating = try container.decodeIfPresent(Bool.self, forKey: .isFloating) ?? false
-        isVisible = try container.decodeIfPresent(Bool.self, forKey: .isVisible) ?? false
-        isMinimized = try container.decodeIfPresent(Bool.self, forKey: .isMinimized) ?? false
-        isHidden = try container.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
-        isNativeFullscreen = try container.decodeIfPresent(Bool.self, forKey: .isNativeFullscreen) ?? false
         hasFocus = try container.decodeIfPresent(Bool.self, forKey: .hasFocus) ?? false
         splitType = try container.decodeIfPresent(String.self, forKey: .splitType) ?? ""
     }
@@ -117,10 +101,8 @@ extension AppModel {
             guard let self else { return }
             guard self.workSetActivationRequestID == requestID else { return }
             await self.activateWorkSetInternal(workSetID: workSetID, requestID: requestID)
-            await MainActor.run {
-                if self.workSetActivationRequestID == requestID {
-                    self.workSetActivationTask = nil
-                }
+            if self.workSetActivationRequestID == requestID {
+                self.workSetActivationTask = nil
             }
         }
     }
@@ -189,10 +171,8 @@ extension AppModel {
             guard focused else {
                 return
             }
-            await MainActor.run {
-                self.lastActionMessage = "Focused \(window.app)."
-                self.lastErrorMessage = nil
-            }
+            self.lastActionMessage = "Focused \(window.app)."
+            self.lastErrorMessage = nil
             self.scheduleMegamapDestinationCaptureIfNeeded(
                 spaceIndex: window.space,
                 delayMilliseconds: 420,
@@ -215,10 +195,8 @@ extension AppModel {
                     preferredWindowID: windowID
                 )
                 guard switched else {
-                    await MainActor.run {
-                        self.lastErrorMessage = "Could not switch to Desktop \(desktopIndex)."
-                        self.lastActionMessage = nil
-                    }
+                    self.lastErrorMessage = "Could not switch to Desktop \(desktopIndex)."
+                    self.lastActionMessage = nil
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(180))
@@ -229,10 +207,8 @@ extension AppModel {
                 return
             }
 
-            await MainActor.run {
-                self.lastActionMessage = "Focused \(window.app)."
-                self.lastErrorMessage = nil
-            }
+            self.lastActionMessage = "Focused \(window.app)."
+            self.lastErrorMessage = nil
             self.scheduleMegamapDestinationCaptureIfNeeded(
                 spaceIndex: desktopIndex,
                 delayMilliseconds: 420,
@@ -259,7 +235,7 @@ extension AppModel {
     }
 
     func desktopTilingEnabled(spaceIndex: Int) -> Bool? {
-        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live, !snapshot.degraded else { return nil }
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live else { return nil }
         let layout = snapshot.spaces.first(where: { $0.index == spaceIndex })?.layout
         return tilingEnabled(forSpaceLayout: layout)
     }
@@ -273,7 +249,7 @@ extension AppModel {
 
     func desktopTilingDisabledReason(spaceIndex: Int) -> String? {
         if let tilingDisabledReason { return tilingDisabledReason }
-        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live, !snapshot.degraded else {
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live else {
             return "Desktop layout data is unavailable right now."
         }
         guard snapshot.spaces.contains(where: { $0.index == spaceIndex }) else {
@@ -371,7 +347,7 @@ extension AppModel {
             lastActionMessage = nil
             return
         }
-        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live, !snapshot.degraded else {
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live else {
             lastErrorMessage = "Desktop layout data is unavailable right now."
             lastActionMessage = nil
             return
@@ -431,9 +407,7 @@ extension AppModel {
             let toggle = await self.doctorService.runSupportCommand(
                 yabaiCommand(["-m", "window", String(windowID), "--toggle", "float"], timeout: 1.5)
             )
-            await MainActor.run {
-                self.appendCommandLog(from: toggle)
-            }
+            self.appendCommandLog(from: toggle)
 
             let toggled: Bool
             if toggle.isSuccess {
@@ -443,18 +417,14 @@ extension AppModel {
                     window: window
                 )
             } else {
-                await MainActor.run {
-                    self.lastErrorMessage = shouldFloat ? "Failed to set window to floating." : "Failed to set window to tiled."
-                    self.lastActionMessage = nil
-                }
+                self.lastErrorMessage = shouldFloat ? "Failed to set window to floating." : "Failed to set window to tiled."
+                self.lastActionMessage = nil
                 return
             }
 
             guard toggled else {
-                await MainActor.run {
-                    self.lastErrorMessage = shouldFloat ? "Failed to set window to floating." : "Failed to set window to tiled."
-                    self.lastActionMessage = nil
-                }
+                self.lastErrorMessage = shouldFloat ? "Failed to set window to floating." : "Failed to set window to tiled."
+                self.lastActionMessage = nil
                 return
             }
 
@@ -476,10 +446,8 @@ extension AppModel {
                 )
             }
 
-            await MainActor.run {
-                self.lastActionMessage = shouldFloat ? "Window set to floating." : "Window set to tiled."
-                self.lastErrorMessage = nil
-            }
+            self.lastActionMessage = shouldFloat ? "Window set to floating." : "Window set to tiled."
+            self.lastErrorMessage = nil
             await self.refreshLiveState()
         }
     }
@@ -501,9 +469,7 @@ extension AppModel {
         let toggleFocused = await doctorService.runSupportCommand(
             yabaiCommand(["-m", "window", "--toggle", "float"], timeout: 1.5)
         )
-        await MainActor.run {
-            appendCommandLog(from: toggleFocused)
-        }
+        appendCommandLog(from: toggleFocused)
         guard toggleFocused.isSuccess else { return false }
 
         return true
@@ -541,10 +507,8 @@ extension AppModel {
         let tilingEligibleWindows = bulkLayoutTilingEligibleWindows(from: state.windows)
 
         if totalVisibleCount == 0 {
-            await MainActor.run {
-                self.lastErrorMessage = "No visible windows on the current desktop."
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = "No visible windows on the current desktop."
+            self.lastActionMessage = nil
             return
         }
 
@@ -743,8 +707,7 @@ extension AppModel {
 
     func toggleRecentWindowTilerSelection(windowID: Int) {
         guard var state = recentWindowTilerState,
-              let candidate = state.candidates.first(where: { $0.windowID == windowID }),
-              candidate.isSelectable(in: state.mode) else {
+              state.candidates.contains(where: { $0.windowID == windowID }) else {
             return
         }
         state.highlightedWindowID = windowID
@@ -826,21 +789,14 @@ extension AppModel {
         let candidates = freshCandidates
 
         var selectedWindowIDs = resetSelection ? [] : existingState.selectedWindowIDs.intersection(Set(candidates.map(\.windowID)))
-        selectedWindowIDs.formIntersection(Set(candidates.filter { $0.isSelectable(in: mode) }.map(\.windowID)))
 
         var templateSlotWindowIDs: [Int?] = []
         if mode == .template,
            let selectedTemplateID,
            let template = templateOptions.first(where: { $0.id == selectedTemplateID }) {
-            let selectableIDs = Set(candidates.filter { $0.isSelectable(in: .template) }.map(\.windowID))
             let slotCount = WindowLayoutTemplate.sortedSlots(template.slots).count
             templateSlotWindowIDs = Array(existingState.templateSlotWindowIDs.prefix(slotCount)).map { windowID in
-                guard let windowID,
-                      selectedWindowIDs.contains(windowID),
-                      selectableIDs.contains(windowID) else {
-                    return nil
-                }
-                return windowID
+                windowID.flatMap { selectedWindowIDs.contains($0) ? $0 : nil }
             }
             if templateSlotWindowIDs.count < slotCount {
                 templateSlotWindowIDs += Array(repeating: nil, count: slotCount - templateSlotWindowIDs.count)
@@ -895,7 +851,6 @@ extension AppModel {
             state.selectedWindowIDs = prepared.selectedWindowIDs
             state.templateSlotWindowIDs = prepared.templateSlotWindowIDs
         } else {
-            state.selectedWindowIDs.formIntersection(state.selectableWindowIDs(for: mode))
             state.templateSlotWindowIDs = []
         }
         persistRecentWindowTilerLastMode(mode)
@@ -966,7 +921,7 @@ extension AppModel {
     func applyRecentWindowTilerSelection() {
         guard let state = recentWindowTilerState else { return }
         applyRecentWindowTilerSelection(
-            orderedWindowIDs: state.orderedEffectiveSelectedWindowIDs,
+            orderedWindowIDs: state.orderedSelectedWindowIDs,
             mode: state.mode,
             backdropEnabled: state.backdropEnabled,
             backdropColor: state.backdropColor,
@@ -1065,15 +1020,7 @@ extension AppModel {
     ) -> RecentWindowTilerMode {
         let stored = UserDefaults.standard.string(forKey: AppModel.recentWindowTilerLastModeDefaultsKey)
             .flatMap(RecentWindowTilerMode.init(rawValue:))
-        guard let stored else { return .floatingGrid }
-        switch stored {
-        case .template where !templateOptions.isEmpty:
-            return .template
-        case .floatingGrid:
-            return .floatingGrid
-        case .autoTiled, .template:
-            return .floatingGrid
-        }
+        return stored == .template && !templateOptions.isEmpty ? .template : .floatingGrid
     }
 
     private func recentWindowTilerDefaultTemplateID(
@@ -1089,8 +1036,7 @@ extension AppModel {
     }
 
     private func persistRecentWindowTilerLastMode(_ mode: RecentWindowTilerMode) {
-        let defaultMode: RecentWindowTilerMode = mode == .autoTiled ? .floatingGrid : mode
-        UserDefaults.standard.set(defaultMode.rawValue, forKey: AppModel.recentWindowTilerLastModeDefaultsKey)
+        UserDefaults.standard.set(mode.rawValue, forKey: AppModel.recentWindowTilerLastModeDefaultsKey)
     }
 
     private func persistRecentWindowTilerLastTemplateID(_ templateID: UUID) {
@@ -1152,12 +1098,7 @@ extension AppModel {
         }
 
         let preferredSelectionCount = recentWindowTilerPreferredSelectionCount()
-        let selectedWindowIDs = Set(candidates
-            .filter { $0.isSelectable(in: mode) }
-            .prefix(preferredSelectionCount)
-            .map(\.windowID)
-        )
-        return (candidates, selectedWindowIDs, [])
+        return (candidates, Set(candidates.prefix(preferredSelectionCount).map(\.windowID)), [])
     }
 
     private func recentWindowTilerTemplateSlotWindowIDs(for state: RecentWindowTilerPresentationState) -> [Int?] {
@@ -1193,8 +1134,6 @@ extension AppModel {
             focused: window.focused,
             floating: effectiveFloating,
             minimized: window.isMinimized,
-            canAutoTile: true,
-            canFloatingGrid: true,
             isOnTargetDisplay: isOnTargetDisplay,
             frame: CGRect(x: window.frameX, y: window.frameY, width: window.frameW, height: window.frameH),
             frontToBackOrder: frontToBackOrder
@@ -1217,10 +1156,6 @@ extension AppModel {
             lastActionMessage = nil
             return
         }
-        if mode == .autoTiled, !RunningYabai.isRunning {
-            guard await startYabai() else { return }
-            await refreshLiveState()
-        }
 
         guard let state = await currentDesktopWindowsForRecentWindowTiler(
             targetSpaceIndex: targetSpaceIndex,
@@ -1231,7 +1166,7 @@ extension AppModel {
             primaryWindowIDs: state.primaryWindowIDs,
             tilingEnabledBySpaceIndex: state.tilingEnabledBySpaceIndex
         )
-        let allowedWindowIDs = Set(candidates.filter { $0.isSelectable(in: mode) }.map(\.windowID))
+        let allowedWindowIDs = Set(candidates.map(\.windowID))
         let explicitTemplateSlotWindowIDs = mode == .template && !templateSlotWindowIDs.isEmpty
             ? templateSlotWindowIDs
             : []
@@ -1241,19 +1176,10 @@ extension AppModel {
         let selectedWindowIDs = requestedWindowIDs.filter { allowedWindowIDs.contains($0) }
         let windowsByID = Dictionary(uniqueKeysWithValues: state.windows.map { ($0.id, $0) })
         var selectedWindows = selectedWindowIDs.compactMap { windowsByID[$0] }
-        let selectedIDs = Set(selectedWindows.map(\.id))
-        let nonSelectedWindows = state.windows.filter {
-            state.primaryWindowIDs.contains($0.id) &&
-                $0.isRuntimeManageable &&
-                !$0.isMinimized &&
-                !selectedIDs.contains($0.id)
-        }
 
         guard !selectedWindows.isEmpty || !explicitTemplateSlotWindowIDs.isEmpty else {
-            await MainActor.run {
-                self.lastErrorMessage = "Selected windows are no longer available on this desktop."
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = "Selected windows are no longer available on this desktop."
+            self.lastActionMessage = nil
             return
         }
 
@@ -1282,12 +1208,6 @@ extension AppModel {
                 )
                 selectedWindows = selectedWindowIDs.compactMap { refreshedByID[$0] ?? windowsByID[$0] }
             }
-
-            if mode == .autoTiled {
-                selectedWindows = selectedWindows.filter {
-                    workSetWindowMatchesScope($0, scopeKey: primaryScope, targetDisplay: display)
-                }
-            }
         }
 
         let minimizedSelectedWindows = selectedWindows.filter(\.isMinimized)
@@ -1310,10 +1230,8 @@ extension AppModel {
         }
 
         guard !selectedWindows.isEmpty || !explicitTemplateSlotWindowIDs.isEmpty else {
-            await MainActor.run {
-                self.lastErrorMessage = "Selected windows could not be moved to this display."
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = "Selected windows could not be moved to this display."
+            self.lastActionMessage = nil
             return
         }
 
@@ -1330,18 +1248,6 @@ extension AppModel {
         var appliedWindowCount = selectedWindows.count
         var appliedTemplateName: String?
         switch mode {
-        case .autoTiled:
-            showRecentWindowTilerBackdropIfEnabled(
-                backdropEnabled,
-                color: backdropColor,
-                display: state.display,
-                spaceIndex: state.spaceIndex,
-                selectedWindows: selectedWindows
-            )
-            result = await applyRecentAutoTiledLayout(
-                spaceIndex: state.spaceIndex,
-                selectedWindows: selectedWindows
-            )
         case .floatingGrid:
             showRecentWindowTilerBackdropIfEnabled(
                 backdropEnabled,
@@ -1358,24 +1264,18 @@ extension AppModel {
         case .template:
             guard let templateID,
                   let template = windowLayoutTemplate(withID: templateID) else {
-                await MainActor.run {
-                    self.lastErrorMessage = "Template no longer exists."
-                    self.lastActionMessage = nil
-                }
+                self.lastErrorMessage = "Template no longer exists."
+                self.lastActionMessage = nil
                 return
             }
             guard let display = state.display else {
-                await MainActor.run {
-                    self.lastErrorMessage = "Current desktop display is unavailable."
-                    self.lastActionMessage = nil
-                }
+                self.lastErrorMessage = "Current desktop display is unavailable."
+                self.lastActionMessage = nil
                 return
             }
             guard template.displayShapeKey.matches(width: display.frameW, height: display.frameH) else {
-                await MainActor.run {
-                    self.lastErrorMessage = "Template does not match this display shape."
-                    self.lastActionMessage = nil
-                }
+                self.lastErrorMessage = "Template does not match this display shape."
+                self.lastActionMessage = nil
                 return
             }
 
@@ -1411,49 +1311,42 @@ extension AppModel {
         await refreshLiveState()
         await refreshDoctor()
 
-        await MainActor.run {
-            var issues: [String] = []
-            if nonSelectedWindows.count > 0, mode == .autoTiled {
-                issues.append("Floated \(nonSelectedWindows.count) non-selected window(s).")
-            }
-            if movedIntoPrimaryScope > 0 {
-                issues.append("Pulled \(movedIntoPrimaryScope) selected window(s) in from another display.")
-            }
-            if failedMoveIntoPrimaryScope > 0 {
-                issues.append("Could not pull \(failedMoveIntoPrimaryScope) selected window(s) in from another display.")
-            }
-            if restoredMinimizedCount > 0 {
-                issues.append("Restored \(restoredMinimizedCount) minimized window(s).")
-            }
-            if failedMinimizedRestoreCount > 0 {
-                issues.append("Could not restore \(failedMinimizedRestoreCount) minimized window(s).")
-            }
-            if result.failed > 0 {
-                issues.append("\(result.failed) window operation(s) failed.")
-            }
-            if ignoredSelectedCount > 0 {
-                issues.append("Ignored \(ignoredSelectedCount) extra selected window(s).")
-            }
-            if emptyConstrainedSlotCount > 0 {
-                issues.append("Left \(emptyConstrainedSlotCount) constrained slot(s) empty.")
-            }
-            if missingAssignedCount > 0 {
-                issues.append("\(missingAssignedCount) assigned window(s) disappeared before apply.")
-            }
-            if !result.primaryFocused {
-                issues.append("Could not focus the first selected window.")
-            }
-
-            switch mode {
-            case .autoTiled:
-                self.lastActionMessage = "Tiled \(selectedWindows.count) selected window(s)."
-            case .floatingGrid:
-                self.lastActionMessage = "Arranged \(selectedWindows.count) selected window(s) into a floating grid."
-            case .template:
-                self.lastActionMessage = "Applied \(appliedTemplateName ?? "template") to \(appliedWindowCount) selected window(s)."
-            }
-            self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
+        var issues: [String] = []
+        if movedIntoPrimaryScope > 0 {
+            issues.append("Pulled \(movedIntoPrimaryScope) selected window(s) in from another display.")
         }
+        if failedMoveIntoPrimaryScope > 0 {
+            issues.append("Could not pull \(failedMoveIntoPrimaryScope) selected window(s) in from another display.")
+        }
+        if restoredMinimizedCount > 0 {
+            issues.append("Restored \(restoredMinimizedCount) minimized window(s).")
+        }
+        if failedMinimizedRestoreCount > 0 {
+            issues.append("Could not restore \(failedMinimizedRestoreCount) minimized window(s).")
+        }
+        if result.failed > 0 {
+            issues.append("\(result.failed) window operation(s) failed.")
+        }
+        if ignoredSelectedCount > 0 {
+            issues.append("Ignored \(ignoredSelectedCount) extra selected window(s).")
+        }
+        if emptyConstrainedSlotCount > 0 {
+            issues.append("Left \(emptyConstrainedSlotCount) constrained slot(s) empty.")
+        }
+        if missingAssignedCount > 0 {
+            issues.append("\(missingAssignedCount) assigned window(s) disappeared before apply.")
+        }
+        if !result.primaryFocused {
+            issues.append("Could not focus the first selected window.")
+        }
+
+        switch mode {
+        case .floatingGrid:
+            self.lastActionMessage = "Arranged \(selectedWindows.count) selected window(s) into a floating grid."
+        case .template:
+            self.lastActionMessage = "Applied \(appliedTemplateName ?? "template") to \(appliedWindowCount) selected window(s)."
+        }
+        self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
     }
 
     private func showRecentWindowTilerBackdropIfEnabled(
@@ -1469,29 +1362,6 @@ extension AppModel {
             display: display,
             color: color,
             excluding: Set(selectedWindows.map(\.id))
-        )
-    }
-
-    private func applyRecentAutoTiledLayout(
-        spaceIndex: Int,
-        selectedWindows: [WindowState]
-    ) async -> (updated: Int, failed: Int, primaryFocused: Bool) {
-        let selectedWindowIDs = Set(selectedWindows.map(\.id))
-        let rebuild = await rebuildBalancedTileLayout(spaceIndex: spaceIndex, windows: selectedWindows, preserveOrder: true) {
-            !selectedWindowIDs.contains($0.id) && !$0.isNativeFullscreen
-        }
-
-        let primaryFocused: Bool
-        if let primaryWindow = selectedWindows.first {
-            primaryFocused = await focusWindowWithRestore(windowID: primaryWindow.id, knownWindow: primaryWindow)
-        } else {
-            primaryFocused = true
-        }
-
-        return (
-            updated: rebuild.updated,
-            failed: rebuild.failed,
-            primaryFocused: primaryFocused
         )
     }
 
@@ -1678,27 +1548,21 @@ extension AppModel {
 
     private func applyWindowLayoutTemplateInternal(templateID: UUID) async {
         guard let template = windowLayoutTemplate(withID: templateID) else {
-            await MainActor.run {
-                self.lastErrorMessage = "Template no longer exists."
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = "Template no longer exists."
+            self.lastActionMessage = nil
             return
         }
 
         if let disabledReason = templateApplyDisabledReason(template) {
-            await MainActor.run {
-                self.lastErrorMessage = disabledReason
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = disabledReason
+            self.lastActionMessage = nil
             return
         }
         await endSoloWindow()
 
         guard !template.slots.isEmpty else {
-            await MainActor.run {
-                self.lastErrorMessage = "Template has no slots yet."
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = "Template has no slots yet."
+            self.lastActionMessage = nil
             return
         }
 
@@ -1717,10 +1581,8 @@ extension AppModel {
         )
 
         if let errorMessage = result.errorMessage {
-            await MainActor.run {
-                self.lastErrorMessage = errorMessage
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = errorMessage
+            self.lastActionMessage = nil
             return
         }
 
@@ -1744,10 +1606,8 @@ extension AppModel {
             issues.append("\(failedCount) window(s) could not be placed.")
         }
 
-        await MainActor.run {
-            self.lastActionMessage = "Applied template \(template.name) to \(result.assignedCount) window(s)."
-            self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
-        }
+        self.lastActionMessage = "Applied template \(template.name) to \(result.assignedCount) window(s)."
+        self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
         await refreshLiveState()
     }
 
@@ -1820,41 +1680,31 @@ extension AppModel {
 
     private func activateWorkSetInternal(workSetID: UUID, requestID: Int) async {
         guard let workSet = workSet(withID: workSetID) else {
-            await MainActor.run {
-                self.lastErrorMessage = "Work Set no longer exists."
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = "Work Set no longer exists."
+            self.lastActionMessage = nil
             return
         }
         guard isCurrentWorkSetActivation(requestID) else { return }
 
-        workSetActivationInProgress = true
-        defer { workSetActivationInProgress = false }
         await endSoloWindow()
 
         let targetScopeVisible = await prepareWorkSetActivationScope(workSet.scopeKey)
         guard isCurrentWorkSetActivation(requestID) else { return }
         guard targetScopeVisible else {
-            await MainActor.run {
-                self.lastErrorMessage = "Make Desktop \(workSet.scopeKey.spaceIndex) on \(workSet.sourceDisplayName) visible to activate this Work Set."
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = "Make Desktop \(workSet.scopeKey.spaceIndex) on \(workSet.sourceDisplayName) visible to activate this Work Set."
+            self.lastActionMessage = nil
             return
         }
 
         if let disabledReason = workSetActivationDisabledReason(workSet) {
-            await MainActor.run {
-                self.lastErrorMessage = disabledReason
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = disabledReason
+            self.lastActionMessage = nil
             return
         }
 
         guard visibleWorkSetContexts.contains(where: { $0.scopeKey == workSet.scopeKey }) else {
-            await MainActor.run {
-                self.lastErrorMessage = "Make Desktop \(workSet.scopeKey.spaceIndex) on \(workSet.sourceDisplayName) visible to activate this Work Set."
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = "Make Desktop \(workSet.scopeKey.spaceIndex) on \(workSet.sourceDisplayName) visible to activate this Work Set."
+            self.lastActionMessage = nil
             return
         }
 
@@ -1907,10 +1757,8 @@ extension AppModel {
         }
 
         guard let refreshedContext = workSetContext(for: workSet.scopeKey) else {
-            await MainActor.run {
-                self.lastErrorMessage = "Current desktop data is unavailable right now."
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = "Current desktop data is unavailable right now."
+            self.lastActionMessage = nil
             return
         }
 
@@ -1939,13 +1787,11 @@ extension AppModel {
         switch workSet.layoutMode {
         case .stackOnly:
             guard !manageableResolvedMembers.isEmpty else {
-                await MainActor.run {
-                    let baseMessage = limitedResolvedMembers.isEmpty
-                        ? "No saved windows from this Work Set are available on the current desktop."
-                        : "No saved windows from this Work Set can be managed on the current desktop."
-                    self.lastErrorMessage = ([baseMessage] + recoveryMessages).joined(separator: " ")
-                    self.lastActionMessage = nil
-                }
+                let baseMessage = limitedResolvedMembers.isEmpty
+                    ? "No saved windows from this Work Set are available on the current desktop."
+                    : "No saved windows from this Work Set can be managed on the current desktop."
+                self.lastErrorMessage = ([baseMessage] + recoveryMessages).joined(separator: " ")
+                self.lastActionMessage = nil
                 return
             }
 
@@ -1988,49 +1834,45 @@ extension AppModel {
                 scopeFloatCleanup = await normalizeWorkSetScopeToFloatingIfNeeded(scopeKey: workSet.scopeKey)
             }
 
-            await MainActor.run {
-                self.setActiveWorkSetID(workSet.id, for: workSet.scopeKey)
+            self.setActiveWorkSetID(workSet.id, for: workSet.scopeKey)
 
-                var issues = recoveryMessages
-                if sameAppCount > 0 {
-                    issues.append("Used \(sameAppCount) same-app fallback window(s).")
-                }
-                if moveResult.moved > 0 {
-                    issues.append("Pulled \(moveResult.moved) window(s) in from another desktop or display.")
-                }
-                if limitedResolvedMembers.count > 0 {
-                    issues.append("Skipped \(limitedResolvedMembers.count) limited member window(s).")
-                }
-                if missingCount > 0 {
-                    issues.append("\(missingCount) member(s) were missing.")
-                }
-                if transitionReset.failed > 0 {
-                    issues.append("Could not fully clear \(transitionReset.failed) leftover tiled window(s).")
-                }
-                if transitionReset.layoutResetAttempted && !transitionReset.layoutResetSucceeded {
-                    issues.append("Could not fully leave tiled desktop mode.")
-                }
-                let failedCount = moveResult.failed
-                    + activeStackResult.failed
-                    + scopeFloatCleanup.failed
-                    + (activeStackResult.primaryFocused ? 0 : 1)
-                if failedCount > 0 {
-                    issues.append("\(failedCount) window operation(s) failed.")
-                }
-
-                self.lastActionMessage = "Activated Work Set \(workSet.name)."
-                self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
+            var issues = recoveryMessages
+            if sameAppCount > 0 {
+                issues.append("Used \(sameAppCount) same-app fallback window(s).")
             }
+            if moveResult.moved > 0 {
+                issues.append("Pulled \(moveResult.moved) window(s) in from another desktop or display.")
+            }
+            if limitedResolvedMembers.count > 0 {
+                issues.append("Skipped \(limitedResolvedMembers.count) limited member window(s).")
+            }
+            if missingCount > 0 {
+                issues.append("\(missingCount) member(s) were missing.")
+            }
+            if transitionReset.failed > 0 {
+                issues.append("Could not fully clear \(transitionReset.failed) leftover tiled window(s).")
+            }
+            if transitionReset.layoutResetAttempted && !transitionReset.layoutResetSucceeded {
+                issues.append("Could not fully leave tiled desktop mode.")
+            }
+            let failedCount = moveResult.failed
+                + activeStackResult.failed
+                + scopeFloatCleanup.failed
+                + (activeStackResult.primaryFocused ? 0 : 1)
+            if failedCount > 0 {
+                issues.append("\(failedCount) window operation(s) failed.")
+            }
+
+            self.lastActionMessage = "Activated Work Set \(workSet.name)."
+            self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
 
         case .tiled:
             guard !manageableResolvedMembers.isEmpty else {
-                await MainActor.run {
-                    let baseMessage = limitedResolvedMembers.isEmpty
-                        ? "No saved windows from this Work Set are available on the current desktop."
-                        : "No saved windows from this Work Set can be tiled on the current desktop."
-                    self.lastErrorMessage = ([baseMessage] + recoveryMessages).joined(separator: " ")
-                    self.lastActionMessage = nil
-                }
+                let baseMessage = limitedResolvedMembers.isEmpty
+                    ? "No saved windows from this Work Set are available on the current desktop."
+                    : "No saved windows from this Work Set can be tiled on the current desktop."
+                self.lastErrorMessage = ([baseMessage] + recoveryMessages).joined(separator: " ")
+                self.lastActionMessage = nil
                 return
             }
             guard await startYabai() else { return }
@@ -2077,50 +1919,44 @@ extension AppModel {
             )
             guard isCurrentWorkSetActivation(requestID) else { return }
 
-            await MainActor.run {
-                self.setActiveWorkSetID(workSet.id, for: workSet.scopeKey)
+            self.setActiveWorkSetID(workSet.id, for: workSet.scopeKey)
 
-                var issues = recoveryMessages
-                if sameAppCount > 0 {
-                    issues.append("Used \(sameAppCount) same-app fallback window(s).")
-                }
-                if moveResult.moved > 0 {
-                    issues.append("Pulled \(moveResult.moved) window(s) in from another desktop or display.")
-                }
-                if limitedResolvedMembers.count > 0 {
-                    issues.append("Skipped \(limitedResolvedMembers.count) limited member window(s).")
-                }
-                if missingCount > 0 {
-                    issues.append("\(missingCount) member(s) were missing.")
-                }
-                if transitionReset.failed > 0 {
-                    issues.append("Could not fully clear \(transitionReset.failed) leftover tiled window(s).")
-                }
-                let failedCount = moveResult.failed
-                    + (transitionReset.layoutResetAttempted && !transitionReset.layoutResetSucceeded ? 1 : 0)
-                    + tiledResult.failed
-                    + (tiledResult.primaryFocused ? 0 : 1)
-                if failedCount > 0 {
-                    issues.append("\(failedCount) window operation(s) failed.")
-                }
-
-                self.lastActionMessage = "Activated Work Set \(workSet.name)."
-                self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
+            var issues = recoveryMessages
+            if sameAppCount > 0 {
+                issues.append("Used \(sameAppCount) same-app fallback window(s).")
             }
+            if moveResult.moved > 0 {
+                issues.append("Pulled \(moveResult.moved) window(s) in from another desktop or display.")
+            }
+            if limitedResolvedMembers.count > 0 {
+                issues.append("Skipped \(limitedResolvedMembers.count) limited member window(s).")
+            }
+            if missingCount > 0 {
+                issues.append("\(missingCount) member(s) were missing.")
+            }
+            if transitionReset.failed > 0 {
+                issues.append("Could not fully clear \(transitionReset.failed) leftover tiled window(s).")
+            }
+            let failedCount = moveResult.failed
+                + (transitionReset.layoutResetAttempted && !transitionReset.layoutResetSucceeded ? 1 : 0)
+                + tiledResult.failed
+                + (tiledResult.primaryFocused ? 0 : 1)
+            if failedCount > 0 {
+                issues.append("\(failedCount) window operation(s) failed.")
+            }
+
+            self.lastActionMessage = "Activated Work Set \(workSet.name)."
+            self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
 
         case .template:
             guard let linkedTemplateID = workSet.linkedTemplateID else {
-                await MainActor.run {
-                    self.lastErrorMessage = "Choose a linked template for this Work Set first."
-                    self.lastActionMessage = nil
-                }
+                self.lastErrorMessage = "Choose a linked template for this Work Set first."
+                self.lastActionMessage = nil
                 return
             }
             guard let template = windowLayoutTemplate(withID: linkedTemplateID) else {
-                await MainActor.run {
-                    self.lastErrorMessage = "Linked template is missing."
-                    self.lastActionMessage = nil
-                }
+                self.lastErrorMessage = "Linked template is missing."
+                self.lastActionMessage = nil
                 return
             }
 
@@ -2143,10 +1979,8 @@ extension AppModel {
             guard isCurrentWorkSetActivation(requestID) else { return }
 
             if let errorMessage = templateResult.errorMessage {
-                await MainActor.run {
-                    self.lastErrorMessage = errorMessage
-                    self.lastActionMessage = nil
-                }
+                self.lastErrorMessage = errorMessage
+                self.lastActionMessage = nil
                 return
             }
 
@@ -2174,45 +2008,43 @@ extension AppModel {
                 scopeFloatCleanup = await normalizeWorkSetScopeToFloatingIfNeeded(scopeKey: workSet.scopeKey)
             }
 
-            await MainActor.run {
-                self.setActiveWorkSetID(workSet.id, for: workSet.scopeKey)
+            self.setActiveWorkSetID(workSet.id, for: workSet.scopeKey)
 
-                var issues = recoveryMessages
-                if sameAppCount > 0 {
-                    issues.append("Used \(sameAppCount) same-app fallback window(s).")
-                }
-                if moveResult.moved > 0 {
-                    issues.append("Pulled \(moveResult.moved) window(s) in from another desktop or display.")
-                }
-                if templateResult.emptyConstrainedSlotCount > 0 {
-                    issues.append("Left \(templateResult.emptyConstrainedSlotCount) constrained slot(s) empty.")
-                }
-                if templateResult.extraWindowCount > 0 {
-                    issues.append("Left \(templateResult.extraWindowCount) extra eligible window(s) unchanged.")
-                }
-                if templateResult.limitedCount > 0 {
-                    issues.append("Skipped \(templateResult.limitedCount) limited member window(s).")
-                }
-                if missingCount > 0 {
-                    issues.append("\(missingCount) member(s) were missing.")
-                }
-                if transitionReset.failed > 0 {
-                    issues.append("Could not fully clear \(transitionReset.failed) leftover tiled window(s).")
-                }
-                if transitionReset.layoutResetAttempted && !transitionReset.layoutResetSucceeded {
-                    issues.append("Could not fully leave tiled desktop mode.")
-                }
-                let failedCount = moveResult.failed
-                    + templateResult.failedCount
-                    + scopeFloatCleanup.failed
-                    + (primaryFocused ? 0 : 1)
-                if failedCount > 0 {
-                    issues.append("\(failedCount) window operation(s) failed.")
-                }
-
-                self.lastActionMessage = "Activated Work Set \(workSet.name)."
-                self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
+            var issues = recoveryMessages
+            if sameAppCount > 0 {
+                issues.append("Used \(sameAppCount) same-app fallback window(s).")
             }
+            if moveResult.moved > 0 {
+                issues.append("Pulled \(moveResult.moved) window(s) in from another desktop or display.")
+            }
+            if templateResult.emptyConstrainedSlotCount > 0 {
+                issues.append("Left \(templateResult.emptyConstrainedSlotCount) constrained slot(s) empty.")
+            }
+            if templateResult.extraWindowCount > 0 {
+                issues.append("Left \(templateResult.extraWindowCount) extra eligible window(s) unchanged.")
+            }
+            if templateResult.limitedCount > 0 {
+                issues.append("Skipped \(templateResult.limitedCount) limited member window(s).")
+            }
+            if missingCount > 0 {
+                issues.append("\(missingCount) member(s) were missing.")
+            }
+            if transitionReset.failed > 0 {
+                issues.append("Could not fully clear \(transitionReset.failed) leftover tiled window(s).")
+            }
+            if transitionReset.layoutResetAttempted && !transitionReset.layoutResetSucceeded {
+                issues.append("Could not fully leave tiled desktop mode.")
+            }
+            let failedCount = moveResult.failed
+                + templateResult.failedCount
+                + scopeFloatCleanup.failed
+                + (primaryFocused ? 0 : 1)
+            if failedCount > 0 {
+                issues.append("\(failedCount) window operation(s) failed.")
+            }
+
+            self.lastActionMessage = "Activated Work Set \(workSet.name)."
+            self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
         }
 
         await refreshLiveState()
@@ -2372,9 +2204,7 @@ extension AppModel {
         }
 
         let launch = await doctorService.runSupportCommand(command)
-        await MainActor.run {
-            appendCommandLog(from: launch)
-        }
+        appendCommandLog(from: launch)
         return launch.isSuccess
     }
 
@@ -2426,7 +2256,6 @@ extension AppModel {
         let switchedToFloat = await setDesktopLayout("float", spaceIndex: scopeKey.spaceIndex, remember: false)
         if switchedToFloat {
             savedDesktopLayoutBeforeTiledWorkSetByScope.removeValue(forKey: scopeKey)
-            savedWindowFramesBeforeTiledWorkSetByScope.removeValue(forKey: scopeKey)
         }
 
         return (0, 0, true, switchedToFloat)
@@ -2483,13 +2312,6 @@ extension AppModel {
             return
         }
         savedDesktopLayoutBeforeTiledWorkSetByScope[scopeKey] = layout
-        if savedWindowFramesBeforeTiledWorkSetByScope[scopeKey] == nil,
-           let snapshot {
-            let windows = visibleWindowsForWorkSetScope(scopeKey, in: snapshot).filter(\.isRuntimeManageable)
-            savedWindowFramesBeforeTiledWorkSetByScope[scopeKey] = Dictionary(
-                uniqueKeysWithValues: windows.map { ($0.id, WorkSetSavedWindowFrame(window: $0)) }
-            )
-        }
     }
 
     func restoreSavedTiledWorkSetDesktopLayoutIfNeeded(scopeKey: WorkSetScopeKey) async -> Bool {
@@ -2499,7 +2321,6 @@ extension AppModel {
         let restored = await setDesktopLayout(savedLayout, spaceIndex: scopeKey.spaceIndex, remember: false)
         if restored {
             savedDesktopLayoutBeforeTiledWorkSetByScope.removeValue(forKey: scopeKey)
-            savedWindowFramesBeforeTiledWorkSetByScope.removeValue(forKey: scopeKey)
         }
         return restored
     }
@@ -2736,12 +2557,7 @@ extension AppModel {
     }
 
     private func workSetWindowAppearsOnDisplay(_ window: WindowState, display: DisplayState) -> Bool {
-        let displayRect = CGRect(
-            x: display.frameX,
-            y: display.frameY,
-            width: display.frameW,
-            height: display.frameH
-        )
+        let displayRect = workAreaDisplayFrame(for: display)
         let windowRect = CGRect(
             x: window.frameX,
             y: window.frameY,
@@ -2772,23 +2588,20 @@ extension AppModel {
         targetDisplayID: Int? = nil
     ) async -> RecentWindowTilerDesktopState? {
         var snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
-        if snapshot == nil || snapshot?.source != .live || snapshot?.degraded == true {
+        if snapshot?.source != .live {
             await refreshLiveState()
             snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         }
 
         guard let snapshot,
               snapshot.source == .live,
-              !snapshot.degraded,
               let target = recentWindowTilerTargetSpace(
                 in: snapshot,
                 targetSpaceIndex: targetSpaceIndex,
                 targetDisplayID: targetDisplayID
               ) else {
-            await MainActor.run {
-                self.lastErrorMessage = "Current desktop data is unavailable right now."
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = "Current desktop data is unavailable right now."
+            self.lastActionMessage = nil
             return nil
         }
 
@@ -2886,11 +2699,10 @@ extension AppModel {
             return (space, snapshot.displays.first(where: { $0.id == space.displayId }))
         }
 
-        if let mouseDisplay = recentWindowTilerMouseDisplay(in: snapshot),
-           let visibleSpace = snapshot.spaces.first(where: { $0.displayId == mouseDisplay.id && $0.visible })
-                ?? snapshot.spaces.first(where: { $0.displayId == mouseDisplay.id && $0.focused })
-                ?? snapshot.spaces.first(where: { $0.displayId == mouseDisplay.id }) {
-            return (visibleSpace, mouseDisplay)
+        if let pointer = CGEvent(source: nil)?.location,
+           let display = snapshot.displays.first(where: { workAreaDisplayFrame(for: $0).contains(pointer) }),
+           let space = snapshot.spaces.first(where: { $0.displayId == display.id && $0.visible }) {
+            return (space, display)
         }
 
         guard let activeSpaceIndex = activeSpaceIndex(in: snapshot),
@@ -2898,66 +2710,6 @@ extension AppModel {
             return nil
         }
         return (activeSpace, snapshot.displays.first(where: { $0.id == activeSpace.displayId }))
-    }
-
-    private func recentWindowTilerMouseDisplay(in snapshot: LiveStateSnapshot) -> DisplayState? {
-        let mouse = NSEvent.mouseLocation
-        let screens = NSScreen.screens
-        let matches = snapshot.displays.filter { display in
-            let appKitFrame = convertRecentWindowTilerDisplayFrameToAppKit(display, screens: screens)
-            return appKitFrame.contains(mouse)
-        }
-        if matches.count == 1 {
-            return matches[0]
-        }
-
-        let best = snapshot.displays.max { lhs, rhs in
-            let lhsFrame = convertRecentWindowTilerDisplayFrameToAppKit(lhs, screens: screens)
-            let rhsFrame = convertRecentWindowTilerDisplayFrameToAppKit(rhs, screens: screens)
-            let lhsDistance = recentWindowTilerDistanceSquared(from: mouse, to: lhsFrame)
-            let rhsDistance = recentWindowTilerDistanceSquared(from: mouse, to: rhsFrame)
-            return lhsDistance > rhsDistance
-        }
-        return best
-    }
-
-    private func convertRecentWindowTilerDisplayFrameToAppKit(_ display: DisplayState, screens: [NSScreen]) -> CGRect {
-        let rect = CGRect(x: display.frameX, y: display.frameY, width: display.frameW, height: display.frameH)
-        guard !screens.isEmpty else { return rect }
-        let referenceMaxY = screens.first(where: { screen in
-            abs(screen.frame.minX) < 0.5 && abs(screen.frame.minY) < 0.5
-        })?.frame.maxY
-            ?? NSScreen.main?.frame.maxY
-            ?? screens.map(\.frame.maxY).min()
-            ?? rect.maxY
-        return CGRect(
-            x: rect.origin.x,
-            y: referenceMaxY - rect.origin.y - rect.height,
-            width: rect.width,
-            height: rect.height
-        )
-    }
-
-    private func recentWindowTilerDistanceSquared(from point: CGPoint, to rect: CGRect) -> CGFloat {
-        let dx: CGFloat
-        if point.x < rect.minX {
-            dx = rect.minX - point.x
-        } else if point.x > rect.maxX {
-            dx = point.x - rect.maxX
-        } else {
-            dx = 0
-        }
-
-        let dy: CGFloat
-        if point.y < rect.minY {
-            dy = rect.minY - point.y
-        } else if point.y > rect.maxY {
-            dy = point.y - rect.maxY
-        } else {
-            dy = 0
-        }
-
-        return (dx * dx) + (dy * dy)
     }
 
     private func recentWindowTilerCanUseWindow(_ window: WindowState, in snapshot: LiveStateSnapshot) -> Bool {
@@ -3025,7 +2777,7 @@ extension AppModel {
 
     private func currentDesktopVisibleWindowsForBulkLayout(template: WindowLayoutTemplate? = nil) async -> (spaceIndex: Int, display: DisplayState?, windows: [WindowState])? {
         var snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
-        if snapshot == nil || snapshot?.source != .live || snapshot?.degraded == true {
+        if snapshot?.source != .live {
             await refreshLiveState()
             snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         }
@@ -3039,12 +2791,9 @@ extension AppModel {
 
         guard let snapshot,
               snapshot.source == .live,
-              !snapshot.degraded,
               let spaceIndex = resolvedTarget?.space.index ?? activeSpaceIndex(in: snapshot) else {
-            await MainActor.run {
-                self.lastErrorMessage = "Current desktop data is unavailable right now."
-                self.lastActionMessage = nil
-            }
+            self.lastErrorMessage = "Current desktop data is unavailable right now."
+            self.lastActionMessage = nil
             return nil
         }
 
@@ -3080,25 +2829,6 @@ extension AppModel {
 
     private func bulkLayoutTilingEligibleWindows(from windows: [WindowState]) -> [WindowState] {
         windows.filter { !isNeverAutoTileEnabled(for: $0.app) }
-    }
-
-    private func runCurrentDesktopLayoutCommands(_ commands: [[String]]) async -> Bool {
-        for arguments in commands {
-            let result = await doctorService.runSupportCommand(
-                yabaiCommand(arguments, timeout: 1.5)
-            )
-            await MainActor.run {
-                appendCommandLog(from: result)
-            }
-            if !result.isSuccess {
-                await MainActor.run {
-                    self.lastErrorMessage = "Tile layout command failed."
-                    self.lastActionMessage = nil
-                }
-                return false
-            }
-        }
-        return true
     }
 
     private func setFloatingStateForWindows(_ windows: [WindowState], shouldFloat: Bool) async -> (updated: Int, failed: Int) {
@@ -3312,32 +3042,13 @@ extension AppModel {
         return placement.windowFrame(in: bounds, rows: rows, cols: cols, gap: floatingGridGap)
     }
 
+    /// Where a layout may put windows: the display without its menu bar and Dock, inside the Work Area.
     private func recentWindowGridUsableFrame(for display: DisplayState) -> CGRect {
-        let displayFrame = CGRect(
-            x: display.frameX,
-            y: display.frameY,
-            width: display.frameW,
-            height: display.frameH
-        )
+        let displayFrame = workAreaDisplayFrame(for: display)
         var usableFrame = displayFrame
-
-        let screens = NSScreen.screens
-        if let screen = bestRecentWindowTilerScreen(
-            for: convertRecentWindowTilerDisplayFrameToAppKit(display, screens: screens),
-            screens: screens
-        ) {
-            let visibleFrame = convertAppKitRectToRecentWindowTilerFrame(screen.visibleFrame, screens: screens)
-            let visibleIntersection = displayFrame.intersection(visibleFrame)
-            if !visibleIntersection.isNull, !visibleIntersection.isEmpty {
-                usableFrame = visibleIntersection
-            }
-        }
-
-        if let workArea = resolvedWorkArea(for: display) {
-            let constrained = usableFrame.intersection(workArea)
-            if !constrained.isNull, !constrained.isEmpty {
-                usableFrame = constrained
-            }
+        for limit in [workAreaVisibleFrame(for: display), resolvedWorkArea(for: display)].compactMap({ $0 })
+        where !usableFrame.intersection(limit).isEmpty {
+            usableFrame = usableFrame.intersection(limit)
         }
 
         // AX window placement is clamped by macOS near the top of every display. If
@@ -3350,42 +3061,7 @@ extension AppModel {
             usableFrame.origin.y += insetDelta
             usableFrame.size.height -= insetDelta
         }
-
         return usableFrame
-    }
-
-    private func bestRecentWindowTilerScreen(for appKitFrame: CGRect, screens: [NSScreen]) -> NSScreen? {
-        screens.max { lhs, rhs in
-            let lhsScore = recentWindowTilerIntersectionArea(lhs.frame, appKitFrame) + (lhs.frame.equalTo(appKitFrame) ? 1_000_000 : 0)
-            let rhsScore = recentWindowTilerIntersectionArea(rhs.frame, appKitFrame) + (rhs.frame.equalTo(appKitFrame) ? 1_000_000 : 0)
-            return lhsScore < rhsScore
-        }
-    }
-
-    private func recentWindowTilerIntersectionArea(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
-        let intersection = lhs.intersection(rhs)
-        guard !intersection.isNull, !intersection.isEmpty else { return 0 }
-        return intersection.width * intersection.height
-    }
-
-    private func convertAppKitRectToRecentWindowTilerFrame(_ rect: CGRect, screens: [NSScreen]) -> CGRect {
-        guard !screens.isEmpty else { return rect }
-        let referenceMaxY = recentWindowTilerAppKitReferenceMaxY(screens: screens, fallback: rect.maxY)
-        return CGRect(
-            x: rect.origin.x,
-            y: referenceMaxY - rect.maxY,
-            width: rect.width,
-            height: rect.height
-        )
-    }
-
-    private func recentWindowTilerAppKitReferenceMaxY(screens: [NSScreen], fallback: CGFloat) -> CGFloat {
-        screens.first(where: { screen in
-            abs(screen.frame.minX) < 0.5 && abs(screen.frame.minY) < 0.5
-        })?.frame.maxY
-            ?? NSScreen.main?.frame.maxY
-            ?? screens.map(\.frame.maxY).min()
-            ?? fallback
     }
 
     /// Tiles windows from scratch, in reading order and all about the same size. Windows that
@@ -3393,7 +3069,6 @@ extension AppModel {
     private func rebuildBalancedTileLayout(
         spaceIndex: Int,
         windows: [WindowState],
-        preserveOrder: Bool = false,
         rememberLayout: Bool = true,
         floating: (RuntimeLayoutWindow) -> Bool
     ) async -> (updated: Int, failed: Int) {
@@ -3411,20 +3086,18 @@ extension AppModel {
         }
         // Whenever a window leaves or joins, yabai resizes the ones around it, and every app takes a
         // moment to follow. With tiling off, it only notes which windows float and moves nothing.
-        guard await runCurrentDesktopLayoutCommands([["-m", "space", String(spaceIndex), "--layout", "float"]]),
+        guard await runBestEffortYabaiCommand(["-m", "space", String(spaceIndex), "--layout", "float"], timeout: 1.5, log: true),
               let before = await queryRuntimeWindowsOnSpace(spaceIndex: spaceIndex) else {
             return (0, packable.count)
         }
-        if !preserveOrder {
-            // The last snapshot may be from before the windows were moved.
-            let frames = Dictionary(before.map { ($0.id, CGPoint(x: $0.frameX, y: $0.frameY)) }) { one, _ in one }
-            packable.sort { lhs, rhs in
-                let one = frames[lhs.id] ?? CGPoint(x: lhs.frameX, y: lhs.frameY)
-                let other = frames[rhs.id] ?? CGPoint(x: rhs.frameX, y: rhs.frameY)
-                if abs(one.y - other.y) > 8 { return one.y < other.y }
-                if abs(one.x - other.x) > 8 { return one.x < other.x }
-                return lhs.id < rhs.id
-            }
+        // The last snapshot may be from before the windows were moved.
+        let frames = Dictionary(before.map { ($0.id, CGPoint(x: $0.frameX, y: $0.frameY)) }) { one, _ in one }
+        packable.sort { lhs, rhs in
+            let one = frames[lhs.id] ?? CGPoint(x: lhs.frameX, y: lhs.frameY)
+            let other = frames[rhs.id] ?? CGPoint(x: rhs.frameX, y: rhs.frameY)
+            if abs(one.y - other.y) > 8 { return one.y < other.y }
+            if abs(one.x - other.x) > 8 { return one.x < other.x }
+            return lhs.id < rhs.id
         }
         let packableIDs = Set(packable.map(\.id))
         for window in before where !window.isFloating && (packableIDs.contains(window.id) || floating(window)) {
@@ -3506,9 +3179,7 @@ extension AppModel {
         let toggle = await doctorService.runSupportCommand(
             yabaiCommand(["-m", "window", String(window.id), "--toggle", "float"], timeout: 1.5)
         )
-        await MainActor.run {
-            appendCommandLog(from: toggle)
-        }
+        appendCommandLog(from: toggle)
 
         if toggle.isSuccess {
             return true
@@ -3547,9 +3218,7 @@ extension AppModel {
             yabaiCommand(arguments, timeout: timeout)
         )
         if log {
-            await MainActor.run {
-                appendCommandLog(from: result)
-            }
+            appendCommandLog(from: result)
         }
         return result.isSuccess
     }
@@ -3591,36 +3260,23 @@ extension AppModel {
             issues.append("\(failedCount) window(s) could not be updated.")
         }
 
-        await MainActor.run {
-            self.lastActionMessage = actionMessage
-            self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
-        }
+        self.lastActionMessage = actionMessage
+        self.lastErrorMessage = issues.isEmpty ? nil : issues.joined(separator: " ")
     }
 
     func openWindowBehaviorSettings() {
         requestOpenTilePilotTab(.windowBehavior)
     }
 
-    func openTilePilotDashboard() {
-        acknowledgeInitialStatusIfNeeded()
-        requestOpenTilePilotTab(.now)
-        NSApp.activate(ignoringOtherApps: true)
-        if let mainWindow = NSApp.windows.first(where: { window in
-            window.styleMask.contains(.titled) && window.title == "TilePilot"
-        }) {
-            mainWindow.makeKeyAndOrderFront(nil)
-        }
-    }
+    func openTilePilotDashboard() { bringMainWindowForward(showing: .now) }
 
-    func openShortcutsDashboard() {
+    func openShortcutsDashboard() { bringMainWindowForward(showing: .actions) }
+
+    private func bringMainWindowForward(showing tab: TilePilotTab) {
         acknowledgeInitialStatusIfNeeded()
-        requestOpenTilePilotTab(.shortcuts)
+        requestOpenTilePilotTab(tab)
         NSApp.activate(ignoringOtherApps: true)
-        if let mainWindow = NSApp.windows.first(where: { window in
-            window.styleMask.contains(.titled) && window.title == "TilePilot"
-        }) {
-            mainWindow.makeKeyAndOrderFront(nil)
-        }
+        NSApp.windows.first { $0.styleMask.contains(.titled) && $0.title == "TilePilot" }?.makeKeyAndOrderFront(nil)
     }
 
     func openShortcutSource(_ entry: ShortcutEntry) {
@@ -3654,7 +3310,7 @@ extension AppModel {
             return false
         }
         if megamapCapturePolicy == .incremental, !target.isVisible, let current = desktops.activeSpace?.index {
-            await captureMegamapDesktopIfNeeded(spaceIndex: current, reason: .beforeTilePilotDesktopSwitch)
+            await captureMegamapDesktopIfNeeded(spaceIndex: current)
         }
 
         var isInView = target.isVisible
@@ -3874,9 +3530,7 @@ extension AppModel {
         let result = await doctorService.runSupportCommand(
             ShellCommand("/usr/bin/osascript", args, timeout: 2.0)
         )
-        await MainActor.run {
-            appendCommandLog(from: result)
-        }
+        appendCommandLog(from: result)
 
         guard result.isSuccess else {
             return false
@@ -3910,9 +3564,7 @@ extension AppModel {
         let result = await doctorService.runSupportCommand(
             ShellCommand("/usr/bin/osascript", ["-e", "tell application \"\(escapedAppName)\" to activate"], timeout: 2.0)
         )
-        await MainActor.run {
-            appendCommandLog(from: result)
-        }
+        appendCommandLog(from: result)
 
         guard result.isSuccess else {
             return false

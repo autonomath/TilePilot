@@ -10,17 +10,17 @@ final class YabaiQueryAnswerTests: XCTestCase {
                 id: id, pid: 9, app: "Notes", space: desktop, display: desktop, frameX: 10, frameY: 20, frameW: 300, frameH: 200,
                 floating: true, hasAXReference: true, canMove: true, canResize: false, title: "Say \"hi\"", role: "AXWindow",
                 subrole: "AXStandardWindow", focused: focused, isVisible: true, isMinimized: false, isHidden: false,
-                source: .live, lastUpdatedAt: .distantPast
+                source: .live
             )
         }
         return .init(
             displays: [1, 2].map {
                 DisplayState(id: $0, name: "D\($0)", frameX: 0, frameY: 0, frameW: 1440, frameH: 900, focused: $0 == 2,
-                             windowCount: 1, source: .live, lastUpdatedAt: .distantPast, uuid: "U\($0)")
+                             windowCount: 1, source: .live, uuid: "U\($0)")
             },
             spaces: [1, 2].map {
                 SpaceState(index: $0, label: nil, displayId: $0, focused: $0 == 2, visible: true, layout: "float",
-                           windowCount: 1, source: .live, lastUpdatedAt: .distantPast)
+                           windowCount: 1, source: .live)
             },
             windows: [window(101, desktop: 1), window(202, desktop: 2, focused: true)]
         )

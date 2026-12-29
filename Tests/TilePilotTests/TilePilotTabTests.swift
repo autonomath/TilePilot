@@ -5,24 +5,9 @@ import XCTest
 @testable import TilePilot
 
 final class TilePilotTabTests: XCTestCase {
-    func testVisibleTabOrderAndTitlesStayStable() {
+    func testTabOrderAndTitlesStayStable() {
         XCTAssertEqual(
-            TilePilotTab.visibleTabs,
-            [
-                .now,
-                .windowBehavior,
-                .workArea,
-                .actions,
-                .keyboardLayers,
-                .templates,
-                .workSets,
-                .appearance,
-                .files,
-                .system,
-            ]
-        )
-        XCTAssertEqual(
-            TilePilotTab.visibleTabs.map(\.title),
+            TilePilotTab.allCases.map(\.title),
             [
                 "Overview",
                 "Behaviors",
@@ -38,26 +23,12 @@ final class TilePilotTabTests: XCTestCase {
         )
     }
 
-    func testLegacyRoutesCanonicalizeToVisibleTabs() {
-        XCTAssertEqual(TilePilotTab.shortcuts.canonicalVisibleTab, .actions)
-        XCTAssertEqual(TilePilotTab.config.canonicalVisibleTab, .system)
-        XCTAssertEqual(TilePilotTab.health.canonicalVisibleTab, .system)
-        XCTAssertEqual(TilePilotTab.setup.canonicalVisibleTab, .system)
-        XCTAssertEqual(TilePilotTab.logs.canonicalVisibleTab, .system)
-
-        for tab in TilePilotTab.visibleTabs {
-            XCTAssertEqual(tab.canonicalVisibleTab, tab)
-        }
-    }
-
     func testKeyboardNavigationMovesBetweenTabsAndStopsAtBoundaries() {
-        XCTAssertEqual(TilePilotTab.adjacentVisibleTab(from: .now, moving: .previous), .now)
-        XCTAssertEqual(TilePilotTab.adjacentVisibleTab(from: .now, moving: .next), .windowBehavior)
-        XCTAssertEqual(TilePilotTab.adjacentVisibleTab(from: .actions, moving: .next), .keyboardLayers)
-        XCTAssertEqual(TilePilotTab.adjacentVisibleTab(from: .system, moving: .previous), .files)
-        XCTAssertEqual(TilePilotTab.adjacentVisibleTab(from: .system, moving: .next), .system)
-        XCTAssertEqual(TilePilotTab.adjacentVisibleTab(from: .shortcuts, moving: .next), .keyboardLayers)
-        XCTAssertEqual(TilePilotTab.adjacentVisibleTab(from: .config, moving: .previous), .files)
+        XCTAssertEqual(TilePilotTab.now.moved(by: -1), .now)
+        XCTAssertEqual(TilePilotTab.now.moved(by: 1), .windowBehavior)
+        XCTAssertEqual(TilePilotTab.actions.moved(by: 1), .keyboardLayers)
+        XCTAssertEqual(TilePilotTab.system.moved(by: -1), .files)
+        XCTAssertEqual(TilePilotTab.system.moved(by: 1), .system)
     }
 
     @MainActor

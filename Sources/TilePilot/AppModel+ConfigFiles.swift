@@ -61,7 +61,6 @@ extension AppModel {
             let state = try await configFilesService.loadDocument(path: path)
             selectedEditableFilePath = state.file.path
             selectedEditableFileBackups = state.backups
-            selectedEditableFileExists = state.file.exists
             selectedEditableFileKind = state.file.kind
             editableFileDraft = state.content
             editableFileOriginal = state.content
@@ -97,17 +96,14 @@ extension AppModel {
             defer { Task { @MainActor in self.isSavingEditableFile = false } }
             do {
                 let result = try await self.configFilesService.saveFile(path: path, content: content)
-                await MainActor.run {
-                    self.selectedEditableFileBackups = result.backups
-                    self.selectedEditableFileExists = true
-                    self.selectedEditableFileKind = result.file.kind
-                    self.editableFileOriginal = content
-                    self.editableFiles = self.editableFiles.map { $0.path == path ? result.file : $0 }
-                    self.filesLastActionMessage = "Saved \(result.file.displayName)."
-                    self.filesLastErrorMessage = nil
-                    if kind == .script {
-                        self.scriptHeaderDescriptionCache[path] = nil
-                    }
+                self.selectedEditableFileBackups = result.backups
+                self.selectedEditableFileKind = result.file.kind
+                self.editableFileOriginal = content
+                self.editableFiles = self.editableFiles.map { $0.path == path ? result.file : $0 }
+                self.filesLastActionMessage = "Saved \(result.file.displayName)."
+                self.filesLastErrorMessage = nil
+                if kind == .script {
+                    self.scriptHeaderDescriptionCache[path] = nil
                 }
 
                 if kind == .skhdrc {
@@ -119,10 +115,8 @@ extension AppModel {
                     await self.refreshLiveState()
                 }
             } catch {
-                await MainActor.run {
-                    self.filesLastErrorMessage = "Save failed: \(error.localizedDescription)"
-                    self.filesLastActionMessage = nil
-                }
+                self.filesLastErrorMessage = "Save failed: \(error.localizedDescription)"
+                self.filesLastActionMessage = nil
             }
         }
     }
@@ -149,18 +143,15 @@ extension AppModel {
             defer { Task { @MainActor in self.isRestoringEditableFile = false } }
             do {
                 let reloaded = try await self.configFilesService.restoreBackup(filePath: path, backupPath: backupToRestore.path)
-                await MainActor.run {
-                    self.selectedEditableFileBackups = reloaded.backups
-                    self.selectedEditableFileExists = reloaded.file.exists
-                    self.selectedEditableFileKind = reloaded.file.kind
-                    self.editableFileDraft = reloaded.content
-                    self.editableFileOriginal = reloaded.content
-                    self.editableFiles = self.editableFiles.map { $0.path == path ? reloaded.file : $0 }
-                    self.filesLastActionMessage = "Restored backup: \(URL(fileURLWithPath: backupToRestore.path).lastPathComponent)"
-                    self.filesLastErrorMessage = nil
-                    if kind == .script {
-                        self.scriptHeaderDescriptionCache[path] = nil
-                    }
+                self.selectedEditableFileBackups = reloaded.backups
+                self.selectedEditableFileKind = reloaded.file.kind
+                self.editableFileDraft = reloaded.content
+                self.editableFileOriginal = reloaded.content
+                self.editableFiles = self.editableFiles.map { $0.path == path ? reloaded.file : $0 }
+                self.filesLastActionMessage = "Restored backup: \(URL(fileURLWithPath: backupToRestore.path).lastPathComponent)"
+                self.filesLastErrorMessage = nil
+                if kind == .script {
+                    self.scriptHeaderDescriptionCache[path] = nil
                 }
                 if kind == .skhdrc {
                     await self.refreshShortcuts()
@@ -171,10 +162,8 @@ extension AppModel {
                     await self.refreshLiveState()
                 }
             } catch {
-                await MainActor.run {
-                    self.filesLastErrorMessage = "Restore failed: \(error.localizedDescription)"
-                    self.filesLastActionMessage = nil
-                }
+                self.filesLastErrorMessage = "Restore failed: \(error.localizedDescription)"
+                self.filesLastActionMessage = nil
             }
         }
     }

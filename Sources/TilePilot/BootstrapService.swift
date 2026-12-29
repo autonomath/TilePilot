@@ -28,10 +28,7 @@ final class BootstrapService: @unchecked Sendable {
         ]
 
         return BootstrapRunResult(
-            snapshot: SetupBootstrapSnapshot(
-                generatedAt: Date(),
-                items: items
-            ),
+            snapshot: SetupBootstrapSnapshot(items: items),
             managedHelperInstallState: helperService.loadInstallState(),
             helperBinaries: [yabaiBinary.usage].compactMap { $0 },
             commandLogs: []
@@ -42,14 +39,12 @@ final class BootstrapService: @unchecked Sendable {
         if helperService.bundledHelpersAvailable() {
             return SetupCheckItem(
                 id: "bundled-helpers",
-                title: "Bundled components",
                 state: .installed,
                 detail: "This TilePilot build includes yabai for tiling, and skhd.zig for shortcuts TilePilot can’t listen for itself."
             )
         }
         return SetupCheckItem(
             id: "bundled-helpers",
-            title: "Bundled components",
             state: .warning,
             detail: "This build does not include yabai and skhd.zig. Use the packaged app from /Applications."
         )
@@ -59,7 +54,6 @@ final class BootstrapService: @unchecked Sendable {
         let trusted = AXIsProcessTrusted()
         return SetupCheckItem(
             id: "accessibility-permission",
-            title: "TilePilot Accessibility access",
             state: trusted ? .installed : .missing,
             detail: trusted ? "Granted" : "TilePilot needs it to see and move windows."
         )
@@ -72,14 +66,12 @@ final class BootstrapService: @unchecked Sendable {
         if FileManager.default.fileExists(atPath: launchAgentURL.path) {
             return SetupCheckItem(
                 id: "start-at-logon",
-                title: "Start TilePilot at logon",
                 state: .installed,
                 detail: "Configured via \(launchAgentURL.path)."
             )
         }
         return SetupCheckItem(
             id: "start-at-logon",
-            title: "Start TilePilot at logon",
             state: .warning,
             detail: "Not enabled. Recommended for menu bar availability after sign-in."
         )

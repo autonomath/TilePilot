@@ -11,7 +11,7 @@ extension SystemBarController {
     // MARK: - Diagnostics
 
     /// Runs the click handler for a slot of the first bar, as a left or right click would. Used by
-    /// the experimental status route to exercise menus without a pointer.
+    /// a development link to exercise menus without a pointer.
     func simulateClick(slotIndex: Int, rightClick: Bool) -> String {
         guard let bar = bars.values.sorted(by: { $0.key < $1.key }).first else { return "no bar" }
         let slots = bar.view.content.plan.slots

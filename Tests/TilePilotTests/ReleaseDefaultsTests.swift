@@ -64,46 +64,17 @@ final class ReleaseDefaultsTests: XCTestCase {
         XCTAssertEqual(ReleaseDefaultsService().currentProfile().userState.workAreas, [])
     }
 
-    func testFirstInstallAndResetProfileHasNoGaps() throws {
+    func testFirstInstallAndResetProfileHasNoGaps() {
         let profile = ReleaseDefaultsService().currentProfile()
-        let restored = try JSONDecoder().decode(ReleaseDefaultsProfile.self, from: JSONEncoder().encode(profile))
-        XCTAssertEqual(restored.configState.windowBehaviorPolicy.windowGap, 0)
-        XCTAssertEqual(restored.configState.windowBehaviorPolicy.outerPadding, 0)
-        XCTAssertEqual(restored.userState.floatingGridGap, 0)
-        XCTAssertEqual(restored.userState.windowLayoutTemplates, profile.userState.windowLayoutTemplates)
-    }
-
-    func testOlderProfileKeepsOriginalFloatingGridGap() throws {
-        let encoded = try JSONEncoder().encode(ReleaseDefaultsService().currentProfile().userState)
-        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        object.removeValue(forKey: "floatingGridGap")
-        let legacy = try JSONSerialization.data(withJSONObject: object)
-        XCTAssertEqual(try JSONDecoder().decode(ReleaseDefaultsUserState.self, from: legacy).floatingGridGap, 5)
+        XCTAssertEqual(profile.configState.windowBehaviorPolicy.windowGap, 0)
+        XCTAssertEqual(profile.configState.windowBehaviorPolicy.outerPadding, 0)
+        XCTAssertEqual(profile.userState.floatingGridGap, 0)
     }
 
     func testReleaseDefaultsUseHoldToMoveInsteadOfYabaiClickDrag() {
         let profile = ReleaseDefaultsService().currentProfile()
         XCTAssertEqual(profile.userState.holdToMove, .default)
         XCTAssertEqual(profile.configState.windowBehaviorPolicy.mouseModifier, .fn)
-    }
-
-    func testUserStateFromBeforeHoldToMoveStillDecodes() throws {
-        let encoded = try JSONEncoder().encode(ReleaseDefaultsService().currentProfile().userState)
-        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        object.removeValue(forKey: "holdToMove")
-        let legacy = try JSONSerialization.data(withJSONObject: object)
-        XCTAssertEqual(try JSONDecoder().decode(ReleaseDefaultsUserState.self, from: legacy).holdToMove, .default)
-    }
-
-    func testUserStateFromBeforeWorkAreasStillDecodes() throws {
-        let profile = ReleaseDefaultsService().currentProfile()
-        let encoded = try JSONEncoder().encode(profile.userState)
-        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        object.removeValue(forKey: "workAreas")
-        let legacy = try JSONSerialization.data(withJSONObject: object)
-        let decoded = try JSONDecoder().decode(ReleaseDefaultsUserState.self, from: legacy)
-        XCTAssertEqual(decoded.workAreas, [])
-        XCTAssertEqual(decoded.pinnedFeatureControlIDs, profile.userState.pinnedFeatureControlIDs)
     }
 }
 #endif

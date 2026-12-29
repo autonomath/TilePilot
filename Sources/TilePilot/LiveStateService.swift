@@ -65,8 +65,7 @@ final class LiveStateService: @unchecked Sendable {
             tiling: tiling,
             appNames: appNames(for: windows),
             displayNames: names,
-            ownPID: Int(getpid()),
-            timestamp: timestamp
+            ownPID: Int(getpid())
         )
         return LiveStatePollResult(timestamp: timestamp, state: state, fallbackDisplays: [], errorMessage: errorMessage)
     }
@@ -80,8 +79,7 @@ final class LiveStateService: @unchecked Sendable {
         tiling: Tiling?,
         appNames: [Int: String],
         displayNames: [String: String],
-        ownPID: Int,
-        timestamp: Date
+        ownPID: Int
     ) -> State {
         let spacesByID = Dictionary(desktops.spaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // Accessibility frames stay put during Show Desktop and Mission Control.
@@ -129,7 +127,6 @@ final class LiveStateService: @unchecked Sendable {
                 hasWindowServerMatch: isDrawn,
                 windowServerOrderIndex: isDrawn ? window.orderIndex : nil,
                 source: .live,
-                lastUpdatedAt: timestamp,
                 isNativeFullscreen: space.isFullScreen || attributes?.isFullScreen == true
             )
         }
@@ -149,7 +146,6 @@ final class LiveStateService: @unchecked Sendable {
                     focused: display.isActive,
                     windowCount: countByDisplay[display.index] ?? 0,
                     source: .live,
-                    lastUpdatedAt: timestamp,
                     uuid: display.uuid
                 )
             },
@@ -163,7 +159,6 @@ final class LiveStateService: @unchecked Sendable {
                     layout: tiling?.layoutByDesktop[space.index] ?? "float",
                     windowCount: countBySpace[space.index] ?? 0,
                     source: .live,
-                    lastUpdatedAt: timestamp,
                     isFullScreen: space.isFullScreen,
                     macOSID: space.id,
                     uuid: space.uuid
@@ -333,7 +328,6 @@ final class LiveStateService: @unchecked Sendable {
     /// Windows per monitor, for a macOS that no longer shares its desktops.
     @MainActor
     private func fallbackDisplayCounts() -> [FallbackDisplayCount] {
-        let timestamp = Date()
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let windows: [CGRect] = list.compactMap { info in
             guard (info[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
@@ -351,8 +345,7 @@ final class LiveStateService: @unchecked Sendable {
                 id: "\(index + 1)",
                 name: screen.localizedName,
                 windowCount: windows.filter { frame.contains(CGPoint(x: $0.midX, y: $0.midY)) }.count,
-                source: .fallback,
-                lastUpdatedAt: timestamp
+                source: .fallback
             )
         }
     }

@@ -2,13 +2,13 @@ import Foundation
 
 /// One shortcut in skhdrc as text: its keys, and what they do in which apps. Actions & Shortcuts
 /// shows and changes it, and ShortcutFile turns it into something to listen for.
-struct ShortcutStatement: Hashable, Codable, Sendable {
+struct ShortcutStatement: Hashable, Sendable {
     struct Complaint: Error {
         var text: String
         init(_ text: String) { self.text = text }
     }
 
-    enum Action: Hashable, Codable, Sendable {
+    enum Action: Hashable, Sendable {
         /// A shell command.
         case run(String)
         /// Presses other keys instead.
@@ -27,7 +27,7 @@ struct ShortcutStatement: Hashable, Codable, Sendable {
         }
     }
 
-    struct AppRule: Hashable, Codable, Sendable {
+    struct AppRule: Hashable, Sendable {
         /// As written. "@name" is a group that skhd.zig knows.
         var app: String
         var action: Action

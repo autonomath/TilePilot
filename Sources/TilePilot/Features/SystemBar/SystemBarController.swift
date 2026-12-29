@@ -8,12 +8,11 @@ import Foundation
 final class SystemBarController: NSObject, NSMenuDelegate {
     struct BarRequest: Equatable {
         let key: String
-        let layout: SystemBarLayout
         /// The bar frame in AppKit screen coordinates.
         let appKitFrame: CGRect
         /// The real menu bar of the mirrored display, in top-left coordinates.
         let menuBarFrame: CGRect?
-        /// Magnification of the bar's contents; the layout's bar is already this much taller.
+        /// Magnification of the bar's contents; the frame is already this much taller.
         let scale: CGFloat
     }
 
@@ -26,7 +25,6 @@ final class SystemBarController: NSObject, NSMenuDelegate {
         let key: String
         let panel: SystemBarPanel
         let view: SystemBarView
-        var layout: SystemBarLayout
         var menuBarFrame: CGRect?
     }
 
@@ -231,7 +229,6 @@ final class SystemBarController: NSObject, NSMenuDelegate {
         }
         for request in requests {
             if var bar = bars[request.key] {
-                bar.layout = request.layout
                 bar.menuBarFrame = request.menuBarFrame
                 bars[request.key] = bar
                 if bar.panel.frame != request.appKitFrame {
@@ -248,7 +245,7 @@ final class SystemBarController: NSObject, NSMenuDelegate {
                 view.onClick = { [weak self] slot, _, secondary in
                     self?.handleClick(barKey: key, slot: slot, secondary: secondary)
                 }
-                let bar = DisplayBar(key: key, panel: panel, view: view, layout: request.layout, menuBarFrame: request.menuBarFrame)
+                let bar = DisplayBar(key: key, panel: panel, view: view, menuBarFrame: request.menuBarFrame)
                 bars[key] = bar
                 panel.orderFrontRegardless()
             }

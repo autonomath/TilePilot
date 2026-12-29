@@ -131,7 +131,7 @@ struct ShortcutsDashboardView: View {
             .buttonStyle(.bordered)
             .controlSize(.mini)
             Button("Logs") {
-                model.requestOpenSystemSection(.diagnostics)
+                model.requestOpenCommandLog()
             }
             .buttonStyle(.bordered)
             .controlSize(.mini)

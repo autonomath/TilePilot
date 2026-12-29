@@ -3,17 +3,12 @@ import Foundation
 
 enum RecentWindowTilerMode: String, CaseIterable, Identifiable, Sendable {
     case floatingGrid
-    case autoTiled
     case template
-
-    static let pickerModes: [RecentWindowTilerMode] = [.floatingGrid, .template]
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
-        case .autoTiled:
-            return "Auto-Tiled"
         case .floatingGrid:
             return "Floating Grid"
         case .template:
@@ -30,8 +25,6 @@ struct RecentWindowTilerCandidate: Identifiable, Equatable, Sendable {
     let focused: Bool
     let floating: Bool
     let minimized: Bool
-    let canAutoTile: Bool
-    let canFloatingGrid: Bool
     let isOnTargetDisplay: Bool
     let frame: CGRect
     let frontToBackOrder: Int
@@ -44,8 +37,6 @@ struct RecentWindowTilerCandidate: Identifiable, Equatable, Sendable {
         focused: Bool,
         floating: Bool,
         minimized: Bool = false,
-        canAutoTile: Bool,
-        canFloatingGrid: Bool,
         isOnTargetDisplay: Bool = true,
         frame: CGRect = .zero,
         frontToBackOrder: Int = 0
@@ -57,18 +48,12 @@ struct RecentWindowTilerCandidate: Identifiable, Equatable, Sendable {
         self.focused = focused
         self.floating = floating
         self.minimized = minimized
-        self.canAutoTile = canAutoTile
-        self.canFloatingGrid = canFloatingGrid
         self.isOnTargetDisplay = isOnTargetDisplay
         self.frame = frame
         self.frontToBackOrder = frontToBackOrder
     }
 
     var id: Int { windowID }
-
-    var isAXOnly: Bool {
-        !canAutoTile && canFloatingGrid
-    }
 
     var trimmedTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -89,25 +74,6 @@ struct RecentWindowTilerCandidate: Identifiable, Equatable, Sendable {
 
     var secondaryDisplayText: String? {
         hasDistinctTitle ? app : nil
-    }
-
-    func isSelectable(in mode: RecentWindowTilerMode) -> Bool {
-        switch mode {
-        case .autoTiled:
-            return canAutoTile
-        case .floatingGrid, .template:
-            return canFloatingGrid
-        }
-    }
-
-    func disabledReason(in mode: RecentWindowTilerMode) -> String? {
-        guard !isSelectable(in: mode) else { return nil }
-        switch mode {
-        case .autoTiled:
-            return "\(app) can’t be tiled right now. Use Floating Grid instead."
-        case .floatingGrid, .template:
-            return "\(app) cannot be moved or resized right now."
-        }
     }
 
     private static func normalizedLabel(_ value: String) -> String {
@@ -211,31 +177,17 @@ struct RecentWindowTilerPresentationState: Equatable, Sendable {
         !templateOptions.isEmpty
     }
 
-    var effectiveSelectedWindowIDs: Set<Int> {
-        selectedWindowIDs.intersection(selectableWindowIDs(for: mode))
+    var orderedSelectedWindowIDs: [Int] {
+        orderedSelectedCandidates.map(\.windowID)
     }
 
-    var orderedEffectiveSelectedWindowIDs: [Int] {
-        if mode == .template, !templateSlotWindowIDs.isEmpty {
-            let slotWindowIDs = templateSlotWindowIDs.compactMap { $0 }.filter { effectiveSelectedWindowIDs.contains($0) }
-            let slotWindowIDSet = Set(slotWindowIDs)
-            let extraWindowIDs = candidates
-                .filter { effectiveSelectedWindowIDs.contains($0.windowID) && !slotWindowIDSet.contains($0.windowID) }
-                .map(\.windowID)
-            return slotWindowIDs + extraWindowIDs
-        }
-
-        return candidates
-            .filter { effectiveSelectedWindowIDs.contains($0.windowID) }
-            .map(\.windowID)
-    }
-
-    var orderedEffectiveSelectedCandidates: [RecentWindowTilerCandidate] {
-        let candidateByID = Dictionary(uniqueKeysWithValues: candidates.map { ($0.windowID, $0) })
-        if mode == .template, !templateSlotWindowIDs.isEmpty {
-            return orderedEffectiveSelectedWindowIDs.compactMap { candidateByID[$0] }
-        }
-        return candidates.filter { effectiveSelectedWindowIDs.contains($0.windowID) }
+    /// In the template's slot order first, if there is one, then in list order.
+    var orderedSelectedCandidates: [RecentWindowTilerCandidate] {
+        let selected = candidates.filter { selectedWindowIDs.contains($0.windowID) }
+        guard mode == .template else { return selected }
+        let inSlots = templateSlotWindowIDs.compactMap { windowID in selected.first { $0.windowID == windowID } }
+        let slotWindowIDs = Set(inSlots.map(\.windowID))
+        return inSlots + selected.filter { !slotWindowIDs.contains($0.windowID) }
     }
 
     var templateSlotCandidates: [RecentWindowTilerCandidate?] {
@@ -246,11 +198,7 @@ struct RecentWindowTilerPresentationState: Equatable, Sendable {
     }
 
     var selectedCount: Int {
-        effectiveSelectedWindowIDs.count
-    }
-
-    func selectableWindowIDs(for mode: RecentWindowTilerMode) -> Set<Int> {
-        Set(candidates.filter { $0.isSelectable(in: mode) }.map(\.windowID))
+        selectedWindowIDs.count
     }
 }
 
@@ -277,9 +225,7 @@ struct RecentWindowTemplatePlanner {
         let slots = WindowLayoutTemplate.sortedSlots(template.slots)
         guard !slots.isEmpty else { return [] }
 
-        let eligible = candidates
-            .filter { $0.isSelectable(in: .template) }
-            .sorted(by: candidateFrontToBackSort)
+        let eligible = candidates.sorted(by: candidateFrontToBackSort)
         var usedWindowIDs = Set<Int>()
         var assignedBySlotID: [UUID: RecentWindowTilerCandidate] = [:]
 

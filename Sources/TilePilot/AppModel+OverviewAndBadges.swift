@@ -204,7 +204,7 @@ extension AppModel {
             return
         }
         // Outlines would follow windows Show Desktop pushes off a display and show up on its neighbour.
-        guard snapshot.source == .live, !snapshot.degraded, !snapshot.windowServerLooksTransformed else {
+        guard snapshot.source == .live, !snapshot.windowServerLooksTransformed else {
             lastWindowBadgeRefreshSignature = nil
             applyWindowBadgeState([], hoveredWindowID: nil, forcePublish: forceRepair)
             return
@@ -407,7 +407,7 @@ extension AppModel {
     }
 
     func currentWindowBadgeRefreshSignature(contentSignature: String? = nil) -> String? {
-        guard let snapshot = currentSnapshotForRuntimeConsumers, snapshot.source == .live, !snapshot.degraded else {
+        guard let snapshot = currentSnapshotForRuntimeConsumers, snapshot.source == .live else {
             return nil
         }
         let baseSignature = contentSignature ?? liveStateContentSignature(for: snapshot)

@@ -37,10 +37,8 @@ struct RecentWindowTilerPickerView: View {
                                         RecentWindowTilerCandidateRow(
                                             order: index + 1,
                                             candidate: candidate,
-                                            mode: state.mode,
-                                            isSelected: state.effectiveSelectedWindowIDs.contains(candidate.windowID),
+                                            isSelected: state.selectedWindowIDs.contains(candidate.windowID),
                                             isHighlighted: candidate.windowID == state.currentHighlightedWindowID,
-                                            isEnabled: candidate.isSelectable(in: state.mode),
                                             onFocus: {
                                                 model.focusRecentWindowTilerCandidate(windowID: candidate.windowID)
                                             },
@@ -109,7 +107,7 @@ struct RecentWindowTilerPickerView: View {
                 get: { state.mode },
                 set: { model.setRecentWindowTilerMode($0) }
             )) {
-                ForEach(RecentWindowTilerMode.pickerModes) { mode in
+                ForEach(RecentWindowTilerMode.allCases) { mode in
                     Text(mode.displayName).tag(mode)
                         .disabled(mode == .template && !state.canUseTemplateMode)
                 }
@@ -169,8 +167,6 @@ struct RecentWindowTilerPickerView: View {
 
     private func primaryActionTitle(for state: RecentWindowTilerPresentationState) -> String {
         switch state.mode {
-        case .autoTiled:
-            return "Tile Selected Windows"
         case .floatingGrid:
             return "Arrange Selected Windows"
         case .template:
@@ -306,7 +302,7 @@ private struct RecentWindowTilerResultPreview: View {
             )
         } else {
             RecentWindowTilerGridPreview(
-                candidates: state.orderedEffectiveSelectedCandidates,
+                candidates: state.orderedSelectedCandidates,
                 displayAspectRatio: displayAspectRatio,
                 displayWidth: state.displayFrame?.width ?? 1440,
                 draggedWindowID: $draggedWindowID,
@@ -666,10 +662,8 @@ private struct RecentWindowTilerPrimaryButtonStyle: ButtonStyle {
 private struct RecentWindowTilerCandidateRow: View {
     let order: Int
     let candidate: RecentWindowTilerCandidate
-    let mode: RecentWindowTilerMode
     let isSelected: Bool
     let isHighlighted: Bool
-    let isEnabled: Bool
     let onFocus: () -> Void
     let onClose: () -> Void
     let onToggle: () -> Void
@@ -700,9 +694,6 @@ private struct RecentWindowTilerCandidateRow: View {
                     if candidate.minimized {
                         chip("Minimized", tint: .secondary)
                     }
-                    if candidate.isAXOnly {
-                        chip("AX-only", tint: .teal)
-                    }
                     if candidate.floating {
                         chip("Floating", tint: .orange)
                     }
@@ -712,14 +703,10 @@ private struct RecentWindowTilerCandidateRow: View {
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(checkColor)
+                    .foregroundStyle(isSelected ? Color.blue : Color.secondary.opacity(0.55))
             }
-            .opacity(isEnabled ? 1 : 0.56)
             .contentShape(Rectangle())
-            .onTapGesture {
-                guard isEnabled else { return }
-                onToggle()
-            }
+            .onTapGesture(perform: onToggle)
 
             Button(action: onFocus) {
                 Image(systemName: "eye")
@@ -760,7 +747,7 @@ private struct RecentWindowTilerCandidateRow: View {
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .help(candidate.disabledReason(in: mode) ?? rowHelpText)
+        .help(rowHelpText)
     }
 
     private var rowHelpText: String {
@@ -769,11 +756,6 @@ private struct RecentWindowTilerCandidateRow: View {
 
     private var rowBackground: Color {
         isSelected ? Color.blue.opacity(0.045) : Color(nsColor: .controlBackgroundColor).opacity(0.72)
-    }
-
-    private var checkColor: Color {
-        if !isEnabled { return Color.secondary.opacity(0.35) }
-        return isSelected ? Color.blue : Color.secondary.opacity(0.55)
     }
 
     private func chip(_ text: String, tint: Color) -> some View {

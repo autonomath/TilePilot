@@ -45,7 +45,7 @@ struct WindowBehaviorDashboardView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                if let snapshot = model.liveStateSnapshot, snapshot.source == .live, !snapshot.degraded {
+                if let snapshot = model.liveStateSnapshot, snapshot.source == .live {
                     desktopTilingGrid(snapshot)
                 } else {
                     Text("These switches appear once TilePilot can read your desktops.")

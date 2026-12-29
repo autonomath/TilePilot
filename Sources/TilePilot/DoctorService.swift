@@ -446,20 +446,6 @@ final class DoctorService: @unchecked Sendable {
     }
 
     private func makeCommandLogs(_ results: [CommandResult]) -> [CommandLogEntry] {
-        results
-            .map { result in
-                CommandLogEntry(
-                    id: UUID(),
-                    command: result.command,
-                    startedAt: result.startedAt,
-                    endedAt: result.endedAt,
-                    durationMs: result.durationMs,
-                    exitStatus: result.exitStatus,
-                    stdoutSnippet: result.stdout.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160).description,
-                    stderrSnippet: result.stderr.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160).description,
-                    errorType: result.errorType
-                )
-            }
-            .sorted { $0.startedAt > $1.startedAt }
+        results.map { CommandLogEntry($0) }.sorted { $0.startedAt > $1.startedAt }
     }
 }

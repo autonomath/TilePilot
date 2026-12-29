@@ -42,7 +42,7 @@ final class KeepOnTopCoordinator {
         snapshot: LiveStateSnapshot
     ) async {
         guard model.keepOnTopEnforcementEnabled, model.soloWindowID == nil else { return }
-        guard snapshot.source == .live, !snapshot.degraded else { return }
+        guard snapshot.source == .live else { return }
         let hasKeepOnTopPolicy = model.appForegroundPolicyByName.values.contains(.keepFrontWhenFloating)
         guard hasKeepOnTopPolicy else { return }
         await bringFloatingWindowsToFrontCurrentDesktop(
@@ -66,7 +66,7 @@ final class KeepOnTopCoordinator {
             }
             return
         }
-        guard let snapshot = model.latestLiveStateSnapshot ?? model.liveStateSnapshot, snapshot.source == .live, !snapshot.degraded else {
+        guard let snapshot = model.latestLiveStateSnapshot ?? model.liveStateSnapshot, snapshot.source == .live else {
             if reason == .manualAll || reason == .manualFlagged {
                 model.lastErrorMessage = "Live window mapping is not precise right now."
                 model.lastActionMessage = nil
@@ -184,7 +184,7 @@ final class KeepOnTopCoordinator {
         on model: AppModel,
         from snapshot: LiveStateSnapshot?
     ) -> (isEligible: Bool, activeSpace: Int?, visibleFlaggedFloatingWindowIDs: Set<Int>) {
-        guard let snapshot, snapshot.source == .live, !snapshot.degraded else {
+        guard let snapshot, snapshot.source == .live else {
             return (false, nil, [])
         }
         let activeSpace = model.activeSpaceIndex(in: snapshot)

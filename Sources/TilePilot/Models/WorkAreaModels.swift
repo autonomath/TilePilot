@@ -22,10 +22,6 @@ struct WorkAreaConfiguration: Codable, Hashable, Sendable, Identifiable {
     var backgroundColor: OverlayAccentColor
     /// Mirror the menu bar (app menus and icons) at the top of the Work Area.
     var systemBarEnabled: Bool
-    /// Mirror notification banners inside the Work Area (not implemented yet; reserved).
-    var notificationMirrorEnabled: Bool
-    /// Open menu bar icon panels inside the Work Area (not implemented yet; reserved).
-    var panelMirrorEnabled: Bool
 
     var id: String {
         if let displayUUID, !displayUUID.isEmpty {
@@ -57,9 +53,7 @@ struct WorkAreaConfiguration: Codable, Hashable, Sendable, Identifiable {
         excludedApps: [String] = [],
         backgroundEnabled: Bool = false,
         backgroundColor: OverlayAccentColor = .workAreaBackgroundDefault,
-        systemBarEnabled: Bool = false,
-        notificationMirrorEnabled: Bool = false,
-        panelMirrorEnabled: Bool = true
+        systemBarEnabled: Bool = false
     ) {
         self.displayUUID = displayUUID?.uppercased()
         self.displayName = displayName
@@ -75,8 +69,6 @@ struct WorkAreaConfiguration: Codable, Hashable, Sendable, Identifiable {
         self.backgroundEnabled = backgroundEnabled
         self.backgroundColor = backgroundColor
         self.systemBarEnabled = systemBarEnabled
-        self.notificationMirrorEnabled = notificationMirrorEnabled
-        self.panelMirrorEnabled = panelMirrorEnabled
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -94,8 +86,6 @@ struct WorkAreaConfiguration: Codable, Hashable, Sendable, Identifiable {
         case backgroundEnabled
         case backgroundColor
         case systemBarEnabled
-        case notificationMirrorEnabled
-        case panelMirrorEnabled
     }
 
     init(from decoder: Decoder) throws {
@@ -123,8 +113,6 @@ struct WorkAreaConfiguration: Codable, Hashable, Sendable, Identifiable {
         backgroundEnabled = try container.decodeIfPresent(Bool.self, forKey: .backgroundEnabled) ?? false
         backgroundColor = try container.decodeIfPresent(OverlayAccentColor.self, forKey: .backgroundColor) ?? .workAreaBackgroundDefault
         systemBarEnabled = try container.decodeIfPresent(Bool.self, forKey: .systemBarEnabled) ?? false
-        notificationMirrorEnabled = try container.decodeIfPresent(Bool.self, forKey: .notificationMirrorEnabled) ?? false
-        panelMirrorEnabled = try container.decodeIfPresent(Bool.self, forKey: .panelMirrorEnabled) ?? true
     }
 
     var activeBackgroundColor: OverlayAccentColor? {

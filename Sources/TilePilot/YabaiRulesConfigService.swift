@@ -29,12 +29,9 @@ final class YabaiRulesConfigService: Sendable {
             let runtimeFallback = runtimeConfigAssignments(missingKeys: managed.missingRuntimeKeys(in: fileFallback))
             let policy = resolvePolicy(managed: managed, fileFallback: fileFallback, runtimeFallback: runtimeFallback)
             return YabaiConfigDocumentState(
-                filePath: Self.path,
                 fileExists: FileManager.default.fileExists(atPath: Self.path),
                 fullContent: content,
-                managedSectionBody: body ?? renderManagedBody(for: policy),
                 hasManagedSection: body != nil,
-                backups: store.backups(),
                 policy: policy
             )
         }

@@ -3,8 +3,6 @@ import Foundation
 final class ReleaseDefaultsService: @unchecked Sendable {
     static let currentProfileVersion = "v0.4.31-defaults.4"
 
-    private let fileManager = FileManager.default
-
     func currentProfile() -> ReleaseDefaultsProfile {
         ReleaseDefaultsProfile(
             profileVersion: Self.currentProfileVersion,
@@ -64,20 +62,6 @@ final class ReleaseDefaultsService: @unchecked Sendable {
         )
     }
 
-    func writeProfileSnapshotToDisk(_ profile: ReleaseDefaultsProfile) throws {
-        let directory = defaultsDirectoryURL()
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-
-        let data = try encoder.encode(profile)
-        let versionFile = directory.appendingPathComponent("release-defaults-\(profile.profileVersion).json")
-        let currentAlias = directory.appendingPathComponent("release-defaults-current.json")
-        try data.write(to: versionFile, options: .atomic)
-        try data.write(to: currentAlias, options: .atomic)
-    }
-
     func hasLegacyUserDefaultsFootprint(_ defaults: UserDefaults = .standard) -> Bool {
         let keys = [
             "TilePilot.windowLayoutTemplates",
@@ -107,11 +91,6 @@ final class ReleaseDefaultsService: @unchecked Sendable {
             "TilePilot.workAreas",
         ]
         return keys.contains { defaults.object(forKey: $0) != nil }
-    }
-
-    private func defaultsDirectoryURL() -> URL {
-        fileManager.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/TilePilot/Defaults", isDirectory: true)
     }
 }
 

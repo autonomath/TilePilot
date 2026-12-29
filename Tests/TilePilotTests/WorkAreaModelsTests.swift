@@ -169,7 +169,7 @@ final class WorkAreaModelsTests: XCTestCase {
                 floating: floating, hasAXReference: true, canMove: true, canResize: true,
                 title: "Note", role: "AXWindow", subrole: subrole,
                 focused: false, isVisible: true, isMinimized: false, isHidden: false,
-                source: .live, lastUpdatedAt: Date(), isNativeFullscreen: fullscreen
+                source: .live, isNativeFullscreen: fullscreen
             )
         }
         func candidate(_ window: WindowState, layout: String) -> Bool {
@@ -198,7 +198,7 @@ final class WorkAreaModelsTests: XCTestCase {
                 title: "Wire", role: hasAXReference ? "AXWindow" : "", subrole: hasAXReference ? "AXStandardWindow" : "",
                 focused: false, isVisible: true, isMinimized: false, isHidden: false,
                 hasWindowServerMatch: onScreen,
-                source: .live, lastUpdatedAt: Date()
+                source: .live
             )
         }
         func candidate(_ window: WindowState) -> Bool {

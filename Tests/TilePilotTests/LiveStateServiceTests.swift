@@ -68,8 +68,7 @@ final class LiveStateServiceTests: XCTestCase {
             tiling: tiling,
             appNames: names,
             displayNames: ["LAPTOP": "Built-in"],
-            ownPID: 999,
-            timestamp: .distantPast
+            ownPID: 999
         )
     }
 

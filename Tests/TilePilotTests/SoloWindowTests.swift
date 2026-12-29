@@ -12,7 +12,7 @@ final class SoloWindowTests: XCTestCase {
                     hasAXReference: true, canMove: true, canResize: false, title: "Document",
                     role: "AXWindow", subrole: subrole, focused: focused, isVisible: visible,
                     isMinimized: false, isHidden: false, hasWindowServerMatch: true,
-                    source: .live, lastUpdatedAt: Date(), isNativeFullscreen: fullscreen)
+                    source: .live, isNativeFullscreen: fullscreen)
     }
 
     func testCenterUsesOffsetWorkAreaAndNeverShrinks() {
@@ -63,7 +63,7 @@ final class SoloWindowTests: XCTestCase {
                     hasAXReference: false, canMove: false, canResize: false, title: "",
                     role: "", subrole: "", focused: false, isVisible: onScreen,
                     isMinimized: false, isHidden: false, hasWindowServerMatch: onScreen,
-                    source: .live, lastUpdatedAt: Date())
+                    source: .live)
     }
 
     func testWireWithoutYabaiFocusUsesTheFrontAppAndIgnoresPreviousAppFocus() {
@@ -131,20 +131,15 @@ final class SoloWindowTests: XCTestCase {
         XCTAssertFalse(settings.shouldPeek(with: .option))
     }
 
-    func testSettingsRoundTripResetAndLegacyProfiles() throws {
+    func testSettingsRoundTripAndReset() throws {
         let suite = "SoloWindowTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let custom = SoloWindowSettings(color: .tiledDefault, opacity: 0.65, allDisplays: true, peek: false, followFocus: false)
         custom.save(to: defaults)
         XCTAssertEqual(SoloWindowSettings.load(from: defaults), custom)
-        let reset = ReleaseDefaultsService().currentProfile().userState
-        reset.soloWindow.save(to: defaults)
+        ReleaseDefaultsService().currentProfile().userState.soloWindow.save(to: defaults)
         XCTAssertEqual(SoloWindowSettings.load(from: defaults), SoloWindowSettings())
-        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(reset)) as? [String: Any])
-        legacy.removeValue(forKey: "soloWindow")
-        let decoded = try JSONDecoder().decode(ReleaseDefaultsUserState.self, from: JSONSerialization.data(withJSONObject: legacy))
-        XCTAssertEqual(decoded.soloWindow, SoloWindowSettings())
     }
 
     @MainActor

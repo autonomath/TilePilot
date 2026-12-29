@@ -113,7 +113,7 @@ extension AppModel {
         scheduleWorkAreaApply(delayMilliseconds: 0)
     }
 
-    /// Development aid behind the experimental flag: writes a text description of each bar (layout,
+    /// Development aid: writes a text description of each bar (layout,
     /// menu titles, icon owners, capture state) to `/tmp/tilepilot-system-bar/status.txt`. No
     /// pixels are written.
     func writeSystemBarDiagnostics() {
@@ -194,7 +194,6 @@ extension AppModel {
             requests.append(
                 SystemBarController.BarRequest(
                     key: display.uuid?.uppercased() ?? "display-\(display.id)",
-                    layout: layout,
                     appKitFrame: WorkAreaGeometry.appKitRect(fromTopLeft: layout.bar, primaryScreenMaxY: primaryMaxY),
                     menuBarFrame: systemBarRealMenuBarFrame(for: display),
                     scale: systemBarScale
@@ -224,7 +223,6 @@ extension AppModel {
                 focused: false,
                 windowCount: 0,
                 source: .fallback,
-                lastUpdatedAt: Date(),
                 uuid: uuid
             )
         }

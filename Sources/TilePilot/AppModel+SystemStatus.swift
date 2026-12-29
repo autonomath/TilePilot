@@ -209,7 +209,7 @@ extension AppModel {
 
     var hasActiveKeepOnTopWindows: Bool {
         guard keepOnTopEnforcementEnabled else { return false }
-        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live, !snapshot.degraded else { return false }
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live else { return false }
         let activeSpace = activeSpaceIndex(in: snapshot)
         return snapshot.windows.contains { window in
             guard !window.isHidden && !window.isMinimized && window.isVisible else { return false }

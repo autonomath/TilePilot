@@ -1,6 +1,6 @@
 import Foundation
 
-struct ShortcutEntry: Identifiable, Codable, Sendable {
+struct ShortcutEntry: Identifiable, Sendable {
     static let managedFeatureMarkerPrefix = "# TILEPILOT_FEATURE "
 
     let id: UUID
@@ -20,7 +20,7 @@ struct ShortcutEntry: Identifiable, Codable, Sendable {
     }
 }
 
-enum DirectionalShortcutGroup: String, CaseIterable, Codable, Sendable {
+enum DirectionalShortcutGroup: String, CaseIterable, Sendable {
     case focusWindow
     case moveWindow
     case swapWindow
@@ -54,7 +54,7 @@ enum DirectionalShortcutGroup: String, CaseIterable, Codable, Sendable {
     }
 }
 
-enum DirectionalShortcutDirection: String, CaseIterable, Codable, Sendable {
+enum DirectionalShortcutDirection: String, CaseIterable, Sendable {
     case up
     case left
     case down
@@ -99,7 +99,7 @@ struct DirectionalShortcutBinding: Identifiable, Sendable {
 }
 
 /// The categories in Actions & Shortcuts, in the order they appear.
-enum UnifiedControlGroup: String, CaseIterable, Codable, Sendable {
+enum UnifiedControlGroup: String, CaseIterable, Sendable {
     case soloWindow
     case tilingLayout
     case focusedWindow
@@ -207,7 +207,7 @@ struct UnifiedControlRow: Identifiable, Sendable {
     let featureID: FeatureControlID?
 }
 
-struct FeatureControlID: RawRepresentable, Hashable, Codable, Sendable, Identifiable, ExpressibleByStringLiteral {
+struct FeatureControlID: RawRepresentable, Hashable, Sendable, Identifiable, ExpressibleByStringLiteral {
     let rawValue: String
 
     init(rawValue: String) {
@@ -221,7 +221,7 @@ struct FeatureControlID: RawRepresentable, Hashable, Codable, Sendable, Identifi
     var id: String { rawValue }
 }
 
-enum FeatureCapabilityGate: String, Codable, Sendable {
+enum FeatureCapabilityGate: String, Sendable {
     case none
     case windowControl
 }

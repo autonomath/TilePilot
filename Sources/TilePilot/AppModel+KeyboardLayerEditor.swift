@@ -141,7 +141,6 @@ extension AppModel {
     func keyboardLayerPickerItems(installedApps: [KeyboardLayerApp], appleShortcuts: [String]) -> [KeyboardLayerPickerItem] {
         KeyboardLayerActionCatalog.items(
             features: featureDefinitions
-                .filter { !$0.isExperimental }
                 .map { KeyboardLayerActionCatalog.Feature(id: $0.id.rawValue, title: $0.title, group: $0.group) },
             runningApps: keyboardLayerRunningApps,
             installedApps: installedApps,

@@ -6,7 +6,7 @@ enum OverviewPreviewBuilder {
         snapshot: LiveStateSnapshot,
         isExcluded: (WindowState) -> Bool
     ) -> [OverviewDisplayPreview] {
-        guard snapshot.source == .live, !snapshot.degraded else { return [] }
+        guard snapshot.source == .live else { return [] }
 
         let sortedDisplays = OverviewDisplayOrdering.verticallyOrdered(snapshot.displays)
         let windows = snapshot.windows.filter { window in
@@ -39,7 +39,6 @@ enum OverviewPreviewBuilder {
                     )
                     return OverviewDesktopPreview(
                         id: "display-\(display.id)-desktop-\(space.index)",
-                        displayID: display.id,
                         desktopIndex: space.index,
                         focused: space.focused,
                         visible: space.visible,

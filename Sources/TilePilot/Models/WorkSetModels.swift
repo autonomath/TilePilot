@@ -237,7 +237,6 @@ private extension String {
 
 struct WorkSetBackdropPresentation: Equatable, Sendable {
     let workSetID: UUID
-    let scopeKey: WorkSetScopeKey
     let display: DisplayState
     let color: OverlayAccentColor
     let anchorWindow: WindowState?

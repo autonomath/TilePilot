@@ -301,7 +301,6 @@ extension AppModel {
             dismissedWorkSetBackdropIDsByScope.removeValue(forKey: workSet.scopeKey)
         }
         if removedActiveTiledWorkSet {
-            savedWindowFramesBeforeTiledWorkSetByScope.removeValue(forKey: workSet.scopeKey)
         }
         persistActiveWorkSetIDsByScope()
         persistWorkSets()
@@ -551,8 +550,7 @@ extension AppModel {
 
     func rebuildWorkSetRuntimeCaches(using snapshot: LiveStateSnapshot?, contentSignature: String? = nil) {
         guard let snapshot,
-              snapshot.source == .live,
-              !snapshot.degraded else {
+              snapshot.source == .live else {
             clearWorkSetRuntimeCaches()
             return
         }
@@ -622,8 +620,7 @@ extension AppModel {
 
     private func workSetAssignableWindow(windowID: Int?, reportErrors: Bool = true) -> WindowState? {
         guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot,
-              snapshot.source == .live,
-              !snapshot.degraded else {
+              snapshot.source == .live else {
             if reportErrors {
                 lastErrorMessage = "Current desktop data is unavailable right now."
                 lastActionMessage = nil
@@ -722,7 +719,6 @@ extension AppModel {
     func reconcileWorkSetScopesIfNeeded(using snapshot: LiveStateSnapshot?, contentSignature: String? = nil) -> Bool {
         guard let snapshot,
               snapshot.source == .live,
-              !snapshot.degraded,
               !workSets.isEmpty else {
             lastWorkSetScopeReconciliationSignature = nil
             return false
@@ -922,19 +918,10 @@ extension AppModel {
             dismissedWorkSetBackdropIDsByScope[newScopeKey] = dismissedBackdropID
         }
         if let backdropPresentation = workSetBackdropPresentations.removeValue(forKey: oldScopeKey) {
-            workSetBackdropPresentations[newScopeKey] = WorkSetBackdropPresentation(
-                workSetID: backdropPresentation.workSetID,
-                scopeKey: newScopeKey,
-                display: backdropPresentation.display,
-                color: backdropPresentation.color,
-                anchorWindow: backdropPresentation.anchorWindow
-            )
+            workSetBackdropPresentations[newScopeKey] = backdropPresentation
         }
         if let savedLayout = savedDesktopLayoutBeforeTiledWorkSetByScope.removeValue(forKey: oldScopeKey) {
             savedDesktopLayoutBeforeTiledWorkSetByScope[newScopeKey] = savedLayout
-        }
-        if let savedFrames = savedWindowFramesBeforeTiledWorkSetByScope.removeValue(forKey: oldScopeKey) {
-            savedWindowFramesBeforeTiledWorkSetByScope[newScopeKey] = savedFrames
         }
     }
 
@@ -1085,7 +1072,6 @@ extension AppModel {
         }
         workSetBackdropPresentations[workSet.scopeKey] = WorkSetBackdropPresentation(
             workSetID: workSet.id,
-            scopeKey: workSet.scopeKey,
             display: display,
             color: workSet.backdropColor,
             anchorWindow: anchorWindow
@@ -1100,7 +1086,6 @@ extension AppModel {
     ) {
         recentWindowTilerBackdropPresentations[scopeKey] = WorkSetBackdropPresentation(
             workSetID: UUID(),
-            scopeKey: scopeKey,
             display: display,
             color: color,
             anchorWindow: workSetBackdropAnchorWindow(
@@ -1136,8 +1121,7 @@ extension AppModel {
     func workSetBackdropAnchorWindow(scopeKey: WorkSetScopeKey, excluding activeWindowIDs: Set<Int>) -> WindowState? {
         let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         guard let snapshot,
-              snapshot.source == .live,
-              !snapshot.degraded else {
+              snapshot.source == .live else {
             return nil
         }
 

@@ -92,10 +92,8 @@ func normalizedAppVersionString(from rawValue: String) -> String? {
 struct AppUpdateReleaseInfo: Codable, Equatable, Sendable {
     let tagName: String
     let version: String
-    let releaseName: String?
     let releaseURL: URL
     let publishedAt: Date?
-    let body: String?
 }
 
 enum AppUpdateStatus: Equatable, Sendable {

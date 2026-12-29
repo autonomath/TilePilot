@@ -265,8 +265,6 @@ final class RecentWindowGridPlannerTests: XCTestCase {
             title: title,
             focused: false,
             floating: true,
-            canAutoTile: true,
-            canFloatingGrid: true,
             frame: frame,
             frontToBackOrder: frontToBackOrder
         )

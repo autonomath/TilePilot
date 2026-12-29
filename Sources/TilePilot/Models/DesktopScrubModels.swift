@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-enum DesktopScrubModifier: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+enum DesktopScrubModifier: String, CaseIterable, Sendable, Hashable, Identifiable {
     case shift
     case control
     case option
@@ -58,24 +58,14 @@ enum DesktopScrubModifier: String, Codable, CaseIterable, Sendable, Hashable, Id
         }
     }
 
-    static func from(flags: NSEvent.ModifierFlags) -> [DesktopScrubModifier] {
-        allCases.filter { flags.contains($0.modifierFlag) }
-    }
-
     static func symbolsText(for modifiers: [DesktopScrubModifier]) -> String {
         let normalized = normalize(modifiers)
         guard !normalized.isEmpty else { return "None" }
         return normalized.map(\.symbol).joined(separator: " ")
     }
-
-    static func wordsText(for modifiers: [DesktopScrubModifier]) -> String {
-        let normalized = normalize(modifiers)
-        guard !normalized.isEmpty else { return "no trigger keys" }
-        return normalized.map(\.displayName).joined(separator: " + ")
-    }
 }
 
-enum DesktopScrubCharacterKey: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+enum DesktopScrubCharacterKey: String, CaseIterable, Sendable, Hashable, Identifiable {
     case none
     case a, b, c, d, e, f, g, h, i, j, k, l, m
     case n, o, p, q, r, s, t, u, v, w, x, y, z
@@ -143,97 +133,6 @@ enum DesktopScrubCharacterKey: String, Codable, CaseIterable, Sendable, Hashable
         case .seven: return 26
         case .eight: return 28
         case .nine: return 25
-        }
-    }
-
-    static func from(keyCode: Int64) -> DesktopScrubCharacterKey? {
-        switch keyCode {
-        case 0: return .a
-        case 11: return .b
-        case 8: return .c
-        case 2: return .d
-        case 14: return .e
-        case 3: return .f
-        case 5: return .g
-        case 4: return .h
-        case 34: return .i
-        case 38: return .j
-        case 40: return .k
-        case 37: return .l
-        case 46: return .m
-        case 45: return .n
-        case 31: return .o
-        case 35: return .p
-        case 12: return .q
-        case 15: return .r
-        case 1: return .s
-        case 17: return .t
-        case 32: return .u
-        case 9: return .v
-        case 13: return .w
-        case 7: return .x
-        case 16: return .y
-        case 6: return .z
-        case 29: return .zero
-        case 18: return .one
-        case 19: return .two
-        case 20: return .three
-        case 21: return .four
-        case 23: return .five
-        case 22: return .six
-        case 26: return .seven
-        case 28: return .eight
-        case 25: return .nine
-        default: return nil
-        }
-    }
-
-    static func from(eventCharacters: String?) -> DesktopScrubCharacterKey? {
-        guard let normalized = eventCharacters?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased(),
-              normalized.count == 1 else {
-            return nil
-        }
-
-        switch normalized {
-        case "a": return .a
-        case "b": return .b
-        case "c": return .c
-        case "d": return .d
-        case "e": return .e
-        case "f": return .f
-        case "g": return .g
-        case "h": return .h
-        case "i": return .i
-        case "j": return .j
-        case "k": return .k
-        case "l": return .l
-        case "m": return .m
-        case "n": return .n
-        case "o": return .o
-        case "p": return .p
-        case "q": return .q
-        case "r": return .r
-        case "s": return .s
-        case "t": return .t
-        case "u": return .u
-        case "v": return .v
-        case "w": return .w
-        case "x": return .x
-        case "y": return .y
-        case "z": return .z
-        case "0": return .zero
-        case "1": return .one
-        case "2": return .two
-        case "3": return .three
-        case "4": return .four
-        case "5": return .five
-        case "6": return .six
-        case "7": return .seven
-        case "8": return .eight
-        case "9": return .nine
-        default: return nil
         }
     }
 }

@@ -49,7 +49,7 @@ struct NowDashboardView: View {
                                 desktopPreviewCard(scrollProxy: scrollProxy)
                                 windowMapCard
                             } else {
-                                degradedBanner(reason: snapshot.degradedReason ?? "TilePilot can’t read your desktops right now.")
+                                degradedBanner(reason: snapshot.lastErrorMessage ?? "TilePilot can’t read your desktops right now.")
                                 fallbackMapCard(snapshot)
                             }
                         } else {

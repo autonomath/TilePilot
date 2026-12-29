@@ -1,36 +1,18 @@
 import AppKit
 import SwiftUI
 
-enum TilePilotTab: Hashable {
+/// In the order the tab bar shows them.
+enum TilePilotTab: CaseIterable {
     case now
-    case templates
-    case workSets
-    case appearance
     case windowBehavior
     case workArea
     case actions
-    case shortcuts
     case keyboardLayers
-    case system
-    // legacy route-only cases (mapped to .system)
+    case templates
+    case workSets
+    case appearance
     case files
-    case config
-    case health
-    case setup
-    case logs
-
-    static let visibleTabs: [TilePilotTab] = [
-        .now,
-        .windowBehavior,
-        .workArea,
-        .actions,
-        .keyboardLayers,
-        .templates,
-        .workSets,
-        .appearance,
-        .files,
-        .system
-    ]
+    case system
 
     var title: String {
         switch self {
@@ -46,49 +28,23 @@ enum TilePilotTab: Hashable {
             return "Behaviors"
         case .workArea:
             return "Work Area"
-        case .actions, .shortcuts:
+        case .actions:
             return "Actions & Shortcuts"
         case .keyboardLayers:
             return "Keyboard Layers"
-        case .system, .config, .health, .setup, .logs:
+        case .system:
             return "System"
         case .files:
             return "Config Files"
         }
     }
 
-    var canonicalVisibleTab: TilePilotTab {
-        switch self {
-        case .shortcuts:
-            return .actions
-        case .config, .health, .setup, .logs:
-            return .system
-        default:
-            return self
-        }
+    /// The tab this many places to the right, or the last one that way.
+    func moved(by offset: Int) -> TilePilotTab {
+        let tabs = Self.allCases
+        let index = (tabs.firstIndex(of: self) ?? 0) + offset
+        return tabs[min(max(index, 0), tabs.count - 1)]
     }
-
-    static func adjacentVisibleTab(
-        from tab: TilePilotTab,
-        moving direction: TilePilotTabNavigationDirection
-    ) -> TilePilotTab {
-        let canonicalTab = tab.canonicalVisibleTab
-        guard let currentIndex = visibleTabs.firstIndex(of: canonicalTab) else {
-            return visibleTabs.first ?? .now
-        }
-
-        switch direction {
-        case .previous:
-            return visibleTabs[max(visibleTabs.startIndex, currentIndex - 1)]
-        case .next:
-            return visibleTabs[min(visibleTabs.index(before: visibleTabs.endIndex), currentIndex + 1)]
-        }
-    }
-}
-
-enum TilePilotTabNavigationDirection {
-    case previous
-    case next
 }
 
 @main
@@ -130,7 +86,7 @@ struct TilePilotRootView: View {
         .environment(\.controlActiveState, .key)
         .onChange(of: model.requestedTilePilotTab) { newValue in
             if let newValue {
-                selectedTab = newValue.canonicalVisibleTab
+                selectedTab = newValue
                 model.currentVisibleTab = selectedTab
                 model.publishLatestLiveStateForCurrentTab(force: true)
                 _ = model.consumeRequestedTilePilotTab()
@@ -145,7 +101,7 @@ struct TilePilotRootView: View {
         }
         .task {
             if !hasAppliedInitialTabSelection {
-                selectedTab = (model.consumeShouldStartOnSetupTab() ? TilePilotTab.system : model.currentVisibleTab).canonicalVisibleTab
+                selectedTab = model.consumeShouldStartOnSetupTab() ? .system : model.currentVisibleTab
                 hasAppliedInitialTabSelection = true
             }
             model.currentVisibleTab = selectedTab
@@ -171,15 +127,15 @@ struct TilePilotRootView: View {
 
     @ViewBuilder
     private var selectedTabContent: some View {
-        switch selectedTab.canonicalVisibleTab {
+        switch selectedTab {
         case .now:
             NowDashboardView()
         case .windowBehavior:
             WindowBehaviorDashboardView()
         case .workArea:
             WorkAreaDashboardView()
-        case .actions, .shortcuts:
-            UnifiedControlsDashboardView()
+        case .actions:
+            ShortcutsDashboardView()
         case .keyboardLayers:
             ScrollView {
                 KeyboardLayersCard()
@@ -194,7 +150,7 @@ struct TilePilotRootView: View {
             AppearanceDashboardView()
         case .files:
             FilesDashboardView()
-        case .system, .config, .health, .setup, .logs:
+        case .system:
             SystemDashboardView()
         }
     }
@@ -208,8 +164,8 @@ struct TilePilotTabStrip: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(Array(TilePilotTab.visibleTabs.enumerated()), id: \.element) { index, tab in
-                if index > TilePilotTab.visibleTabs.startIndex {
+            ForEach(TilePilotTab.allCases, id: \.self) { tab in
+                if tab != TilePilotTab.allCases.first {
                     Rectangle()
                         .fill(Color(NSColor.separatorColor).opacity(0.75))
                         .frame(width: 1, height: 12)
@@ -236,7 +192,7 @@ struct TilePilotTabStrip: View {
     }
 
     private func tabButton(for tab: TilePilotTab) -> some View {
-        let isSelected = selection.canonicalVisibleTab == tab
+        let isSelected = selection == tab
 
         return Button {
             selection = tab
@@ -264,18 +220,12 @@ struct TilePilotTabStrip: View {
         .onMoveCommand { direction in
             switch direction {
             case .left:
-                selection = TilePilotTab.adjacentVisibleTab(from: selection, moving: .previous)
+                selection = selection.moved(by: -1)
             case .right:
-                selection = TilePilotTab.adjacentVisibleTab(from: selection, moving: .next)
+                selection = selection.moved(by: 1)
             default:
                 break
             }
         }
-    }
-}
-
-struct UnifiedControlsDashboardView: View {
-    var body: some View {
-        ShortcutsDashboardView()
     }
 }

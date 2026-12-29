@@ -21,8 +21,6 @@ struct MegamapCaptureRecord: Sendable, Equatable {
 
 struct MegamapDesktopSection: Identifiable, Sendable, Equatable {
     let id: String
-    let displayID: Int
-    let displayName: String
     let displayAspectRatio: Double
     let displayFrameX: Double
     let displayFrameY: Double
@@ -30,8 +28,6 @@ struct MegamapDesktopSection: Identifiable, Sendable, Equatable {
     let displayFrameH: Double
     let desktopIndex: Int
     let focused: Bool
-    let visible: Bool
-    let tilingEnabled: Bool?
     let contentMode: MegamapDesktopContentMode
     let screenshotPath: String?
     let screenshotCropX: Double
@@ -40,7 +36,6 @@ struct MegamapDesktopSection: Identifiable, Sendable, Equatable {
     let screenshotCropH: Double
     let capturedAt: Date?
     let fallbackPreview: OverviewDesktopPreview?
-    let message: String?
 }
 
 struct MegamapDisplaySection: Identifiable, Sendable, Equatable {

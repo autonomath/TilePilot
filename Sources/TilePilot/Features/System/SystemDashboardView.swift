@@ -30,13 +30,13 @@ struct SystemDashboardView: View {
                     await model.refreshDoctor()
                 }
                 model.publishRuntimeDiagnosticsIfNeeded(force: true)
-                applyRequestedSectionIfNeeded()
+                showCommandLogIfRequested()
             }
             .onAppear {
                 model.publishRuntimeDiagnosticsIfNeeded(force: true)
             }
-            .onChange(of: model.requestedSystemPanelSection) { _ in
-                applyRequestedSectionIfNeeded()
+            .onChange(of: model.isCommandLogRequested) { _ in
+                showCommandLogIfRequested()
             }
             .alert("Restore All Default Settings?", isPresented: $showResetDefaultsConfirm) {
                 Button("Cancel", role: .cancel) {}
@@ -464,17 +464,7 @@ struct SystemDashboardView: View {
         }
     }
 
-    private func applyRequestedSectionIfNeeded() {
-        guard let section = model.consumeRequestedSystemPanelSection() else { return }
-        switch section {
-        case .essentials:
-            showEssentialDetails = true
-        case .files:
-            model.requestOpenTilePilotTab(.files)
-        case .managedConfig:
-            showManagedShortcuts = true
-        case .diagnostics:
-            showCommandLog = true
-        }
+    private func showCommandLogIfRequested() {
+        if model.consumeCommandLogRequest() { showCommandLog = true }
     }
 }

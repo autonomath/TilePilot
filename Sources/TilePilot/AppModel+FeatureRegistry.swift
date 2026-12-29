@@ -14,7 +14,6 @@ extension AppModel {
         let matchAllCommandMatchers: Bool
         let preferredCommand: String?
         let actionID: TilePilotActionID?
-        let isExperimental: Bool
         /// The title inside its own category, where the heading already says Templates or Work Sets.
         var shortTitle: String? = nil
     }
@@ -42,8 +41,7 @@ extension AppModel {
                 ],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("screen.set-floating-all-visible"),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "screen.set-tiled-all-visible",
@@ -58,8 +56,7 @@ extension AppModel {
                 ],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("screen.set-tiled-all-visible"),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "screen.bring-floating-front",
@@ -73,8 +70,7 @@ extension AppModel {
                 ],
                 matchAllCommandMatchers: false,
                 preferredCommand: "/usr/bin/open -g \"tilepilot://feature/screen.bring-floating-front\"",
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "screen.current-desktop-tiling-on",
@@ -85,8 +81,7 @@ extension AppModel {
                 commandMatchers: ["yabai -m space --layout bsp"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m space --layout bsp",
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "screen.current-desktop-tiling-off",
@@ -97,8 +92,7 @@ extension AppModel {
                 commandMatchers: ["yabai -m space --layout float"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m space --layout float",
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "screen.grid-floating",
@@ -116,8 +110,7 @@ extension AppModel {
                 ],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("screen.grid-floating"),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "screen.grid-auto-tiled",
@@ -133,8 +126,7 @@ extension AppModel {
                 ],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("screen.grid-auto-tiled"),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "screen.pick-windows-to-tile",
@@ -145,8 +137,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL("screen.pick-windows-to-tile")],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("screen.pick-windows-to-tile"),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "screen.layout-bsp-balance",
@@ -157,8 +148,7 @@ extension AppModel {
                 commandMatchers: ["yabai -m space --layout bsp", "yabai -m space --balance"],
                 matchAllCommandMatchers: true,
                 preferredCommand: "yabai -m space --layout bsp; yabai -m space --balance",
-                actionID: .layoutBSPAndBalance,
-                isExperimental: false
+                actionID: .layoutBSPAndBalance
             ),
             FeatureDefinition(
                 id: "screen.balance-current-desktop",
@@ -169,8 +159,7 @@ extension AppModel {
                 commandMatchers: ["yabai -m space --balance"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m space --balance",
-                actionID: .balanceSpace,
-                isExperimental: false
+                actionID: .balanceSpace
             ),
             FeatureDefinition(
                 id: "action.layout-stack",
@@ -181,8 +170,7 @@ extension AppModel {
                 commandMatchers: ["yabai -m space --layout stack"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m space --layout stack",
-                actionID: .layoutStack,
-                isExperimental: false
+                actionID: .layoutStack
             ),
             FeatureDefinition(
                 id: "screen.rotate-layout",
@@ -197,8 +185,7 @@ extension AppModel {
                 ],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m space --rotate 90",
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "action.toggle-float",
@@ -209,8 +196,7 @@ extension AppModel {
                 commandMatchers: ["yabai -m window --toggle float"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m window --toggle float",
-                actionID: .toggleFloat,
-                isExperimental: false
+                actionID: .toggleFloat
             ),
             FeatureDefinition(
                 id: "app.open-tilepilot",
@@ -225,8 +211,7 @@ extension AppModel {
                 ],
                 matchAllCommandMatchers: false,
                 preferredCommand: "/usr/bin/open -a \"TilePilot\"",
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "app.open-megamap",
@@ -237,8 +222,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL("app.open-megamap")],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("app.open-megamap"),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: Self.workAreaFillFeatureID,
@@ -249,8 +233,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL(Self.workAreaFillFeatureID)],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand(Self.workAreaFillFeatureID),
-                actionID: .fillWorkArea,
-                isExperimental: false
+                actionID: .fillWorkArea
             ),
             FeatureDefinition(
                 id: Self.workAreaToggleFeatureID,
@@ -261,8 +244,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL(Self.workAreaToggleFeatureID)],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand(Self.workAreaToggleFeatureID),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "app.run-guided-setup",
@@ -273,8 +255,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL("app.run-guided-setup")],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("app.run-guided-setup"),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: Self.holdToMoveToggleFeatureID,
@@ -285,8 +266,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL(Self.holdToMoveToggleFeatureID)],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand(Self.holdToMoveToggleFeatureID),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: Self.changeShortcutFeatureID,
@@ -297,8 +277,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL(Self.changeShortcutFeatureID)],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand(Self.changeShortcutFeatureID),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "app.refresh-megamap",
@@ -309,8 +288,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL("app.refresh-megamap")],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("app.refresh-megamap"),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "app.keep-on-top-when-floating",
@@ -321,8 +299,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL("app.keep-on-top-when-floating")],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("app.keep-on-top-when-floating"),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "app.never-auto-tile",
@@ -333,8 +310,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL("app.never-auto-tile")],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("app.never-auto-tile"),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: Self.soloWindowFeatureID,
@@ -345,8 +321,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL(Self.soloWindowFeatureID)],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand(Self.soloWindowFeatureID),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             ),
             FeatureDefinition(
                 id: "action.focus-left",
@@ -357,8 +332,7 @@ extension AppModel {
                 commandMatchers: ["yabai -m window --focus west"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m window --focus west || " + tilePilotFeatureCommand("action.focus-left"),
-                actionID: .focusWest,
-                isExperimental: false
+                actionID: .focusWest
             ),
             FeatureDefinition(
                 id: "action.focus-right",
@@ -369,8 +343,7 @@ extension AppModel {
                 commandMatchers: ["yabai -m window --focus east"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m window --focus east || " + tilePilotFeatureCommand("action.focus-right"),
-                actionID: .focusEast,
-                isExperimental: false
+                actionID: .focusEast
             ),
             FeatureDefinition(
                 id: "action.focus-up",
@@ -381,8 +354,7 @@ extension AppModel {
                 commandMatchers: ["yabai -m window --focus north"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m window --focus north || " + tilePilotFeatureCommand("action.focus-up"),
-                actionID: .focusNorth,
-                isExperimental: false
+                actionID: .focusNorth
             ),
             FeatureDefinition(
                 id: "action.focus-down",
@@ -393,8 +365,7 @@ extension AppModel {
                 commandMatchers: ["yabai -m window --focus south"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m window --focus south || " + tilePilotFeatureCommand("action.focus-down"),
-                actionID: .focusSouth,
-                isExperimental: false
+                actionID: .focusSouth
             ),
         ]
         definitions.append(
@@ -407,8 +378,7 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL(Self.cycleWorkSetsFeatureID)],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand(Self.cycleWorkSetsFeatureID),
-                actionID: nil,
-                isExperimental: false
+                actionID: nil
             )
         )
         definitions.append(contentsOf: windowLayoutTemplates.map(templateFeatureDefinition))
@@ -429,7 +399,6 @@ extension AppModel {
             matchAllCommandMatchers: false,
             preferredCommand: tilePilotFeatureCommand(featureID),
             actionID: nil,
-            isExperimental: false,
             shortTitle: template.name
         )
     }
@@ -455,7 +424,6 @@ extension AppModel {
             matchAllCommandMatchers: false,
             preferredCommand: tilePilotFeatureCommand(featureID),
             actionID: nil,
-            isExperimental: false,
             shortTitle: "Activate \(workSet.name)"
         )
     }
@@ -472,7 +440,6 @@ extension AppModel {
             matchAllCommandMatchers: false,
             preferredCommand: tilePilotFeatureCommand(featureID),
             actionID: nil,
-            isExperimental: false,
             shortTitle: "Add Window to \(workSet.name)"
         )
     }

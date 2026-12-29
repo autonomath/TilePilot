@@ -4,8 +4,6 @@ struct TilePilotActionMeta: Sendable {
     let title: String
     let subtitle: String
     let category: String
-    let requiresLiveState: Bool
-    let disableInDegradedMode: Bool
 }
 
 enum TilePilotActionCatalog {
@@ -15,81 +13,55 @@ enum TilePilotActionCatalog {
             return .init(
                 title: "Rebalance Tile Sizes",
                 subtitle: "Redistribute space so tiled windows on this desktop are closer in size",
-                category: "Layouts",
-                requiresLiveState: true,
-                disableInDegradedMode: true
+                category: "Layouts"
             )
         case .layoutBSPAndBalance:
             return .init(
                 title: "Desktop Tiling On & Rebalance",
                 subtitle: "Turn on tiled layout for this desktop and rebalance existing tiles",
-                category: "Layouts",
-                requiresLiveState: true,
-                disableInDegradedMode: true
+                category: "Layouts"
             )
         case .layoutStack:
             return .init(
                 title: "Stack Layout",
                 subtitle: "Show windows in a stack layout on the current desktop",
-                category: "Layouts",
-                requiresLiveState: true,
-                disableInDegradedMode: true
+                category: "Layouts"
             )
         case .toggleFloat:
             return .init(
                 title: "Toggle Floating/Tiled",
                 subtitle: "Switch the focused window between floating and tiled",
-                category: "Window",
-                requiresLiveState: true,
-                disableInDegradedMode: false
+                category: "Window"
             )
         case .focusWest:
             return .init(
                 title: "Focus Left",
                 subtitle: "Move focus to the window on the left",
-                category: "Focus",
-                requiresLiveState: true,
-                disableInDegradedMode: false
+                category: "Focus"
             )
         case .focusEast:
             return .init(
                 title: "Focus Right",
                 subtitle: "Move focus to the window on the right",
-                category: "Focus",
-                requiresLiveState: true,
-                disableInDegradedMode: false
+                category: "Focus"
             )
         case .focusNorth:
             return .init(
                 title: "Focus Up",
                 subtitle: "Move focus to the window above",
-                category: "Focus",
-                requiresLiveState: true,
-                disableInDegradedMode: false
+                category: "Focus"
             )
         case .focusSouth:
             return .init(
                 title: "Focus Down",
                 subtitle: "Move focus to the window below",
-                category: "Focus",
-                requiresLiveState: true,
-                disableInDegradedMode: false
+                category: "Focus"
             )
         case .fillWorkArea:
             return .init(
                 title: "Fill Work Area",
                 subtitle: "Resize the focused floating window to fill the Work Area on its display",
-                category: "Window",
-                requiresLiveState: true,
-                disableInDegradedMode: false
-            )
-        case .browserReliefPlaceholder:
-            return .init(
-                title: "Browser Relief",
-                subtitle: "Planned helper workflow",
-                category: "Layouts",
-                requiresLiveState: false,
-                disableInDegradedMode: true
+                category: "Window"
             )
         }
     }
@@ -106,7 +78,7 @@ enum TilePilotActionCatalog {
         case .focusNorth: return [["window", "--focus", "north"]]
         case .focusSouth: return [["window", "--focus", "south"]]
         // Fill runs in AppModel because it needs live geometry and verification.
-        case .fillWorkArea, .browserReliefPlaceholder: return []
+        case .fillWorkArea: return []
         }
     }
 

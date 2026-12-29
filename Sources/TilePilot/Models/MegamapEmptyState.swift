@@ -11,7 +11,7 @@ enum MegamapEmptyState: Equatable {
             self = .loading
             return
         }
-        guard snapshot.source == .live, !snapshot.degraded else {
+        guard snapshot.source == .live else {
             self = .desktopDataUnavailable
             return
         }

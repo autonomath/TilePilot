@@ -284,7 +284,7 @@ final class ManagedHelperService: @unchecked Sendable {
             .init("/bin/launchctl", ["bootout", "\(launchctlDomain())/\(helper.launchAgentLabel)"], timeout: 3.0)
         )
         try? FileManager.default.removeItem(at: launchAgentURL(for: helper))
-        return [makeLog(from: result)]
+        return [CommandLogEntry(result)]
     }
 
     func hasLaunchAgent(for helper: ManagedHelperKind) -> Bool {
@@ -338,7 +338,7 @@ final class ManagedHelperService: @unchecked Sendable {
     func removeOldShortcutHelper() async -> [CommandLogEntry] {
         let program = managedHelperURL(for: .shortcutListener)
         var logs = await stopManagedService(.shortcutListener)
-        logs.append(makeLog(from: await runner.run(.init("/usr/bin/pkill", ["-f", program.path], timeout: 2.0))))
+        logs.append(CommandLogEntry(await runner.run(.init("/usr/bin/pkill", ["-f", program.path], timeout: 2.0))))
         for url in [program, helperOutputLogURL(for: .shortcutListener), helperErrorLogURL(for: .shortcutListener)] {
             try? FileManager.default.removeItem(at: url)
         }
@@ -359,7 +359,7 @@ final class ManagedHelperService: @unchecked Sendable {
         if result.isSuccess {
             let version = cleanedLine(from: result.stdout) ?? "Detected"
             let source = sourceLabel(for: helper)
-            let item = SetupCheckItem(id: "\(helper.rawValue)-binary", title: helper.displayName, state: .installed, detail: "\(version) (\(source))")
+            let item = SetupCheckItem(id: "\(helper.rawValue)-binary", state: .installed, detail: "\(version) (\(source))")
             let usage = resolvedHelperURL(for: helper).map { url in
                 HelperBinaryUsage(
                     helper: helper,
@@ -373,7 +373,7 @@ final class ManagedHelperService: @unchecked Sendable {
             }
             return (item, usage)
         }
-        return (SetupCheckItem(id: "\(helper.rawValue)-binary", title: helper.displayName, state: .missing, detail: "\(helper.displayName) is not installed yet."), nil)
+        return (SetupCheckItem(id: "\(helper.rawValue)-binary", state: .missing, detail: "\(helper.displayName) is not installed yet."), nil)
     }
 
     func serviceStatusItem(for helper: ManagedHelperKind) async -> SetupCheckItem {
@@ -383,20 +383,19 @@ final class ManagedHelperService: @unchecked Sendable {
         let hasManagedBinary = FileManager.default.isExecutableFile(atPath: managedHelperURL(for: helper).path)
         if processResult.isSuccess {
             let detail = hasLaunchAgent ? "Running from TilePilot-managed LaunchAgent." : "Running from an external install."
-            return SetupCheckItem(id: "helper-service-\(helper.rawValue)", title: "\(helper.displayName) service", state: .installed, detail: detail)
+            return SetupCheckItem(id: "helper-service-\(helper.rawValue)", state: .installed, detail: detail)
         }
         if hasLaunchAgent {
-            return SetupCheckItem(id: "helper-service-\(helper.rawValue)", title: "\(helper.displayName) service", state: .warning, detail: "Installed but not running.")
+            return SetupCheckItem(id: "helper-service-\(helper.rawValue)", state: .warning, detail: "Installed but not running.")
         }
         if hasManagedBinary {
             return SetupCheckItem(
                 id: "helper-service-\(helper.rawValue)",
-                title: "\(helper.displayName) service",
                 state: .warning,
                 detail: "Installed by TilePilot but not started yet. Start it when you are ready for any macOS permission prompt."
             )
         }
-        return SetupCheckItem(id: "helper-service-\(helper.rawValue)", title: "\(helper.displayName) service", state: .missing, detail: "Not running yet.")
+        return SetupCheckItem(id: "helper-service-\(helper.rawValue)", state: .missing, detail: "Not running yet.")
     }
 
     func bundledHelpersAvailable(bundle: Bundle = .main) -> Bool {
@@ -478,7 +477,7 @@ final class ManagedHelperService: @unchecked Sendable {
         var logs: [CommandLogEntry] = []
         for helper in helpers {
             let result = await startManagedServiceIfStopped(helper)
-            logs.append(makeLog(from: result))
+            logs.append(CommandLogEntry(result))
             guard result.isSuccess else {
                 let fullStart = await startManagedServices(helpers)
                 return ManagedHelperOperationResult(
@@ -524,7 +523,7 @@ final class ManagedHelperService: @unchecked Sendable {
             let result = await runner.run(
                 .init("/bin/launchctl", ["bootout", "\(domain)/\(helper.launchAgentLabel)"], timeout: 2.0)
             )
-            logs.append(makeLog(from: result))
+            logs.append(CommandLogEntry(result))
             try? FileManager.default.removeItem(at: plistURL)
         }
 
@@ -688,7 +687,7 @@ final class ManagedHelperService: @unchecked Sendable {
             for arguments in argumentSets {
                 let command = ShellCommand("/bin/launchctl", arguments, timeout: 2.0)
                 let result = await runner.run(command)
-                logs.append(makeLog(from: result))
+                logs.append(CommandLogEntry(result))
                 if arguments.first == "bootstrap", !result.isSuccess {
                     servicesBootstrapped = false
                 }
@@ -760,15 +759,15 @@ final class ManagedHelperService: @unchecked Sendable {
         for install in installs {
             if install.source == .homebrew {
                 let brewStop = await runner.run(.init("/usr/bin/env", ["brew", "services", "stop", install.helper.executableName], timeout: 12.0))
-                logs.append(makeLog(from: brewStop))
+                logs.append(CommandLogEntry(brewStop))
             }
 
             for launchAgentPath in install.launchAgentPaths {
                 let bootout = await runner.run(.init("/bin/launchctl", ["bootout", domain, launchAgentPath], timeout: 3.0))
                 if bootout.errorType != .none {
-                    logs.append(makeLog(from: CommandResult(command: bootout.command, startedAt: bootout.startedAt, endedAt: bootout.endedAt, exitStatus: 0, stdout: bootout.stdout, stderr: "", errorType: .none)))
+                    logs.append(CommandLogEntry(CommandResult(command: bootout.command, startedAt: bootout.startedAt, endedAt: bootout.endedAt, exitStatus: 0, stdout: bootout.stdout, stderr: "", errorType: .none)))
                 } else {
-                    logs.append(makeLog(from: bootout))
+                    logs.append(CommandLogEntry(bootout))
                 }
 
                 // brew services stop already removes its own file.
@@ -780,7 +779,7 @@ final class ManagedHelperService: @unchecked Sendable {
                     date: Date()
                 ) { FileManager.default.fileExists(atPath: $0.path) }
                 let move = await runner.run(.init("/bin/mv", [launchAgentPath, destination.path], timeout: 2.0))
-                logs.append(makeLog(from: move))
+                logs.append(CommandLogEntry(move))
                 if move.isSuccess {
                     movedLaunchAgents += 1
                 }
@@ -788,9 +787,9 @@ final class ManagedHelperService: @unchecked Sendable {
 
             let kill = await runner.run(.init("/usr/bin/pkill", ["-x", install.helper.executableName], timeout: 2.0))
             if kill.errorType != .none {
-                logs.append(makeLog(from: CommandResult(command: kill.command, startedAt: kill.startedAt, endedAt: kill.endedAt, exitStatus: 0, stdout: kill.stdout, stderr: "", errorType: .none)))
+                logs.append(CommandLogEntry(CommandResult(command: kill.command, startedAt: kill.startedAt, endedAt: kill.endedAt, exitStatus: 0, stdout: kill.stdout, stderr: "", errorType: .none)))
             } else {
-                logs.append(makeLog(from: kill))
+                logs.append(CommandLogEntry(kill))
             }
         }
 
@@ -810,20 +809,6 @@ final class ManagedHelperService: @unchecked Sendable {
             .split(separator: "\n")
             .first?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func makeLog(from result: CommandResult) -> CommandLogEntry {
-        CommandLogEntry(
-            id: UUID(),
-            command: result.command,
-            startedAt: result.startedAt,
-            endedAt: result.endedAt,
-            durationMs: result.durationMs,
-            exitStatus: result.exitStatus,
-            stdoutSnippet: result.stdout.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160).description,
-            stderrSnippet: result.stderr.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160).description,
-            errorType: result.errorType
-        )
     }
 
     private func xmlEscaped(_ text: String) -> String {

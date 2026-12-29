@@ -1,6 +1,6 @@
 import Foundation
 
-enum CapabilityStatus: String, Codable, CaseIterable, Sendable {
+enum CapabilityStatus: String, CaseIterable, Sendable {
     case available
     case degraded
     case blocked
@@ -8,7 +8,7 @@ enum CapabilityStatus: String, Codable, CaseIterable, Sendable {
     case unknown
 }
 
-struct CapabilityState: Identifiable, Codable, Sendable {
+struct CapabilityState: Identifiable, Sendable {
     let key: String
     let status: CapabilityStatus
     let message: String
@@ -16,13 +16,13 @@ struct CapabilityState: Identifiable, Codable, Sendable {
     var id: String { key }
 }
 
-enum MissionControlCheckStatus: String, Codable, Sendable {
+enum MissionControlCheckStatus: String, Sendable {
     case pass
     case warning
     case unknown
 }
 
-struct MissionControlCheck: Identifiable, Codable, Sendable {
+struct MissionControlCheck: Identifiable, Sendable {
     let key: String
     let expected: String
     let actual: String?
@@ -95,7 +95,7 @@ private struct MissionControlChecklistDefinition {
     }
 }
 
-enum HealthBadgeLevel: String, Codable, Sendable {
+enum HealthBadgeLevel: String, Sendable {
     case healthy
     case warning
     case degraded
@@ -106,21 +106,21 @@ enum HealthBadgeLevel: String, Codable, Sendable {
     }
 }
 
-struct DoctorSnapshot: Codable, Sendable {
+struct DoctorSnapshot: Sendable {
     let generatedAt: Date
     let capabilities: [CapabilityState]
     let missionControlChecks: [MissionControlCheck]
     let healthBadge: HealthBadgeLevel
 }
 
-enum CommandErrorType: String, Codable, Sendable {
+enum CommandErrorType: String, Sendable {
     case launchFailure
     case timeout
     case nonZeroExit
     case none
 }
 
-struct CommandResult: Codable, Sendable {
+struct CommandResult: Sendable {
     let command: String
     let startedAt: Date
     let endedAt: Date
@@ -138,34 +138,44 @@ struct CommandResult: Codable, Sendable {
     }
 }
 
-struct CommandLogEntry: Identifiable, Codable, Sendable {
-    let id: UUID
+struct CommandLogEntry: Identifiable, Sendable {
+    let id = UUID()
     let command: String
     let startedAt: Date
-    let endedAt: Date
     let durationMs: Int
     let exitStatus: Int32?
     let stdoutSnippet: String
     let stderrSnippet: String
     let errorType: CommandErrorType
+
+    init(_ result: CommandResult, command: String? = nil) {
+        func snippet(_ output: String) -> String {
+            String(output.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
+        }
+        self.command = command ?? result.command
+        startedAt = result.startedAt
+        durationMs = result.durationMs
+        exitStatus = result.exitStatus
+        stdoutSnippet = snippet(result.stdout)
+        stderrSnippet = snippet(result.stderr)
+        errorType = result.errorType
+    }
 }
 
-enum SetupCheckState: String, Codable, Sendable {
+enum SetupCheckState: String, Sendable {
     case installed
     case missing
     case warning
     case unknown
 }
 
-struct SetupCheckItem: Identifiable, Codable, Sendable {
+struct SetupCheckItem: Identifiable, Sendable {
     let id: String
-    let title: String
     let state: SetupCheckState
     let detail: String
 }
 
-struct SetupBootstrapSnapshot: Codable, Sendable {
-    let generatedAt: Date
+struct SetupBootstrapSnapshot: Sendable {
     let items: [SetupCheckItem]
 }
 
@@ -303,7 +313,7 @@ struct HelperMigrationPromptState: Identifiable, Sendable {
     }
 }
 
-enum SetupNextAction: String, Codable, Sendable {
+enum SetupNextAction: String, Sendable {
     case installHelpers
     case reviewAccessibility
     case startHelperServices
@@ -400,11 +410,4 @@ struct SystemCheckRow: Identifiable, Sendable {
     let detail: String
     let status: SystemCheckStatus
     let actions: [SystemCheckAction]
-}
-
-enum SystemPanelSection: String, Sendable {
-    case essentials
-    case files
-    case managedConfig
-    case diagnostics
 }

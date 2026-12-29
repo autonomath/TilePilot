@@ -14,11 +14,9 @@ extension AppModel {
             let existingInstalls = await self.helperService.detectExistingExternalHelpers()
 
             if !existingInstalls.isEmpty {
-                await MainActor.run {
-                    self.helperMigrationPrompt = HelperMigrationPromptState(installs: existingInstalls)
-                    self.lastErrorMessage = nil
-                    self.lastActionMessage = "TilePilot found tools you already use. Choose whether to keep or replace them."
-                }
+                self.helperMigrationPrompt = HelperMigrationPromptState(installs: existingInstalls)
+                self.lastErrorMessage = nil
+                self.lastActionMessage = "TilePilot found tools you already use. Choose whether to keep or replace them."
                 return
             }
 
@@ -125,9 +123,7 @@ extension AppModel {
     }
 
     private func performManagedHelperInstall(replacingExternalInstall: Bool) async {
-        await MainActor.run {
-            self.isLaunchingSetupInstaller = true
-        }
+        self.isLaunchingSetupInstaller = true
 
         let result = replacingExternalInstall
             ? await self.helperService.installBundledHelpersReplacingExternalServices(helpersInUse: helpersInUse)
@@ -136,10 +132,8 @@ extension AppModel {
                 helpersInUse: helpersInUse
             )
 
-        await MainActor.run {
-            self.isLaunchingSetupInstaller = false
-            self.applyManagedHelperOperationResult(result)
-        }
+        self.isLaunchingSetupInstaller = false
+        self.applyManagedHelperOperationResult(result)
 
         await self.refreshBootstrapSetup()
         await self.refreshDoctor()
@@ -374,23 +368,17 @@ extension AppModel {
         Task { [weak self] in
             guard let self else { return }
             let errorLogMarks = self.helperService.helperErrorLogMarks()
-            await MainActor.run {
-                self.isLaunchingSetupInstaller = true
-                self.hasAttemptedAutomaticManagedHelperServiceStart = true
-                self.windowControlStartFailures = []
-            }
+            self.isLaunchingSetupInstaller = true
+            self.hasAttemptedAutomaticManagedHelperServiceStart = true
+            self.windowControlStartFailures = []
             let result = await self.helperService.startManagedServices(self.helpersInUse)
 
-            await MainActor.run {
-                self.applyManagedHelperOperationResult(result)
-            }
+            self.applyManagedHelperOperationResult(result)
 
             // Stay in flight until startup settles so Start cannot launch a second round meanwhile.
             await self.refreshSetupAfterWindowControlStart()
-            await MainActor.run {
-                self.isLaunchingSetupInstaller = false
-                self.reportWindowControlStartOutcome(since: errorLogMarks, startErrorMessage: result.errorMessage)
-            }
+            self.isLaunchingSetupInstaller = false
+            self.reportWindowControlStartOutcome(since: errorLogMarks, startErrorMessage: result.errorMessage)
         }
     }
 

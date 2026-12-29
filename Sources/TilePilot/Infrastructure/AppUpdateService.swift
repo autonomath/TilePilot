@@ -23,19 +23,15 @@ actor AppUpdateService {
 
     private struct GitHubReleaseResponse: Decodable {
         let tagName: String
-        let name: String?
         let htmlURL: String
         let publishedAt: Date?
-        let body: String?
         let draft: Bool
         let prerelease: Bool
 
         enum CodingKeys: String, CodingKey {
             case tagName = "tag_name"
-            case name
             case htmlURL = "html_url"
             case publishedAt = "published_at"
-            case body
             case draft
             case prerelease
         }
@@ -81,10 +77,8 @@ actor AppUpdateService {
         return AppUpdateReleaseInfo(
             tagName: decoded.tagName,
             version: version,
-            releaseName: decoded.name,
             releaseURL: releaseURL,
-            publishedAt: decoded.publishedAt,
-            body: decoded.body
+            publishedAt: decoded.publishedAt
         )
     }
 }
