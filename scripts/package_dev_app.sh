@@ -185,6 +185,8 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
 cp "$BIN_PATH" "$EXECUTABLE_PATH"
 chmod +x "$EXECUTABLE_PATH"
+mkdir -p "$CONTENTS_DIR/Helpers"
+cp ".build/$CONFIGURATION/TilePilotSlot" "$CONTENTS_DIR/Helpers/TilePilotSlot"
 
 prepare_bundled_helpers() {
   echo "Preparing bundled helpers..."
@@ -198,6 +200,7 @@ copy_bundled_helpers() {
   mkdir -p "$destination"
   cp "$HELPERS_STAGE_DIR/yabai" "$destination/yabai"
   cp "$HELPERS_STAGE_DIR/skhd" "$destination/skhd"
+  cp "$HELPERS_STAGE_DIR/skhd.zig-LICENSE.txt" "$destination/skhd.zig-LICENSE.txt"
   cp "$HELPERS_STAGE_DIR/helper-manifest.json" "$destination/helper-manifest.json"
   chmod 755 "$destination/yabai" "$destination/skhd"
   xattr -cr "$destination" 2>/dev/null || true
@@ -291,7 +294,10 @@ sign_app_bundle() {
     done
   fi
   echo "Signing app with: $identity"
-  /usr/bin/codesign --force --deep --options runtime --timestamp --sign "$identity" "$app_path"
+  /usr/bin/codesign --force --options runtime --timestamp --sign "$identity" "$app_path/Contents/Helpers/TilePilotSlot"
+  # The commands in shortcuts run as part of TilePilot, and without this macOS keeps them from controlling other apps.
+  /usr/bin/codesign --force --options runtime --timestamp --entitlements "$ROOT_DIR/scripts/TilePilot.entitlements" \
+    --sign "$identity" "$app_path"
   /usr/bin/codesign --verify --deep --strict "$app_path"
 }
 
@@ -342,6 +348,8 @@ cat > "$INFO_PLIST" <<EOF
   <string>13.0</string>
   <key>LSUIElement</key>
   <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Your shortcuts and key actions can control other apps, for example to pause music.</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSPrincipalClass</key>

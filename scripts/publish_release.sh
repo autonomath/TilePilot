@@ -21,7 +21,7 @@ LOCAL="$(cd "$(dirname "$0")/.." && pwd)"
 STAGING="${TILEPILOT_STAGING:-$HOME/Documents/ChatGPT/DevPloy/migration/staging/TilePilot}"
 NUMBER="${VERSION#v}"
 DMG="dist/TilePilot-$VERSION.dmg"
-SYNCED_PATHS=(Sources Tests Package.swift AGENTS.md README.md .gitignore docs scripts/package_dev_app.sh scripts/build_release_dmg.sh scripts/prepare_bundled_helpers.sh)
+SYNCED_PATHS=(Sources Tests Package.swift AGENTS.md README.md .gitignore docs scripts/package_dev_app.sh scripts/build_release_dmg.sh scripts/prepare_bundled_helpers.sh scripts/TilePilot.entitlements)
 gh_autonomath() { GH_CONFIG_DIR="$HOME/.config/gh-autonomath" gh "$@"; }
 
 # Applies one local commit. A file changed on public main near the edit is merged three ways when

@@ -13,19 +13,35 @@ YABAI_SOURCE_REVISION="v7.1.25"
 YABAI_SOURCE_URL="https://github.com/asmvik/yabai/releases/download/v7.1.25/yabai-v7.1.25.tar.gz"
 YABAI_SOURCE_SHA256="76f383841570bfe1e3fd24cedd9b1a4b804b43b0f39c86a951c97d187fc6b1b4"
 
-SKHD_VERSION="0.3.9"
-SKHD_SOURCE_REVISION="f88e7ad403ebbee1b8bac988d8b162d595f595c4"
-SKHD_SOURCE_URL="https://codeload.github.com/asmvik/skhd/tar.gz/refs/tags/v0.3.9"
-SKHD_SOURCE_SHA256="9ca31556288d4cdfbd57974a10a9486b9d2b7d44eba16be62878fd25dd8ab8d2"
+# skhd.zig, which TilePilot runs only for shortcuts it can't listen for. Its program is called skhd.
+SKHD_ZIG_VERSION="0.2.4"
+SKHD_ZIG_SOURCE_REVISION="9b609b14f67a453abe171dd3274d9e3b9b701848"
+SKHD_ZIG_SOURCE_URL="https://codeload.github.com/jackielii/skhd.zig/tar.gz/refs/tags/v0.2.4"
+SKHD_ZIG_SOURCE_SHA256="7402960ee98be5727294e6e64c1aa18caf0d6dbeafe769d1c6da517f37e5f93b"
+
+# The compiler skhd.zig asks for. It is only used here and never installed.
+ZIG_VERSION="0.17.0"
+case "$ARCH" in
+  arm64)
+    ZIG_PLATFORM="aarch64-macos"
+    ZIG_SHA256="b607e9b9234790a008116ae5bdb71c6243b84b9fb42a53a9e70fde41c06c536a"
+    ;;
+  *)
+    ZIG_PLATFORM="x86_64-macos"
+    ZIG_SHA256="4f9a1c5269aa17ebda5e6d3c2b89d6cbf36f7d2b22a0306e9ab98f25f95529c6"
+    ;;
+esac
+ZIG_URL="https://ziglang.org/download/$ZIG_VERSION/zig-$ZIG_PLATFORM-$ZIG_VERSION.tar.xz"
 
 usage() {
   cat <<EOF
 Usage: scripts/prepare_bundled_helpers.sh [--output-dir <dir>]
 
-Fetches and prepares the pinned yabai and skhd helper binaries for the current
-machine architecture, then writes:
+Fetches and prepares the pinned yabai and skhd.zig helper binaries for the
+current machine architecture, then writes:
   yabai
   skhd
+  skhd.zig-LICENSE.txt
   helper-manifest.json
 
 Default output:
@@ -66,7 +82,7 @@ require_tool() {
 require_tool curl
 require_tool tar
 require_tool shasum
-require_tool clang
+require_tool xcrun
 
 mkdir -p "$OUTPUT_DIR" "$CACHE_DIR"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tilepilot-helpers.XXXXXX")"
@@ -111,40 +127,44 @@ extract_yabai() {
   install -m 755 "$candidate" "$OUTPUT_DIR/yabai"
 }
 
-build_skhd() {
-  local archive="$CACHE_DIR/skhd-${SKHD_VERSION}.tar.gz"
-  download_if_needed "$SKHD_SOURCE_URL" "$archive"
-  verify_sha256 "$archive" "$SKHD_SOURCE_SHA256"
+build_skhd_zig() {
+  # The name holds everything that decides the result, so a new version builds again.
+  local built="$CACHE_DIR/skhd.zig-$SKHD_ZIG_VERSION-$ARCH-macos13-${SKHD_ZIG_SOURCE_SHA256:0:12}-zig$ZIG_VERSION"
+  if [[ ! -x "$built/skhd" ]]; then
+    local archive="$CACHE_DIR/skhd.zig-$SKHD_ZIG_VERSION.tar.gz"
+    download_if_needed "$SKHD_ZIG_SOURCE_URL" "$archive"
+    verify_sha256 "$archive" "$SKHD_ZIG_SOURCE_SHA256"
+    local compiler="$CACHE_DIR/zig-$ZIG_PLATFORM-$ZIG_VERSION.tar.xz"
+    download_if_needed "$ZIG_URL" "$compiler"
+    verify_sha256 "$compiler" "$ZIG_SHA256"
 
-  local extract_dir="$WORK_DIR/skhd"
-  mkdir -p "$extract_dir"
-  tar -xzf "$archive" -C "$extract_dir"
-
-  local source_dir
-  source_dir="$(find "$extract_dir" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-  [[ -n "$source_dir" ]] || {
-    echo "Failed to locate extracted skhd source directory." >&2
-    exit 1
-  }
-
-  # Upstream's makefile flags without -g, compiled and linked in two steps. Debug info and the
-  # randomly named object of a one-step build give the binary a new UUID on every build, and a
-  # new checksum in the manifest makes TilePilot reinstall and restart yabai and skhd. Built
-  # this way, dev and release checkouts produce the same bytes with the same Xcode.
-  mkdir -p "$source_dir/bin"
-  (
-    cd "$source_dir"
-    clang -std=c99 -Wall -O0 -c src/skhd.c -o bin/skhd.o
-    clang bin/skhd.o -framework Cocoa -framework Carbon -framework CoreServices -o bin/skhd
-  ) >/dev/null
-
-  local candidate="$source_dir/bin/skhd"
-  [[ -f "$candidate" ]] || {
-    echo "Built skhd binary not found." >&2
-    exit 1
-  }
-
-  install -m 755 "$candidate" "$OUTPUT_DIR/skhd"
+    local source_dir="$WORK_DIR/skhd.zig"
+    mkdir -p "$source_dir" "$WORK_DIR/zig"
+    tar -xzf "$archive" -C "$source_dir" --strip-components 1
+    tar -xJf "$compiler" -C "$WORK_DIR/zig" --strip-components 1
+    # Its build file checks what it downloads by hash. Left to itself, it builds for this Mac's own
+    # chip, which older ones may not run.
+    (
+      cd "$source_dir"
+      ZIG_GLOBAL_CACHE_DIR="$WORK_DIR/zig-global" ZIG_LOCAL_CACHE_DIR="$WORK_DIR/zig-local" \
+        "$WORK_DIR/zig/zig" build -Doptimize=ReleaseFast -Dtarget="$ZIG_PLATFORM.13.0" -Dcpu=baseline
+    ) >&2
+    [[ -f "$source_dir/zig-out/bin/skhd" ]] || {
+      echo "Built skhd.zig binary not found." >&2
+      exit 1
+    }
+    local oldest_macos
+    oldest_macos="$(xcrun vtool -show-build "$source_dir/zig-out/bin/skhd" | awk '$1 == "minos" {print $2}')"
+    [[ "$oldest_macos" == "13.0" ]] || {
+      echo "skhd.zig was built for macOS $oldest_macos and later, not 13.0." >&2
+      exit 1
+    }
+    mkdir -p "$built"
+    install -m 644 "$source_dir/LICENSE" "$built/skhd.zig-LICENSE.txt"
+    install -m 755 "$source_dir/zig-out/bin/skhd" "$built/skhd"
+  fi
+  install -m 755 "$built/skhd" "$OUTPUT_DIR/skhd"
+  install -m 644 "$built/skhd.zig-LICENSE.txt" "$OUTPUT_DIR/skhd.zig-LICENSE.txt"
 }
 
 binary_sha256() {
@@ -155,9 +175,9 @@ write_manifest() {
   local generated_at
   generated_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   local yabai_checksum
-  local skhd_checksum
+  local skhd_zig_checksum
   yabai_checksum="$(binary_sha256 "$OUTPUT_DIR/yabai")"
-  skhd_checksum="$(binary_sha256 "$OUTPUT_DIR/skhd")"
+  skhd_zig_checksum="$(binary_sha256 "$OUTPUT_DIR/skhd")"
 
   cat > "$OUTPUT_DIR/helper-manifest.json" <<EOF
 {
@@ -173,11 +193,11 @@ write_manifest() {
     },
     {
       "helper": "skhd",
-      "version": "$SKHD_VERSION",
+      "version": "$SKHD_ZIG_VERSION",
       "architecture": "$ARCH",
-      "sourceURL": "$SKHD_SOURCE_URL",
-      "sourceRevision": "$SKHD_SOURCE_REVISION",
-      "checksumSHA256": "$skhd_checksum"
+      "sourceURL": "$SKHD_ZIG_SOURCE_URL",
+      "sourceRevision": "$SKHD_ZIG_SOURCE_REVISION",
+      "checksumSHA256": "$skhd_zig_checksum"
     }
   ]
 }
@@ -185,7 +205,7 @@ EOF
 }
 
 extract_yabai
-build_skhd
+build_skhd_zig
 write_manifest
 
 echo "$OUTPUT_DIR"
