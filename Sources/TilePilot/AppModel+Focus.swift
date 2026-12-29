@@ -188,12 +188,27 @@ extension AppModel {
     /// An app without a menu bar, such as TilePilot, can have the keyboard on one display while macOS
     /// still counts another as the active one.
     func desktopWithKeyboard(in desktops: WindowServer.Desktops) async -> WindowServer.Space? {
-        let active = desktops.activeSpace
-        guard let pid = WindowServer.frontmostPID(), Self.hasNoMenuBar(pid) else { return active }
+        guard let pid = WindowServer.frontmostPID(), Self.hasNoMenuBar(pid) else { return desktops.activeSpace }
         let focused = pid == getpid()
             ? NSApp.keyWindow?.windowNumber
             : await Task.detached(priority: .userInitiated) { SoloWindowPosition.focusedWindowID(pid: pid) }.value
-        let shownOn = desktops.spaces.filter { (focused.map(WindowServer.spaceIDs(ofWindow:)) ?? []).contains($0.id) }
+        return Self.desktop(showing: focused, in: desktops)
+    }
+
+    /// Menu construction is synchronous. Use the last focused window of an accessory
+    /// app here, then verify against Accessibility on selection before changing the layout.
+    func desktopForQuickMenu() -> WindowServer.Space? {
+        guard let desktops = WindowServer.desktops() else { return nil }
+        guard let pid = WindowServer.frontmostPID(), Self.hasNoMenuBar(pid) else { return desktops.activeSpace }
+        let focused = pid == getpid() ? NSApp.keyWindow?.windowNumber
+            : (focusedWindowState?.pid == Int(pid) ? focusedWindowState?.id : nil)
+        return Self.desktop(showing: focused, in: desktops)
+    }
+
+    private static func desktop(showing windowID: Int?, in desktops: WindowServer.Desktops) -> WindowServer.Space? {
+        let ids = windowID.map(WindowServer.spaceIDs(ofWindow:)) ?? []
+        let shownOn = desktops.spaces.filter { ids.contains($0.id) }
+        let active = desktops.activeSpace
         return shownOn.contains { $0.id == active?.id } ? active : shownOn.first ?? active
     }
 

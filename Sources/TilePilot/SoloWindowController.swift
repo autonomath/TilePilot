@@ -29,11 +29,30 @@ final class SoloWindowController {
         self.model = model
     }
 
-    func toggle() {
+    /// Begin the read before AppKit starts tracking the menu. Don't block menu opening
+    /// on Accessibility, or ask a different app for its focused window after the click.
+    func captureMenuTarget() -> Task<SoloMenuTarget?, Never> {
+        let windows = model.workAreaSnapshot?.windows ?? []
+        let pid = WindowServer.frontmostPID() ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+        // Menu tracking can briefly make TilePilot frontmost without giving it a key window.
+        let previous = windows.first(where: \.focused)
+        let targetPID = pid == getpid() && NSApp.keyWindow == nil ? previous.map { pid_t($0.pid) } : pid
+        return Task.detached(priority: .userInitiated) {
+            guard let pid = targetPID, pid != getpid(), !LoginSession.screenIsLocked, AXIsProcessTrusted() else { return nil }
+            if let id = SoloWindowPosition.focusedWindowID(pid: pid) {
+                return SoloMenuTarget(windowID: id, pid: Int(pid))
+            }
+            guard let window = SoloWindowPlanner.focusedWindow(in: windows, frontPID: Int(pid)),
+                  SoloWindowPlanner.eligible(window) else { return nil }
+            return SoloMenuTarget(windowID: window.id, pid: window.pid)
+        }
+    }
+
+    func toggle(menuTarget: SoloMenuTarget? = nil) {
         if busy || session != nil {
             leave()
         } else {
-            transition(enter: true)
+            transition(enter: true, menuTarget: menuTarget)
         }
     }
 
@@ -84,7 +103,7 @@ final class SoloWindowController {
     }
 
     /// Serialize toggles, focus changes and backdrop clicks, including clicks during an AX call.
-    private func transition(enter: Bool, next: Int? = nil) {
+    private func transition(enter: Bool, next: Int? = nil, menuTarget: SoloMenuTarget? = nil) {
         busy = true
         Task { [weak self] in
             guard let self else { return }
@@ -113,15 +132,31 @@ final class SoloWindowController {
                 self.clearSession(keepingBackdrop: next != nil && !self.leaveRequested)
             }
             guard enter, !self.leaveRequested else { return }
-            await self.enter(following: next)
+            await self.enter(following: next, menuTarget: menuTarget)
             if self.session == nil { self.dismissBackdrop() }
         }
     }
 
-    private func enter(following next: Int?) async {
+    private func enter(following next: Int?, menuTarget: SoloMenuTarget?) async {
         func fail(_ reason: String) {
             // Nobody asked for Solo to follow just now, so nobody waits for an answer.
             if next == nil { model.reportFailure(reason) } else { model.lastErrorMessage = reason }
+        }
+        if let target = menuTarget {
+            guard target.pid != getpid(), AXIsProcessTrusted(), !LoginSession.screenIsLocked,
+                  let state = await model.liveStateService.pollLiveState(includingTiling: false).state,
+                  let original = target.resolve(in: state.windows, spaces: state.spaces) else {
+                fail("The window you chose is no longer available for Solo Window.")
+                return
+            }
+            guard !leaveRequested else { return }
+            if !original.focused || WindowServer.frontmostPID() != pid_t(target.pid) {
+                let result = await WindowControl.focus(windowID: target.windowID, pid: target.pid)
+                guard model.logged(result) else {
+                    fail("Couldn’t return focus to \(original.app).")
+                    return
+                }
+            }
         }
         // Read the current focus directly. A full app refresh may still be applying unrelated
         // desktop rules. Never center from the last published dashboard snapshot.
@@ -139,6 +174,7 @@ final class SoloWindowController {
         guard !LoginSession.screenIsLocked, let state,
               let window = SoloWindowPlanner.focusedWindow(in: state.windows, frontPID: Int(frontPID), accessibilityID: focusedID),
               next == nil || window.id == next, SoloWindowPlanner.eligible(window),
+              menuTarget == nil || menuTarget == SoloMenuTarget(windowID: window.id, pid: window.pid),
               let display = state.displays.first(where: { $0.id == window.display }),
               let space = state.spaces.first(where: { $0.index == window.space && $0.visible }),
               let screen = NSScreen.screens.first(where: {

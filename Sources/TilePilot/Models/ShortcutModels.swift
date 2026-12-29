@@ -157,7 +157,6 @@ enum UnifiedControlGroup: String, CaseIterable, Sendable {
 }
 
 /// A feature with its own window or mode, in the order Tools lists them. Raw values are feature IDs.
-/// The right-click menu always has all of them, so they can't be pinned.
 enum TilePilotTool: String, CaseIterable, Sendable {
     case soloWindow = "action.solo-window"
     case windowPicker = "screen.pick-windows-to-tile"

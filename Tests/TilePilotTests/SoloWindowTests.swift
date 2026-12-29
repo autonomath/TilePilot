@@ -15,6 +15,18 @@ final class SoloWindowTests: XCTestCase {
                     source: .live, isNativeFullscreen: fullscreen)
     }
 
+    func testMenuTargetSurvivesFocusLossButNeverSubstitutesAnotherWindow() {
+        let target = SoloMenuTarget(windowID: 1, pid: 25)
+        let space = SpaceState(index: 1, label: nil, displayId: 1, focused: true, visible: true,
+                               layout: "float", windowCount: 2, source: .live)
+        let other = window(2, focused: true)
+        XCTAssertEqual(target.resolve(in: [other, window(1)], spaces: [space])?.id, 1)
+        XCTAssertNil(target.resolve(in: [other], spaces: [space]))
+        XCTAssertNil(target.resolve(in: [window(1, pid: 99)], spaces: [space]))
+        XCTAssertNil(target.resolve(in: [window(1, visible: false)], spaces: [space]))
+        XCTAssertNil(target.resolve(in: [window(1, space: 2)], spaces: [space]))
+    }
+
     func testCenterUsesOffsetWorkAreaAndNeverShrinks() {
         let area = CGRect(x: -1640, y: -710, width: 1000, height: 600)
         let normal = CGSize(width: 420, height: 342)

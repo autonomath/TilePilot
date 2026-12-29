@@ -31,12 +31,126 @@ final class ShortcutsCatalogTests: XCTestCase {
         XCTAssertEqual(Set(grouped), Set(TilePilotTool.allCases.map(\.rawValue)))
     }
 
-    func testAToolPinnedEarlierIsNotListedTwiceInTheMenus() {
-        let model = model()
-        model.pinnedFeatureControlIDs = ["screen.pick-windows-to-tile", "screen.grid-floating", "action.solo-window"]
-        model.rebuildShortcutPresentationCaches()
+    func testQuickMenuUsesOnlySavedPinsAndTheirOrder() throws {
+        let model = model("ctrl + alt - f : /usr/bin/open -g \"tilepilot://feature/action.solo-window\"")
+        model.workAreas = []
+        model.pinnedShortcutKeys = []
+        model.pinnedDirectionalGroupIDs = []
+        let controller = StatusBarController(model: model, onOpenTilePilot: {}, onQuit: {})
+        let ids = ["app.open-megamap", "screen.grid-floating", "action.solo-window", "screen.pick-windows-to-tile"]
+        model.pinnedFeatureControlIDs = ids.reversed()
+        model.shortcutsCustomOrderIDs = ids.map { "feature.\($0)" }
+        let menu = controller.buildQuickMenu()
+        XCTAssertEqual(menu.items.compactMap { $0.representedObject as? String }, ids)
+        XCTAssertEqual(model.pinnedShortcutContextItems.map(\.id), model.shortcutsCustomOrderIDs)
+        let solo = try XCTUnwrap(menu.item(withTitle: "Solo Window"))
+        XCTAssertEqual(solo.keyEquivalent, "f")
+        XCTAssertEqual(solo.keyEquivalentModifierMask, [.control, .option])
+        model.soloWindowID = 123
+        XCTAssertNotNil(controller.buildQuickMenu().item(withTitle: "Exit Solo Window"))
 
-        XCTAssertEqual(model.pinnedShortcutContextItems.map(\.id), ["feature.screen.grid-floating"])
+        model.pinnedFeatureControlIDs = []
+        let empty = controller.buildQuickMenu()
+        XCTAssertTrue(model.pinnedShortcutContextItems.isEmpty)
+        for title in ["Open MegaMap", "Solo Window", "Exit Solo Window", "Window Picker", "Set Up Work Area…", "Hold to Move & Resize"] {
+            XCTAssertNil(empty.item(withTitle: title), title)
+        }
+        XCTAssertNotNil(empty.item(withTitle: "Edit Pins…"))
+        XCTAssertFalse(zip(empty.items, empty.items.dropFirst()).contains { $0.isSeparatorItem && $1.isSeparatorItem })
+    }
+
+    func testQuickSettingsStayTogetherAndShowBothOnAndOffStates() throws {
+        let model = model()
+        model.workAreas = []
+        model.pinnedFeatureControlIDs = []
+        model.pinnedShortcutKeys = []
+        model.pinnedDirectionalGroupIDs = []
+        model.desktopScrubEnabled = false
+        model.showWindowOutlineOverlay = true
+        let controller = StatusBarController(model: model, onOpenTilePilot: {}, onQuit: {})
+        let menu = controller.buildQuickMenu()
+        let names = menu.items.map(\.title)
+        let settings = try XCTUnwrap(names.firstIndex(of: "Quick Settings"))
+        let app = try XCTUnwrap(names.firstIndex(of: "TilePilot"))
+        XCTAssertEqual(names.first, "Pinned Actions")
+        XCTAssertLessThan(menu.indexOfItem(withTitle: "Edit Pins…"), settings)
+        XCTAssertGreaterThan(menu.indexOfItem(withTitle: "Open TilePilot"), app)
+        XCTAssertEqual(names.last, "Quit TilePilot")
+        XCTAssertFalse(names.contains("Undo & Redo"))
+        let switches = menu.items[(settings + 1)..<app].filter { !$0.isSeparatorItem }
+        XCTAssertTrue(switches.first?.title.hasPrefix("Tiling on ") == true)
+        XCTAssertEqual(switches.dropFirst().map(\.title), [
+            "Desktop Scrub", "Focus Windows on Hover", "Move Pointer to Focused Window", "Show Window Badges", "Show Window Outlines"
+        ])
+        XCTAssertTrue(switches.allSatisfy { $0.offStateImage != nil && $0.toolTip != nil })
+        XCTAssertEqual(menu.item(withTitle: "Desktop Scrub")?.state, .off)
+        XCTAssertEqual(menu.item(withTitle: "Show Window Outlines")?.state, .on)
+
+        model.desktopScrubEnabled = true
+        model.workAreaLastFitBatch = WorkAreaFitBatch(createdAt: Date(), previousFramesByWindowID: [:])
+        model.workAreas = [.init(displayUUID: "ABC", displayName: "Test", displayWidth: 1000, displayHeight: 700,
+                                 normalizedRect: CGRect(x: 0, y: 0, width: 1, height: 1), systemBarEnabled: true)]
+        let updated = controller.buildQuickMenu()
+        XCTAssertEqual(updated.item(withTitle: "Desktop Scrub")?.state, .on)
+        XCTAssertEqual(updated.item(withTitle: "Show Work Area Menu Bar")?.state, .on)
+        XCTAssertGreaterThan(updated.indexOfItem(withTitle: "Undo & Redo"), 0)
+        XCTAssertEqual(updated.indexOfItem(withTitle: "Undo Last Work Area Fit"), updated.indexOfItem(withTitle: "Undo & Redo") + 1)
+    }
+
+    func testTilingSwitchMatchesTheVisibleDesktopEvenWhenSeveralAreOnScreen() {
+        let model = model()
+        let desktop = WindowServer.Space(id: 200, index: 2, displayIndex: 2, isFullScreen: false,
+                                         isVisible: true, isActive: true, uuid: "second")
+        func space(_ id: UInt64, _ index: Int, _ layout: String, visible: Bool = true) -> SpaceState {
+            SpaceState(index: index, label: nil, displayId: index, focused: index == 2, visible: visible,
+                       layout: layout, windowCount: 3, source: .live, macOSID: id)
+        }
+        let first = space(100, 1, "bsp")
+        XCTAssertEqual(model.menuTilingState(for: desktop, in: [first, space(200, 2, "float")]), false)
+        for tiled in ["bsp", "stack"] {
+            XCTAssertEqual(model.menuTilingState(for: desktop, in: [space(200, 2, tiled)]), true)
+        }
+        XCTAssertNil(model.menuTilingState(for: nil, in: [first]))
+        XCTAssertNil(model.menuTilingState(for: desktop, in: [space(201, 2, "float")]))
+        XCTAssertNil(model.menuTilingState(for: desktop, in: [space(200, 3, "bsp")]))
+        XCTAssertNil(model.menuTilingState(for: desktop, in: [space(200, 2, "bsp", visible: false)]))
+    }
+
+    func testPinnedAppRulesNameTheTargetAndOpeningTilePilotNeverAppearsTwice() throws {
+        let model = model()
+        model.pinnedFeatureControlIDs = ["app.open-tilepilot", "app.keep-on-top-when-floating", "app.never-auto-tile"]
+        let controller = StatusBarController(model: model, onOpenTilePilot: {}, onQuit: {})
+        let menu = controller.buildQuickMenu()
+        XCTAssertEqual(menu.items.filter { $0.title == "Open TilePilot" }.count, 1)
+        let keep = try XCTUnwrap(model.featureControlRow(forID: "app.keep-on-top-when-floating"))
+        let exclude = try XCTUnwrap(model.featureControlRow(forID: "app.never-auto-tile"))
+        XCTAssertEqual(model.pinnedMenuTitle(keep, appName: "Wire"), "Keep Wire on Top")
+        XCTAssertEqual(model.pinnedMenuTitle(exclude, appName: "Wire"), "Never Auto-Tile Wire")
+    }
+
+    func testUpgradeKeepsExistingOrderAndNeverReinstatesAnUnpinnedTool() {
+        let keys = ["TilePilot.pinnedFeatureControlIDs", "TilePilot.shortcutsCustomOrderIDs", "TilePilot.convertedFixedToolsToPins"]
+        let defaults = UserDefaults.standard
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        defaults.removeObject(forKey: keys[2])
+        let existing = ["screen.grid-floating", "app.open-megamap", "screen.rotate-layout"]
+        let old = model()
+        old.pinnedFeatureControlIDs = existing
+        old.shortcutsCustomOrderIDs = existing.map { "feature.\($0)" }
+        old.convertFixedToolsToPins()
+        XCTAssertEqual(Array(old.pinnedFeatureControlIDs.suffix(existing.count)), existing)
+        XCTAssertEqual(Array(old.shortcutsCustomOrderIDs.suffix(existing.count)), existing.map { "feature.\($0)" })
+        XCTAssertEqual(old.pinnedFeatureControlIDs.filter { $0 == "app.open-megamap" }.count, 1)
+        XCTAssertTrue(old.isFeaturePinned(.init(rawValue: "action.solo-window")))
+        old.toggleFeaturePinned(TilePilotTool.soloWindow.featureID)
+        old.toggleFeaturePinned(TilePilotTool.megamap.featureID)
+
+        let relaunched = model()
+        relaunched.convertFixedToolsToPins()
+        XCTAssertEqual(relaunched.pinnedFeatureControlIDs, old.pinnedFeatureControlIDs)
+        XCTAssertFalse(relaunched.isFeaturePinned(TilePilotTool.soloWindow.featureID))
+        XCTAssertFalse(relaunched.isFeaturePinned(TilePilotTool.megamap.featureID))
     }
 
     func testTwoLinesForOneDirectionStayInTheSameRow() throws {

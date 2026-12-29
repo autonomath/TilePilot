@@ -49,6 +49,47 @@ struct RuntimeLayoutWindow: Decodable {
 
 @MainActor
 extension AppModel {
+    /// The menu labels the switch with the desktop number. Only trust the layout for
+    /// that same macOS Space, including when display changes have renumbered desktops.
+    func menuTilingState(for desktop: WindowServer.Space?) -> Bool? {
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live,
+              desktopLayoutChangeCount.isMultiple(of: 2), yabaiStartTask == nil,
+              !isApplyingPersistedDesktopTilingPreferences else { return nil }
+        if let pid = RunningYabai.pid {
+            guard snapshot.tilingIsLive, !RunningYabai.isReadingConfig(pid: pid) else { return nil }
+        } else if RunningYabai.processExists || snapshot.tilingIsLive {
+            return nil
+        }
+        return menuTilingState(for: desktop, in: snapshot.spaces)
+    }
+
+    func menuTilingState(for desktop: WindowServer.Space?, in spaces: [SpaceState]) -> Bool? {
+        guard let desktop, desktop.isVisible, !desktop.isFullScreen,
+              let space = spaces.first(where: { $0.index == desktop.index && $0.macOSID == desktop.id }),
+              space.visible, space.isFullScreen != true else { return nil }
+        return tilingEnabled(forSpaceLayout: space.layout)
+    }
+
+    func toggleTilingFromMenu(_ selected: WindowServer.Space, wasOn: Bool) {
+        Self.$notesFailures.withValue(true) {
+            Task {
+                // An outside tool may have changed the layout while the menu was open.
+                let running = RunningYabai.isRunning
+                guard let state = await liveStateService.pollLiveState(includingTiling: running).state,
+                      state.tilingIsLive || !running,
+                      let desktops = WindowServer.desktops(),
+                      let current = await desktopWithKeyboard(in: desktops),
+                      current.id == selected.id, current.index == selected.index,
+                      menuTilingState(for: current, in: state.spaces) == wasOn,
+                      menuTilingState(for: current) == wasOn else {
+                    reportFailure("The desktop or layout changed. Open the menu again to check tiling.")
+                    return
+                }
+                setDesktopTilingEnabled(spaceIndex: current.index, enabled: !wasOn)
+            }
+        }
+    }
+
     func desktopTilingEnabled(spaceIndex: Int) -> Bool? {
         guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live else { return nil }
         let layout = snapshot.spaces.first(where: { $0.index == spaceIndex })?.layout

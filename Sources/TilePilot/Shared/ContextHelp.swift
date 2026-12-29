@@ -51,7 +51,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .megamap:
             return "Every desktop on every display in one large view, so you can see what is where and go there."
         case .soloWindow:
-            return "Right-click TilePilot in the menu bar and choose Solo Window, or assign it in Actions & Shortcuts. Press Esc, click the backdrop, or run Solo Window again to return."
+            return "Use your shortcut or pin Solo Window to the right-click menu. It centers the window you were using before the menu opened. Press Esc, click the backdrop, or run Solo Window again to return."
         case .desktopAutoTiling:
             return "Each desktop either tiles its windows or leaves them floating. The desktop decides first: with tiling Off, every window there floats. With tiling On, app rules pick the apps that stay out."
         case .appRules:
@@ -69,7 +69,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .workAreaContainment:
             return "Some windows have a minimum size or refuse to move. TilePilot tries twice, lists the window under Exceptions, and tries again every 30 seconds."
         case .rightClickMenu:
-            return "Pinned actions appear when you right-click the TilePilot icon in the menu bar, in the order shown here. Right-clicking a window badge shows them too."
+            return "Pinned Actions is your list. Click a pin to change it on both the menu bar icon and window badges. Choose Reorder to arrange it."
         case .shortcutSettings:
             return "Settings for all your shortcuts at once. Each shortcut has options of its own too: point at its row and click ⋯, or right-click its keys."
         case .keyboardLayers:
@@ -161,7 +161,12 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
                 .init("Dialogs, sheets, and tool palettes are never moved", systemImage: "macwindow.on.rectangle"),
             ]
         case .rightClickMenu:
-            return []
+            return [
+                .init("A checked box means a setting is on. An app name shows which app the setting affects.", systemImage: "checkmark.square"),
+                .init("Quick Settings keeps frequent switches together. Tiling applies only to the numbered desktop shown.", systemImage: "switch.2"),
+                .init("Undo & Redo appears when a window arrangement can be undone or redone.", systemImage: "arrow.uturn.backward"),
+                .init("You can always edit pins, open TilePilot, check for updates, or quit, even with no pins.", systemImage: "menubar.rectangle"),
+            ]
         case .shortcutSettings:
             return [
                 .init("Off in These Apps leaves your shortcuts to the app. In AnyDesk or RustDesk they then reach the other computer. Keyboard Layers stay on", systemImage: "display.2"),

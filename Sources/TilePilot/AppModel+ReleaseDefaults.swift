@@ -2,6 +2,8 @@ import Foundation
 
 @MainActor
 extension AppModel {
+    private static let toolPinsConvertedKey = "TilePilot.convertedFixedToolsToPins"
+
     var releaseDefaultsResetButtonTitle: String {
         "Restore All Default Settings"
     }
@@ -19,6 +21,7 @@ extension AppModel {
             let hasLegacyFootprint = await detectLegacySettingsFootprint()
             if hasLegacyFootprint {
                 defaults.set(true, forKey: AppModel.releaseDefaultsInitializedDefaultsKey)
+                convertFixedToolsToPins()
                 defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)
                 return
             }
@@ -26,7 +29,25 @@ extension AppModel {
             return
         }
 
+        convertFixedToolsToPins()
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)
+    }
+
+    /// Previously these tools were visible even without a pin. Keep them once on upgrade,
+    /// retaining the relative order of every existing pin. Subsequent launches use only saved pins.
+    func convertFixedToolsToPins() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: Self.toolPinsConvertedKey) else { return }
+        let additions = ReleaseDefaultsService.defaultToolPins.filter { !pinnedFeatureControlIDs.contains($0) }
+        if !additions.isEmpty {
+            pinnedFeatureControlIDs.insert(contentsOf: additions, at: 0)
+            let order = additions.map { "feature.\($0)" }
+            shortcutsCustomOrderIDs = order + shortcutsCustomOrderIDs.filter { !order.contains($0) }
+            persistPinnedFeatureControlIDs()
+            persistShortcutsCustomOrderIDs()
+            rebuildShortcutPresentationCaches()
+        }
+        defaults.set(true, forKey: Self.toolPinsConvertedKey)
     }
 
     /// Up to 0.5.0, every version left a copy of its defaults on disk, which nothing read.
@@ -99,6 +120,7 @@ extension AppModel {
         applyReleaseDefaultsUserState(profile.userState)
 
         let defaults = UserDefaults.standard
+        defaults.set(true, forKey: Self.toolPinsConvertedKey)
         defaults.set(true, forKey: AppModel.releaseDefaultsInitializedDefaultsKey)
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsAppliedVersionDefaultsKey)
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)

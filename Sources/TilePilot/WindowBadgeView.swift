@@ -13,24 +13,12 @@ struct WindowBadgeView: View {
         model.pinnedShortcutContextItems
     }
 
-    private var hasPinnedContextActions: Bool {
-        !pinnedContextItems.isEmpty
-    }
-
     private var assignableWorkSets: [WorkSet] {
         model.workSetsForWindowAssignment(windowID: badge.windowID)
     }
 
     private var openTilePilotRow: FeatureControlRow? {
         model.featureControlRow(forID: FeatureControlID(rawValue: "app.open-tilepilot"))
-    }
-
-    private var openMegamapRow: FeatureControlRow? {
-        model.featureControlRow(forID: FeatureControlID(rawValue: "app.open-megamap"))
-    }
-
-    private var windowPickerRow: FeatureControlRow? {
-        model.featureControlRow(forID: TilePilotTool.windowPicker.featureID)
     }
 
     var body: some View {
@@ -50,59 +38,9 @@ struct WindowBadgeView: View {
         .buttonStyle(.plain)
         .help(helpText)
         .contextMenu {
-            ForEach(pinnedContextItems, id: \.id) { item in
-                switch item {
-                case .feature(let row):
-                    if let featureID = row.featureID {
-                        let title = featureMenuTitle(row)
-                        if featureID.rawValue == "app.keep-on-top-when-floating" {
-                            Toggle(isOn: Binding(
-                                get: {
-                                    model.appForegroundPolicy(for: badge.app) == .keepFrontWhenFloating
-                                },
-                                set: { enabled in
-                                    model.setAppForegroundPolicy(enabled ? .keepFrontWhenFloating : .useDefault, for: badge.app)
-                                }
-                            )) {
-                                Text(title)
-                            }
-                            .disabled(row.disabledReason != nil)
-                        } else if featureID.rawValue == "app.never-auto-tile" {
-                            Toggle(isOn: Binding(
-                                get: {
-                                    model.isNeverAutoTileEnabled(for: badge.app)
-                                },
-                                set: { enabled in
-                                    model.setNeverAutoTileEnabled(enabled, for: badge.app)
-                                }
-                            )) {
-                                Text(title)
-                            }
-                            .disabled(row.disabledReason != nil)
-                        } else {
-                            Button(title) {
-                                model.runFeatureControl(featureID, appContext: badge.app)
-                            }
-                            .disabled(row.disabledReason != nil)
-                        }
-                    }
-                case .directional(_, let bindings):
-                    ForEach(bindings, id: \.id) { binding in
-                        let title = shortcutMenuTitle(binding.entry)
-                        Button(title) {
-                            model.runShortcut(binding.entry)
-                        }
-                    }
-                case .shortcut(let entry):
-                    let title = shortcutMenuTitle(entry)
-                    Button(title) {
-                        model.runShortcut(entry)
-                    }
-                }
-            }
-
-            if hasPinnedContextActions {
-                Divider()
+            Section("Pinned Actions") {
+                pinnedActions
+                Button("Edit Pins…") { model.openShortcutsDashboard() }
             }
 
             if !assignableWorkSets.isEmpty {
@@ -125,39 +63,71 @@ struct WindowBadgeView: View {
                         .disabled(alreadyAssigned)
                     }
                 }
+            }
 
+            if !model.isFeaturePinned("app.open-tilepilot") {
                 Divider()
-            }
-
-            if let row = openTilePilotRow {
-                Button(featureMenuTitle(row)) {
-                    model.openTilePilotDashboard()
-                }
-            } else {
-                Button("Open TilePilot") {
+                Button(openTilePilotRow.map(featureMenuTitle) ?? "Open TilePilot") {
                     model.openTilePilotDashboard()
                 }
             }
+        }
+    }
 
-            if let row = openMegamapRow {
-                Button(featureMenuTitle(row)) {
-                    model.presentMegamap()
+    @ViewBuilder
+    private var pinnedActions: some View {
+        ForEach(pinnedContextItems, id: \.id) { item in
+            switch item {
+            case .feature(let row):
+                if let featureID = row.featureID {
+                    let title = featureMenuTitle(row)
+                    if featureID.rawValue == "app.keep-on-top-when-floating" {
+                        Toggle(isOn: Binding(
+                            get: {
+                                model.appForegroundPolicy(for: badge.app) == .keepFrontWhenFloating
+                            },
+                            set: { enabled in
+                                model.setAppForegroundPolicy(enabled ? .keepFrontWhenFloating : .useDefault, for: badge.app)
+                            }
+                        )) {
+                            Text(title)
+                        }
+                        .disabled(row.disabledReason != nil)
+                    } else if featureID.rawValue == "app.never-auto-tile" {
+                        Toggle(isOn: Binding(
+                            get: {
+                                model.isNeverAutoTileEnabled(for: badge.app)
+                            },
+                            set: { enabled in
+                                model.setNeverAutoTileEnabled(enabled, for: badge.app)
+                            }
+                        )) {
+                            Text(title)
+                        }
+                        .disabled(row.disabledReason != nil)
+                    } else if let enabled = model.pinnedToolState(featureID) {
+                        Toggle(title, isOn: Binding(get: { enabled }, set: { _ in model.runPinnedFeature(featureID) }))
+                            .disabled(row.disabledReason != nil)
+                    } else {
+                        Button(title) {
+                            model.runPinnedFeature(featureID, appContext: badge.app,
+                                                   target: SoloMenuTarget(windowID: badge.windowID, pid: badge.pid))
+                        }
+                        .disabled(row.disabledReason != nil)
+                    }
                 }
-            } else {
-                Button("Open MegaMap") {
-                    model.presentMegamap()
+            case .directional(_, let bindings):
+                ForEach(bindings, id: \.id) { binding in
+                    let title = shortcutMenuTitle(binding.entry)
+                    Button(title) {
+                        model.runShortcut(binding.entry)
+                    }
                 }
-            }
-
-            if let row = windowPickerRow {
-                Button(featureMenuTitle(row)) {
-                    model.runFeatureControl(TilePilotTool.windowPicker.featureID)
+            case .shortcut(let entry):
+                let title = shortcutMenuTitle(entry)
+                Button(title) {
+                    model.runShortcut(entry)
                 }
-                .disabled(row.disabledReason != nil)
-            }
-
-            Button("Pin More Shortcuts") {
-                model.openShortcutsDashboard()
             }
         }
     }
@@ -195,7 +165,7 @@ struct WindowBadgeView: View {
     private func featureMenuTitle(_ row: FeatureControlRow) -> String {
         let symbols = row.shortcutEntry.map { model.displayShortcutComboSymbols($0) }
             ?? row.assignedCombo.map { model.displayShortcutComboSymbols(from: $0) }
-        return menuTitle(left: row.title, rightShortcut: spacedSymbols(symbols))
+        return menuTitle(left: model.pinnedMenuTitle(row, appName: badge.app), rightShortcut: spacedSymbols(symbols))
     }
 
     private func shortcutMenuTitle(_ entry: ShortcutEntry) -> String {

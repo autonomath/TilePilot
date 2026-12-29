@@ -582,9 +582,12 @@ extension AppModel {
 
     func openTilePilotDashboard() { bringMainWindowForward(showing: .now) }
 
-    func openShortcutsDashboard() { bringMainWindowForward(showing: .actions) }
+    func openShortcutsDashboard() {
+        ExpandedShortcutSections.open(ExpandedShortcutSections.rightClickMenuID)
+        bringMainWindowForward(showing: .actions)
+    }
 
-    private func bringMainWindowForward(showing tab: TilePilotTab) {
+    func bringMainWindowForward(showing tab: TilePilotTab) {
         acknowledgeInitialStatusIfNeeded()
         requestOpenTilePilotTab(tab)
         NSApp.activate(ignoringOtherApps: true)

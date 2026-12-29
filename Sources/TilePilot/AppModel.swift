@@ -1375,12 +1375,17 @@ final class AppModel: ObservableObject {
             uniquingKeysWith: { first, _ in first }
         )
         cachedFlatShortcutsOrderRankByID = buildFlatShortcutsOrderRankByID()
+        let previousPins = cachedPinnedShortcutContextItems.map(\.id)
         cachedPinnedShortcutContextItems = buildPinnedShortcutContextItems(
             orderRank: cachedFlatShortcutsOrderRankByID,
             pinnedFeatureRows: buildPinnedFeatureControlRows(orderRank: cachedFlatShortcutsOrderRankByID),
             pinnedDirectionalBindings: buildPinnedDirectionalGroupBindings(orderRank: cachedFlatShortcutsOrderRankByID),
             pinnedEntries: buildPinnedShortcutEntries(orderRank: cachedFlatShortcutsOrderRankByID)
         )
+        // A badge can stay on the same window while its context menu changes.
+        if previousPins != cachedPinnedShortcutContextItems.map(\.id) {
+            windowBadgeOverlayRefreshSubject.send()
+        }
         shortcutPresentationCachesDirty = false
         recordRuntimeBurst(.shortcutsCacheRebuild)
         mutateRuntimeDiagnostics { $0.shortcutsCacheRebuildCount += 1 }

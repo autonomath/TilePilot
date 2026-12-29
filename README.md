@@ -68,7 +68,7 @@ If you want to use TilePilot the way it is intended, the path looks like this:
   - the action catalog and shortcut learning surface
   - categories that open and close, with TilePilot's tools at the top and the i3-style direction keys under Keyboard-Only Tiling
   - `Tools` has the features with their own window or mode: Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move & Resize
-  - record shortcuts, edit them, and pin frequent ones to the right-click menu
+  - record and edit shortcuts. Tools start pinned. Use the pin beside each row to change both right-click menus, then use **Right-Click Menu → Reorder** to choose their order
 - `Keyboard Layers`
   - hold a trigger such as Tab or the right mouse button and press a second key to run an action
   - each trigger has its own keys, kept apart from the shortcuts in `Actions & Shortcuts`
@@ -169,9 +169,18 @@ When a shortcut can't do anything, a short note at the top of the screen says wh
 - `Floating Grid`, the first-use default, fills spare cells by stretching nearby windows vertically instead of leaving holes
 - `Template` applies selected windows to compatible saved template slots
 
+## Right-click menu
+
+Right-click the TilePilot icon in the menu bar. An empty box means off and a checked box means on.
+
+- **Pinned Actions** follows your saved order. Choose **Edit Pins…** to add, remove, or reorder actions. Window badges share these pins. App rules show the name of the app they affect.
+- **Undo & Redo** appears when there’s a change you can reverse. Pinned Undo or Redo stays in its chosen position.
+- **Quick Settings** keeps the switches together. **Tiling on Desktop N** changes only the numbered desktop. **Desktop Scrub** turns the mouse gesture on or off. The other switches control pointer focus, badges, outlines, and the menu bar for configured Work Areas.
+- **TilePilot** gives you access to the app, updates, and Quit even if you remove all your pins.
+
 ## Solo Window
 
-Right-click the TilePilot menu bar icon and choose **Solo Window**. The focused window moves to the center of its Work Area or visible screen at its current size. Press **Esc**, click the backdrop, or use the action again to return. New installs and resets use **⌃⌥F** (F for Focus). Existing setups can assign it in **Actions & Shortcuts → Tools** or **Keyboard Layers → Windows → Tools**.
+Choose **Solo Window** from the TilePilot icon’s right-click menu to center the window you were using before the menu opened, or right-click its badge. It keeps its size. Press **Esc**, click the backdrop, or use the action again to return. New installs and resets use **⌃⌥F** (F for Focus). Existing setups can assign it in **Actions & Shortcuts → Tools** or **Keyboard Layers → Windows → Tools**.
 
 Hold **⌥** to peek. Switching windows on the same desktop puts the previous window back and brings the next one into Solo. **Appearance → Solo Window** controls these options, the backdrop color and opacity, and whether to cover other displays.
 

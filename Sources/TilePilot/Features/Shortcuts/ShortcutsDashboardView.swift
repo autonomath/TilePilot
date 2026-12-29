@@ -186,7 +186,7 @@ struct ShortcutsDashboardView: View {
         let pinned = model.pinnedShortcutContextItems
         return CatalogCard(
             title: "Right-Click Menu",
-            summary: "Actions pinned to the menu bar icon",
+            summary: "Pinned actions on the menu bar icon and window badges",
             systemImage: "pin.fill",
             helpTopic: .rightClickMenu,
             count: pinned.count,
@@ -198,7 +198,7 @@ struct ShortcutsDashboardView: View {
         } rows: {
             ForEach(pinned) { pinnedRow($0) }
             CatalogNote {
-                Text("Click the pin beside any action to add it or take it out. Tools are always in the menu.")
+                Text("Use the pins to change Pinned Actions. Quick Settings and TilePilot controls stay in the menu.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -235,7 +235,11 @@ struct ShortcutsDashboardView: View {
     private func pinnedRow(_ item: PinnedShortcutContextItem) -> some View {
         switch item {
         case .feature(let row):
-            actionRow(row, title: row.title)
+            if let tool = TilePilotTool(row.featureID) {
+                toolRow(tool, row)
+            } else {
+                actionRow(row, title: row.title)
+            }
         case .directional(let group, let bindings):
             directionRow(group, bindings, title: group.menuTitle)
         case .shortcut(let entry):
@@ -248,7 +252,11 @@ struct ShortcutsDashboardView: View {
     private func toolRow(_ tool: TilePilotTool, _ row: FeatureControlRow) -> some View {
         let name = row.shortTitle ?? row.title
         let entrance = tool.settingsTab == nil ? "Open" : tool == .workArea && model.workAreas.isEmpty ? "Set Up…" : "Settings…"
-        return CatalogRow(title: name, description: nil, systemImage: tool.systemImage, helpTopic: tool.helpTopic) {
+        return CatalogRow(
+            title: name, description: nil, systemImage: tool.systemImage, helpTopic: tool.helpTopic,
+            isPinned: model.isFeaturePinned(tool.featureID),
+            togglePin: { model.toggleFeaturePinned(tool.featureID) }
+        ) {
             recorder(featureID: row.featureID, entry: row.shortcutEntry)
             if let reach = row.shortcutEntry.flatMap(model.shortcutReachText) { CatalogTag(text: reach) }
             alsoLinks(row.featureID.map(model.otherShortcutEntries(for:)) ?? [])
@@ -661,7 +669,6 @@ struct CatalogCard<Accessory: View, Rows: View>: View {
 struct CatalogRow<Shortcuts: View>: View {
     let title: String
     let description: String?
-    /// Takes the pin's place, for rows that are always in the right-click menu.
     var systemImage: String?
     var helpTopic: ContextHelpTopic?
     var isPinned = false
@@ -679,12 +686,7 @@ struct CatalogRow<Shortcuts: View>: View {
             ZStack {
                 // Holds the width when there's no pin.
                 Color.clear.frame(height: 1)
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityHidden(true)
-                } else if let togglePin {
+                if let togglePin {
                     CatalogIconButton(
                         systemImage: isPinned ? "pin.fill" : "pin",
                         help: isPinned ? "Remove from the right-click menu" : "Add to the right-click menu",
@@ -696,6 +698,12 @@ struct CatalogRow<Shortcuts: View>: View {
             .frame(width: CatalogMetrics.iconWidth)
 
             HStack(spacing: 5) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                }
                 Text(title)
                     .lineLimit(1)
                     .help([title, description].compactMap { $0 }.joined(separator: "\n"))

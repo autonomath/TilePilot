@@ -29,7 +29,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 - Unsupported scripting-addition / SIP-dependent features are not part of the supported product path.
 - MegaMap screenshots are memory-only. They are not persisted to disk.
 - `Actions` and `Shortcuts` are one combined product surface.
-- `Pick Windows to Tile...` is the supported one-shot picker for arranging a small recent set without acting on the whole desktop.
+- `Window Picker` is the supported one-shot picker for arranging a small recent set without acting on the whole desktop.
 - `Templates` and `Work Sets` are separate concepts:
   - Templates save floating layout geometry.
   - Work Sets save same-desktop task membership and can optionally own layout.
@@ -84,8 +84,8 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - shortcut recording and editing, including mouse buttons
   - a shortcut can be pressed twice, followed by a second key, or limited to some apps
   - apps where every shortcut is off, ⌘Q twice to quit, and keys that press other keys
-- Pick Windows to Tile:
-  - first-class action in `Actions & Shortcuts`
+- Window Picker:
+  - one of the `Tools` in `Actions & Shortcuts`
   - current-desktop recent-window picker
   - tiles the picked windows, puts them in a Floating Grid, or fills a Template
   - starts with Floating Grid, later with the mode used last
@@ -129,7 +129,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - `Floating Grid`
   - `Retile & Balance`
 - `Rebalance Tile Sizes`
-- `Pick Windows to Tile...`
+- `Window Picker`
   - chooses a subset first, then tiles it, puts it in a Floating Grid, or fills a compatible Template
 - Legacy `Auto Layout` naming is no longer a primary concept.
   - old aliases map to the floating-grid action
@@ -204,10 +204,10 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - right-click menu pinning
 - User-facing action naming must describe outcomes, especially final floating vs tiled state.
 - Action names are short, never sentences. What an action does shows while the pointer is over its row.
-- Actions are grouped into categories that open and close and start closed. Category headings are larger than the rows inside.
-- Solo Window stays in view above the categories.
+- Actions are grouped into categories that open and close. Category headings are larger than the rows inside.
+- Features with their own window or mode share the first category, `Tools`, with equal weight: Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move & Resize. It starts open, the others closed.
 - Direction keys for focus, move, swap, and resize are one category, `Keyboard-Only Tiling`, with one row each.
-- The right-click menu should be curated around frequent actions and clearly represented in-app.
+- The menu bar icon separates Pinned Actions, contextual Undo & Redo, Quick Settings, and TilePilot controls. Quick Settings includes Desktop Scrub and a tiling switch that names and affects only the desktop with the keyboard.
 - Legacy shortcut/script entries should resolve to current user-facing names where TilePilot can confidently map them.
 - Unknown custom commands stay together in `Your Own Shortcuts`, apart from first-class actions.
 - `Shortcut Settings` holds what applies to every shortcut. Options of a single shortcut open from its row.
@@ -215,12 +215,12 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 - All shortcut options are off by default. A shortcut nobody changed works as it did.
 - While a shortcut waits for its next press, a short reminder says what to press.
 - A shortcut, layer key, or menu command that can't do anything says why in a short note at the top of the screen. The edge of a desktop needs no note, and neither does a shortcut that did something else instead.
-- The recent-window picker must be represented as a first-class action:
+- Every tool must be:
   - shortcut-assignable
-  - pinnable to the right-click menu
-  - opened from action execution without requiring tab navigation
+  - pinned by default, removable and reorderable like any other pin in both right-click menus
+  - usable without going to a tab first
 
-## 3.5.1 Pick Windows to Tile
+## 3.5.1 Window Picker
 - The picker must operate on the current desktop only.
 - It must show controllable current-desktop windows in front-to-back order.
 - It must default to `Floating Grid` until another mode has been used.
@@ -333,7 +333,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - right-click menu pinning
   - floating vs tiled layout outcomes
   - Templates vs Work Sets
-  - Pick Windows to Tile
+  - Window Picker
   - Work Set activation and layout modes
 
 ---
@@ -397,7 +397,7 @@ Why:
 
 ## 5.4 Priority 4 - Contextual Help Coverage
 - Keep the ⓘ explainers current for:
-  - Pick Windows to Tile
+  - Window Picker
   - Templates
   - Work Sets layout modes
   - desktop auto-tiling

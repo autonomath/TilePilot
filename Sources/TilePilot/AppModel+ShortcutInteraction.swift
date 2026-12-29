@@ -61,6 +61,55 @@ var pinnedShortcutContextItems: [PinnedShortcutContextItem] {
     cachedPinnedShortcutContextItems
 }
 
+func pinnedMenuTitle(_ row: FeatureControlRow, appName: String? = nil) -> String {
+    if let appName, !appName.isEmpty {
+        switch row.featureID?.rawValue {
+        case "app.keep-on-top-when-floating": return "Keep \(appName) on Top"
+        case "app.never-auto-tile": return "Never Auto-Tile \(appName)"
+        default: break
+        }
+    }
+    if row.featureID == Self.undoArrangementFeatureID, let arrangement = nextArrangement(redoing: false) {
+        return "Undo \(arrangement.name)"
+    }
+    if row.featureID == Self.redoArrangementFeatureID, let arrangement = nextArrangement(redoing: true) {
+        return "Redo \(arrangement.name)"
+    }
+    switch TilePilotTool(row.featureID) {
+    case .soloWindow where soloWindowID != nil: return "Exit Solo Window"
+    case .workArea where workAreas.isEmpty: return "Set Up Work Area…"
+    case .workArea, .holdToMove: return row.shortTitle ?? row.title
+    default: return row.title
+    }
+}
+
+func pinnedToolState(_ id: FeatureControlID) -> Bool? {
+    switch TilePilotTool(id) {
+    case .workArea where !workAreas.isEmpty: return hasEnabledWorkArea
+    case .holdToMove: return holdToMoveSettings.enabled
+    default: return nil
+    }
+}
+
+func runPinnedFeature(_ id: FeatureControlID, appContext: String? = nil, target: SoloMenuTarget? = nil) {
+    if id.rawValue == "app.open-tilepilot" {
+        openTilePilotDashboard()
+        return
+    }
+    switch TilePilotTool(id) {
+    case .soloWindow:
+        guard soloWindowID != nil || target != nil else {
+            reportFailure("Focus a window before opening the menu to use Solo Window.")
+            return
+        }
+        soloWindow.toggle(menuTarget: target)
+    case .workArea where workAreas.isEmpty:
+        bringMainWindowForward(showing: .workArea)
+    default:
+        runFeatureControl(id, appContext: appContext)
+    }
+}
+
 func buildPinnedShortcutContextItems(
     orderRank: [String: Int],
     pinnedFeatureRows: [FeatureControlRow],
@@ -69,8 +118,7 @@ func buildPinnedShortcutContextItems(
 ) -> [PinnedShortcutContextItem] {
     var items: [PinnedShortcutContextItem] = []
 
-    // The menus have the tools anyway, so one pinned earlier would show twice.
-    items.append(contentsOf: pinnedFeatureRows.filter { TilePilotTool($0.featureID) == nil }.map(PinnedShortcutContextItem.feature))
+    items.append(contentsOf: pinnedFeatureRows.map(PinnedShortcutContextItem.feature))
     items.append(contentsOf: pinnedDirectionalBindings.map { PinnedShortcutContextItem.directional(group: $0.group, bindings: $0.bindings) })
 
     let nonFeaturePinnedShortcuts = pinnedEntries.filter { featureControlRow(forShortcutEntry: $0)?.featureID == nil }

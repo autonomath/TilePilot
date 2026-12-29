@@ -1,13 +1,14 @@
 import Foundation
 
 final class ReleaseDefaultsService: @unchecked Sendable {
-    static let currentProfileVersion = "v0.6.0-defaults.1"
+    static let currentProfileVersion = "v0.6.0-defaults.2"
+    static let defaultToolPins = TilePilotTool.allCases.map(\.rawValue)
 
     func currentProfile() -> ReleaseDefaultsProfile {
         ReleaseDefaultsProfile(
             profileVersion: Self.currentProfileVersion,
             userState: ReleaseDefaultsUserState(
-                pinnedFeatureControlIDs: [
+                pinnedFeatureControlIDs: Self.defaultToolPins + [
                     "app.keep-on-top-when-floating",
                     "app.never-auto-tile",
                     "screen.set-floating-all-visible",

@@ -26,6 +26,20 @@ struct SoloWindowSettings: Codable, Equatable, Sendable {
     }
 }
 
+/// A menu can take focus while it tracks the pointer. Keep the document's identity,
+/// never its position, until the user chooses Solo Window.
+struct SoloMenuTarget: Equatable, Sendable {
+    let windowID: Int
+    let pid: Int
+
+    func resolve(in windows: [WindowState], spaces: [SpaceState]) -> WindowState? {
+        guard let window = windows.first(where: { $0.id == windowID && $0.pid == pid }),
+              SoloWindowPlanner.eligible(window),
+              spaces.contains(where: { $0.index == window.space && $0.visible }) else { return nil }
+        return window
+    }
+}
+
 enum SoloWindowPlanner {
     static func sameSize(_ a: CGSize, _ b: CGSize) -> Bool {
         abs(a.width - b.width) < 1 && abs(a.height - b.height) < 1

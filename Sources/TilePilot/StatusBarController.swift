@@ -189,6 +189,8 @@ final class StatusBarController: NSObject {
     private let onOpenTilePilot: () -> Void
     private let onQuit: () -> Void
     private let statusItem: NSStatusItem
+    private var menuWindow: Task<SoloMenuTarget?, Never>?
+    private var menuAppName: String?
     private var cancellables: Set<AnyCancellable> = []
 
     init(model: AppModel, onOpenTilePilot: @escaping () -> Void, onQuit: @escaping () -> Void) {
@@ -288,100 +290,110 @@ final class StatusBarController: NSObject {
         statusItem.menu = nil
     }
 
-    private func buildQuickMenu() -> NSMenu {
+    func buildQuickMenu() -> NSMenu {
+        menuWindow = model.isFeaturePinned(AppModel.soloWindowFeatureID) && model.soloWindowID == nil
+            ? model.soloWindow.captureMenuTarget() : nil
         model.rebuildShortcutPresentationCaches()
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(openTilePilotMenuItem())
-        menu.addItem(openMegamapMenuItem())
-        let solo = item(model.soloWindowID == nil ? "Solo Window" : "Exit Solo Window", action: #selector(toggleSoloWindow))
-        if let row = model.featureControlRow(forID: AppModel.soloWindowFeatureID) {
-            applyMenuShortcut(to: solo, comboRaw: row.shortcutEntry?.combo ?? row.assignedCombo)
-        }
-        menu.addItem(solo)
-        let picker = item("Window Picker", action: #selector(runPinnedFeature(_:)))
-        picker.representedObject = TilePilotTool.windowPicker.rawValue
-        if let row = model.featureControlRow(forID: TilePilotTool.windowPicker.featureID) {
-            applyMenuShortcut(to: picker, comboRaw: row.shortcutEntry?.combo ?? row.assignedCombo)
-        }
-        menu.addItem(picker)
-        addArrangementHistoryItems(to: menu)
-        menu.addItem(.separator())
+        menuAppName = model.focusedAppName
 
-        _ = addPinnedContextItems(to: menu)
-        menu.addItem(.separator())
+        addSection("Pinned Actions", to: menu)
+        addPinnedContextItems(to: menu)
         menu.addItem(editPinnedActionsMenuItem())
+
+        addArrangementHistoryItems(to: menu)
+        addQuickSettings(to: menu)
+
+        addSection("TilePilot", to: menu)
+        if !model.isFeaturePinned("app.open-tilepilot") {
+            menu.addItem(openTilePilotMenuItem())
+        }
         if let availableRelease = model.availableAppUpdateRelease {
-            menu.addItem(.separator())
             menu.addItem(openAvailableUpdateMenuItem(release: availableRelease))
         }
         menu.addItem(checkForUpdatesMenuItem())
-        menu.addItem(.separator())
-        let runtimeEnabled = model.canControlWindows
-        let runtimeReason = model.windowControlDisabledReason ?? "Unavailable"
-        let hoverEnabled = model.windowBehaviorPolicyDraft.hoverFocusMode != .off
-        let cursorFollowsFocus = model.windowBehaviorPolicyDraft.mouseFollowsFocusEnabled
-
-        let hoverFocusItem = item(
-            runtimeEnabled ? "Hover Focus" : "Hover Focus (\(runtimeReason))",
-            action: #selector(toggleHoverFocus),
-            enabled: runtimeEnabled
-        )
-        hoverFocusItem.state = hoverEnabled ? .on : .off
-        menu.addItem(hoverFocusItem)
-
-        let cursorFollowsFocusItem = item(
-            runtimeEnabled ? "Cursor Follows Focus" : "Cursor Follows Focus (\(runtimeReason))",
-            action: #selector(toggleMouseFollowsFocus),
-            enabled: runtimeEnabled
-        )
-        cursorFollowsFocusItem.state = cursorFollowsFocus ? .on : .off
-        menu.addItem(cursorFollowsFocusItem)
-
-        let holdToMoveItem = item("Hold to Move & Resize", action: #selector(toggleHoldToMove))
-        holdToMoveItem.state = model.holdToMoveSettings.enabled ? .on : .off
-        holdToMoveItem.toolTip = model.holdToMoveSummaryText
-        menu.addItem(holdToMoveItem)
-
-        let badgeItem = item("Window Badges", action: #selector(toggleWindowBadgeOverlay))
-        badgeItem.state = model.showWindowBadgeOverlay ? .on : .off
-        menu.addItem(badgeItem)
-
-        let outlineItem = item("Window Outline Overlay", action: #selector(toggleWindowOutlineOverlay))
-        outlineItem.state = model.showWindowOutlineOverlay ? .on : .off
-        menu.addItem(outlineItem)
-
-        menu.addItem(.separator())
-        if model.workAreas.isEmpty {
-            menu.addItem(item("Set Up Work Area…", action: #selector(openWorkAreaTab)))
-        } else {
-            let workAreaItem = item("Work Area", action: #selector(toggleWorkArea))
-            workAreaItem.state = model.hasEnabledWorkArea ? .on : .off
-            menu.addItem(workAreaItem)
-            let workAreaBarItem = item("Work Area Menu Bar", action: #selector(toggleWorkAreaMenuBar))
-            workAreaBarItem.state = model.isSystemBarSettingOn ? .on : .off
-            menu.addItem(workAreaBarItem)
-        }
-        if model.canUndoLastWorkAreaFit {
-            menu.addItem(item("Undo Last Work Area Fit", action: #selector(undoLastWorkAreaFit)))
-        }
-
-        menu.addItem(.separator())
-        menu.addItem(item("Quit", action: #selector(quitApp)))
+        menu.addItem(item("Quit TilePilot", action: #selector(quitApp)))
         return menu
     }
 
-    /// "Undo Floating Grid", while there is something to undo or redo.
+    private func addSection(_ title: String, to menu: NSMenu) {
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        if #available(macOS 14, *) {
+            menu.addItem(.sectionHeader(title: title))
+        } else {
+            let heading = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            heading.isEnabled = false
+            heading.attributedTitle = NSAttributedString(string: title, attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ])
+            menu.addItem(heading)
+        }
+    }
+
+    /// Unchecked settings should still look like switches, including ones among the pins.
+    private func showSwitch(_ menuItem: NSMenuItem, isOn: Bool) {
+        menuItem.onStateImage = NSImage(systemSymbolName: "checkmark.square.fill", accessibilityDescription: nil)
+        menuItem.offStateImage = NSImage(systemSymbolName: "square", accessibilityDescription: nil)
+        menuItem.state = isOn ? .on : .off
+    }
+
+    private func addQuickSettings(to menu: NSMenu) {
+        addSection("Quick Settings", to: menu)
+        @discardableResult
+        func setting(_ title: String, _ isOn: Bool, _ action: Selector, _ help: String, disabled: String? = nil) -> NSMenuItem {
+            let row = item(title, action: action, enabled: disabled == nil)
+            showSwitch(row, isOn: isOn)
+            row.toolTip = disabled ?? help
+            menu.addItem(row)
+            return row
+        }
+
+        let desktop = model.desktopForQuickMenu()
+        let tiling = model.menuTilingState(for: desktop)
+        let tile = setting(desktop.map { "Tiling on Desktop \($0.index)" } ?? "Tiling on This Desktop",
+                           tiling == true, #selector(toggleDesktopTiling(_:)),
+                           "Turn on automatic tiling for this desktop, or let its windows float.",
+                           disabled: tiling == nil ? "Desktop layout unavailable." : model.tilingDisabledReason)
+        tile.representedObject = desktop
+        if tiling == nil { tile.state = .mixed }
+
+        setting("Desktop Scrub", model.desktopScrubEnabled, #selector(toggleDesktopScrub),
+                "Hold \(model.desktopScrubTriggerSummaryText) and move the pointer sideways to switch desktops.")
+        let policy = model.windowBehaviorPolicyDraft
+        setting("Focus Windows on Hover", policy.hoverFocusMode != .off, #selector(toggleHoverFocus),
+                "Give the window under the pointer keyboard focus.", disabled: model.windowControlDisabledReason)
+        setting("Move Pointer to Focused Window", policy.mouseFollowsFocusEnabled, #selector(toggleMouseFollowsFocus),
+                "Move the pointer when you switch windows with the keyboard.", disabled: model.windowControlDisabledReason)
+        setting("Show Window Badges", model.showWindowBadgeOverlay, #selector(toggleWindowBadgeOverlay),
+                "Show the small clickable badge on the focused window.")
+        setting("Show Window Outlines", model.showWindowOutlineOverlay, #selector(toggleWindowOutlineOverlay),
+                "Outline the main window of each app.")
+        if !model.workAreas.isEmpty {
+            setting("Show Work Area Menu Bar", model.isSystemBarSettingOn, #selector(toggleWorkAreaMenuBar),
+                    "Show a copy of the menu bar above your Work Areas.")
+        }
+    }
+
+    /// When an action is pinned, keep its live title and position in the pinned section.
     private func addArrangementHistoryItems(to menu: NSMenu) {
+        var history: [NSMenuItem] = []
         for (verb, redoing, featureID) in [("Undo", false, AppModel.undoArrangementFeatureID), ("Redo", true, AppModel.redoArrangementFeatureID)] {
-            guard let arrangement = model.nextArrangement(redoing: redoing) else { continue }
+            guard !model.isFeaturePinned(featureID), let arrangement = model.nextArrangement(redoing: redoing) else { continue }
             let menuItem = item("\(verb) \(arrangement.name)", action: #selector(runPinnedFeature(_:)))
             menuItem.representedObject = featureID.rawValue
             if let row = model.featureControlRow(forID: featureID) {
                 applyMenuShortcut(to: menuItem, comboRaw: row.shortcutEntry?.combo ?? row.assignedCombo)
             }
-            menu.addItem(menuItem)
+            history.append(menuItem)
         }
+        if model.canUndoLastWorkAreaFit {
+            history.append(item("Undo Last Work Area Fit", action: #selector(undoLastWorkAreaFit)))
+        }
+        guard !history.isEmpty else { return }
+        addSection("Undo & Redo", to: menu)
+        for row in history { menu.addItem(row) }
     }
 
     private func item(_ title: String, action: Selector, enabled: Bool = true) -> NSMenuItem {
@@ -400,32 +412,11 @@ final class StatusBarController: NSObject {
         return menuItem
     }
 
-    private func openMegamapMenuItem() -> NSMenuItem {
-        let menuItem = item("Open MegaMap", action: #selector(openMegamap))
-        if let row = model.featureControlRow(forID: FeatureControlID(rawValue: "app.open-megamap")) {
-            let comboRaw = row.shortcutEntry?.combo ?? row.assignedCombo
-            applyMenuShortcut(to: menuItem, comboRaw: comboRaw)
-        }
-        return menuItem
-    }
-
     private func editPinnedActionsMenuItem() -> NSMenuItem {
-        let menuItem = item("Pin More Shortcuts…", action: #selector(openShortcuts))
-        if let image = NSImage(
-            systemSymbolName: "slider.horizontal.3",
-            accessibilityDescription: "Pin more shortcuts"
-        ) {
-            image.isTemplate = true
-            menuItem.image = image
-        }
-        menuItem.attributedTitle = NSAttributedString(
-            string: "Pin More Shortcuts…",
-            attributes: [
-                .font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold),
-                .foregroundColor: NSColor.secondaryLabelColor,
-            ]
-        )
-        return menuItem
+        let edit = item("Edit Pins…", action: #selector(openShortcuts))
+        edit.image = NSImage(systemSymbolName: "pin", accessibilityDescription: nil)
+        edit.toolTip = "Add, remove, or reorder actions in this menu and on window badges."
+        return edit
     }
 
     private func openAvailableUpdateMenuItem(release: AppUpdateReleaseInfo) -> NSMenuItem {
@@ -459,24 +450,30 @@ final class StatusBarController: NSObject {
         return menuItem
     }
 
-    private func addPinnedContextItems(to menu: NSMenu) -> Bool {
+    private func addPinnedContextItems(to menu: NSMenu) {
         let pinnedItems = model.pinnedShortcutContextItems
-        guard !pinnedItems.isEmpty else { return false }
 
         for item in pinnedItems {
             switch item {
             case .feature(let row):
                 guard let featureID = row.featureID else { continue }
                 let disabledReason = pinnedFeatureDisabledReason(row)
-                let leftLabel = disabledReason == nil ? row.title : "\(row.title) (\(disabledReason!))"
+                let title = model.pinnedMenuTitle(row, appName: menuAppName)
+                let leftLabel = disabledReason.map { "\(title) (\($0))" } ?? title
                 let menuItem = self.item(
                     leftLabel,
                     action: #selector(runPinnedFeature(_:)),
                     enabled: disabledReason == nil
                 )
-                if let appName = focusedAppNameForPinnedAppFeature(), let state = pinnedFeatureState(featureID, appName: appName) {
-                    menuItem.state = state
+                if let checked = model.pinnedToolState(featureID) {
+                    showSwitch(menuItem, isOn: checked)
+                } else if let appName = menuAppName, let state = pinnedFeatureState(featureID, appName: appName) {
+                    showSwitch(menuItem, isOn: state == .on)
+                } else if let tool = TilePilotTool(featureID) {
+                    menuItem.image = NSImage(systemSymbolName: tool.systemImage, accessibilityDescription: nil)
                 }
+                menuItem.toolTip = disabledReason ?? (featureID == AppModel.holdToMoveToggleFeatureID
+                    ? model.holdToMoveSummaryText : row.description)
                 let comboRaw = row.shortcutEntry?.combo ?? row.assignedCombo
                 applyMenuShortcut(to: menuItem, comboRaw: comboRaw)
                 menuItem.representedObject = featureID.rawValue
@@ -490,18 +487,13 @@ final class StatusBarController: NSObject {
                 menu.addItem(menuItem)
             }
         }
-        return true
-    }
-
-    private func focusedAppNameForPinnedAppFeature() -> String? {
-        model.focusedAppName
     }
 
     private func pinnedFeatureDisabledReason(_ row: FeatureControlRow) -> String? {
         if let disabledReason = row.disabledReason {
             return disabledReason
         }
-        if let featureID = row.featureID, isPinnedAppScopedFeature(featureID), focusedAppNameForPinnedAppFeature() == nil {
+        if let featureID = row.featureID, isPinnedAppScopedFeature(featureID), menuAppName == nil {
             return "No focused app"
         }
         return nil
@@ -533,10 +525,6 @@ final class StatusBarController: NSObject {
         bindings: [DirectionalShortcutBinding]
     ) {
         guard !bindings.isEmpty else { return }
-        let header = NSMenuItem(title: "Pinned \(group.menuTitle)", action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        menu.addItem(header)
-
         for binding in bindings {
             let title = "\(binding.direction.arrow)  \(directionActionLabel(for: group, direction: binding.direction))"
             let item = self.item(title, action: #selector(runPinnedShortcut(_:)))
@@ -640,9 +628,18 @@ final class StatusBarController: NSObject {
 
     @objc private func openTilePilot() { onOpenTilePilot() }
 
-    @objc private func openMegamap() {
+    @objc private func toggleDesktopTiling(_ sender: NSMenuItem) {
+        guard let desktop = sender.representedObject as? WindowServer.Space, sender.state != .mixed else { return }
         model.acknowledgeInitialStatusIfNeeded()
-        model.presentMegamap()
+        model.toggleTilingFromMenu(desktop, wasOn: sender.state == .on)
+    }
+
+    @objc private func toggleDesktopScrub() {
+        model.acknowledgeInitialStatusIfNeeded()
+        model.setDesktopScrubEnabled(!model.desktopScrubEnabled)
+        if model.desktopScrubStatusIsError, let reason = model.desktopScrubStatusMessage {
+            model.reportFailure(reason)
+        }
     }
 
     @objc private func toggleHoverFocus() {
@@ -659,15 +656,6 @@ final class StatusBarController: NSObject {
         model.setMouseFollowsFocusEnabled(!model.windowBehaviorPolicyDraft.mouseFollowsFocusEnabled)
     }
 
-    @objc private func toggleHoldToMove() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.setHoldToMoveEnabled(!model.holdToMoveSettings.enabled)
-    }
-
-    @objc private func toggleSoloWindow() {
-        model.soloWindow.toggle()
-    }
-
     @objc private func toggleWindowBadgeOverlay() {
         model.acknowledgeInitialStatusIfNeeded()
         model.toggleWindowBadgeOverlay()
@@ -678,11 +666,6 @@ final class StatusBarController: NSObject {
         model.toggleWindowOutlineOverlay()
     }
 
-    @objc private func toggleWorkArea() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.toggleAllWorkAreas()
-    }
-
     @objc private func toggleWorkAreaMenuBar() {
         model.acknowledgeInitialStatusIfNeeded()
         model.setSystemBarEnabledForAllWorkAreas(nil)
@@ -691,12 +674,6 @@ final class StatusBarController: NSObject {
     @objc private func undoLastWorkAreaFit() {
         model.acknowledgeInitialStatusIfNeeded()
         model.undoLastWorkAreaFit()
-    }
-
-    @objc private func openWorkAreaTab() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.requestOpenTilePilotTab(.workArea)
-        onOpenTilePilot()
     }
 
     @objc private func openShortcuts() {
@@ -727,7 +704,14 @@ final class StatusBarController: NSObject {
     @objc private func runPinnedFeature(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String else { return }
         model.acknowledgeInitialStatusIfNeeded()
-        model.runFeatureControl(FeatureControlID(rawValue: raw))
+        let id = FeatureControlID(rawValue: raw)
+        if id.rawValue == "app.open-tilepilot" {
+            onOpenTilePilot()
+        } else if id == AppModel.soloWindowFeatureID, let menuWindow {
+            Task { model.runPinnedFeature(id, target: await menuWindow.value) }
+        } else {
+            model.runPinnedFeature(id, appContext: menuAppName)
+        }
     }
 
     @objc private func quitApp() {
