@@ -10,10 +10,7 @@ extension AppModel {
         guard !hasAttemptedReleaseDefaultsInitialization else { return }
         hasAttemptedReleaseDefaultsInitialization = true
 
-        // Up to 0.5.0, every version left a copy of its defaults here, which nothing read.
-        try? FileManager.default.removeItem(
-            atPath: NSString(string: "~/Library/Application Support/TilePilot/Defaults").expandingTildeInPath
-        )
+        removeOldDefaultsCopies()
 
         let profile = releaseDefaultsService.currentProfile()
         let defaults = UserDefaults.standard
@@ -30,6 +27,15 @@ extension AppModel {
         }
 
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)
+    }
+
+    /// Up to 0.5.0, every version left a copy of its defaults on disk, which nothing read.
+    private func removeOldDefaultsCopies() {
+        let folder = URL(fileURLWithPath: NSString(string: "~/Library/Application Support/TilePilot/Defaults").expandingTildeInPath)
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("release-defaults-") { try? FileManager.default.removeItem(at: file) }
+        // Leaves the folder alone if anything else is in it.
+        rmdir(folder.path)
     }
 
     func resetToReleaseDefaults() {

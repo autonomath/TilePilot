@@ -883,6 +883,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 model.setSystemBarEnabledForAllWorkAreas(
                     actionRaw.hasSuffix("/on") ? true : (actionRaw.hasSuffix("/off") ? false : nil)
                 )
+            case let raw where raw.hasPrefix("system-bar/") && !allowsTestLinks:
+                return
             case "system-bar/status":
                 model.writeSystemBarDiagnostics()
             case "system-bar/drop-capture":
@@ -898,6 +900,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
     }
+
+    /// Test links press menu bar icons and stop captures. Any web page can open a link, so they need
+    /// a setting that only the defaults command turns on.
+    private var allowsTestLinks: Bool { UserDefaults.standard.bool(forKey: "TilePilot.testLinks") }
 
     private func internalTabRoute(from raw: String) -> TilePilotTab? {
         switch raw.lowercased() {

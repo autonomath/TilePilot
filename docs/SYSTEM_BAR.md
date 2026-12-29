@@ -19,7 +19,7 @@ Panels such as Wi-Fi or Battery open where macOS puts them. Tall ones can cover 
 
 ## Links for Testing
 
-`tilepilot://internal/system-bar/on`, `off`, and `toggle` switch the bar. `system-bar/status` writes what it shows to `/tmp/tilepilot-system-bar/status.txt`, without pixels. `system-bar/click/<slot>` and `right-click/<slot>` run the click handler for a slot of the first bar. `system-bar/drop-capture` stops the streams as a display change would.
+`tilepilot://internal/system-bar/on`, `off`, and `toggle` switch the bar. The others work only after `defaults write com.klode.tilepilot.dev TilePilot.testLinks -bool YES`, because any web page can open a link. `system-bar/status` writes what it shows to `/tmp/tilepilot-system-bar/status.txt`, without pixels. `system-bar/click/<slot>` and `right-click/<slot>` run the click handler for a slot of the first bar. `system-bar/drop-capture` stops the streams as a display change would.
 
 Try only harmless menu items, such as New Tab or Bring All to Front. Never press Restart, Shut Down, Log Out, Quit, or anything that deletes, and never switch Wi-Fi or Bluetooth off.
 

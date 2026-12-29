@@ -300,8 +300,6 @@ extension AppModel {
         if dismissedWorkSetBackdropIDsByScope[workSet.scopeKey] == id {
             dismissedWorkSetBackdropIDsByScope.removeValue(forKey: workSet.scopeKey)
         }
-        if removedActiveTiledWorkSet {
-        }
         persistActiveWorkSetIDsByScope()
         persistWorkSets()
         if removedActiveTiledWorkSet {
