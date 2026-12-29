@@ -92,11 +92,7 @@ extension AppModel {
         case .floatAll:
             let result = await stopTilingDesktop(state.spaceIndex, windows: state.windows)
             if result.updated > 0 {
-                await bringFloatingWindowsToFrontCurrentDesktop(
-                    flaggedOnly: false,
-                    reason: .manualAll,
-                    bypassCooldown: true
-                )
+                await bringArrangedWindowsToFront()
             }
             await finishVisibleWindowsLayoutOperation(
                 operation,
@@ -116,13 +112,7 @@ extension AppModel {
                 to: state.windows.filter { $0.isRuntimeManageable },
                 display: state.display
             )
-            // By their old frames, some would seem covered and get the keyboard.
-            await refreshLiveState()
-            await bringFloatingWindowsToFrontCurrentDesktop(
-                flaggedOnly: false,
-                reason: .manualAll,
-                bypassCooldown: true
-            )
+            await bringArrangedWindowsToFront()
             await finishVisibleWindowsLayoutOperation(
                 operation,
                 totalVisibleCount: totalVisibleCount,
@@ -154,6 +144,18 @@ extension AppModel {
 
         await refreshLiveState()
         await refreshDoctor()
+    }
+
+    /// The keyboard stays with the window in use. Arranged windows hardly cover each other, so none of
+    /// them needs it to be seen.
+    private func bringArrangedWindowsToFront() async {
+        await refreshLiveState()
+        let focused = latestLiveStateSnapshot?.windows.first(where: \.focused)
+        await bringFloatingWindowsToFrontCurrentDesktop(flaggedOnly: false, reason: .manualAll, bypassCooldown: true, mayFocus: false)
+        // Raising another window of the app in front hands the keyboard to that one.
+        if let focused, WindowServer.frontmostPID().map(Int.init) == focused.pid {
+            logged(await WindowControl.focus(windowID: focused.id, pid: focused.pid))
+        }
     }
 
     /// Turns a desktop's tiling off, which lets go of all its windows at once and of new ones too.

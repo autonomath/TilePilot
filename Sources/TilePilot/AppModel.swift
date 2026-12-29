@@ -1151,13 +1151,15 @@ final class AppModel: ObservableObject {
     func bringFloatingWindowsToFrontCurrentDesktop(
         flaggedOnly: Bool,
         reason: FloatingBringReason,
-        bypassCooldown: Bool
+        bypassCooldown: Bool,
+        mayFocus: Bool = true
     ) async {
         await keepOnTopCoordinator.bringFloatingWindowsToFrontCurrentDesktop(
             on: self,
             flaggedOnly: flaggedOnly,
             reason: reason,
-            bypassCooldown: bypassCooldown
+            bypassCooldown: bypassCooldown,
+            mayFocus: mayFocus
         )
     }
 

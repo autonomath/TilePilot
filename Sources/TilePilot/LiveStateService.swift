@@ -103,6 +103,8 @@ final class LiveStateService: @unchecked Sendable {
                 frameSamples.append((window.bounds, frame))
             }
             let title = attributes?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            // An app too busy to answer may have left the Dock since it last did. macOS knows.
+            let answered = attributes?.frame != nil || window.pid == ownPID
             return WindowState(
                 id: window.id,
                 pid: window.pid,
@@ -122,7 +124,7 @@ final class LiveStateService: @unchecked Sendable {
                 subrole: attributes?.subrole ?? "",
                 focused: window.id == answers.focusedWindowID,
                 isVisible: window.orderIndex != nil,
-                isMinimized: attributes?.isMinimized ?? window.marks.isMinimized,
+                isMinimized: answered ? attributes?.isMinimized == true : window.marks.isMinimized,
                 isHidden: window.marks.isHiddenWithApp,
                 hasWindowServerMatch: isDrawn,
                 windowServerOrderIndex: isDrawn ? window.orderIndex : nil,

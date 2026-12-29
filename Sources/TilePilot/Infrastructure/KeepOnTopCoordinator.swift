@@ -57,7 +57,8 @@ final class KeepOnTopCoordinator {
         on model: AppModel,
         flaggedOnly: Bool,
         reason: AppModel.FloatingBringReason,
-        bypassCooldown: Bool
+        bypassCooldown: Bool,
+        mayFocus: Bool = true
     ) async {
         if let disabledReason = model.windowControlDisabledReason {
             if reason == .manualAll || reason == .manualFlagged {
@@ -123,7 +124,7 @@ final class KeepOnTopCoordinator {
                 windowID: window.id,
                 targetSpace: window.space,
                 bypassCooldown: bypassCooldown,
-                allowFocusFallback: true
+                allowFocusFallback: mayFocus
             ) {
                 raisedCount += 1
             }

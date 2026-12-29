@@ -156,6 +156,15 @@ extension AppModel {
             count(await WindowControl.setMinimized(true, windowID: now.id, pid: now.pid))
         }
 
+        // Windows that went home landed in front of those that stayed there.
+        let moved = Set(windows.map(\.now.id))
+        for home in state.spaces where home.visible && home.macOSID != arrangement.desktop && !isTiledLayout(home.layout) {
+            guard windows.contains(where: { $0.was.desktop == home.macOSID && !$0.was.isMinimized }) else { continue }
+            await restack(arrangement.windows.filter { $0.desktop == home.macOSID && !$0.isMinimized }.compactMap { was in
+                state.windows.first { $0.id == was.id && (moved.contains($0.id) || $0.space == home.index && !$0.isMinimized && !$0.isHidden) }
+            }, focused: nil)
+        }
+
         // Tiles cover each other only when they are stacked.
         let corners = Set(belongHere.map { [$0.was.frame.minX.rounded(), $0.was.frame.minY.rounded()] })
         if belongHere.contains(where: { !$0.was.isTiled }) || corners.count < belongHere.count {
@@ -164,6 +173,9 @@ extension AppModel {
         await showBackdrops(of: arrangement, on: desktop, inFront: belongHere.map(\.now).filter { !outOfReach.contains($0.id) }, from: state)
         if let focused {
             logged(await WindowControl.focus(windowID: focused.id, pid: focused.pid))
+            // A slow app may come forward only now, after it was asked to for a moment.
+            try? await Task.sleep(for: .milliseconds(200))
+            if WindowServer.frontmostPID().map(Int.init) != focused.pid { logged(await WindowControl.focus(windowID: focused.id, pid: focused.pid)) }
         } else if keyboardIsFree, let display = WindowServer.desktops()?.displays.first(where: { $0.index == desktop.displayId }) {
             // Otherwise typing would go on in the window that just left.
             _ = WindowServer.focusEmptyDesktop(on: display)
@@ -182,9 +194,18 @@ extension AppModel {
         }
         guard !isStacked() else { return }
         for window in wanted.reversed() { logged(await WindowControl.raise(windowID: window.id, pid: window.pid)) }
-        // Some apps raise a window no further than the app in front. Focus takes it all the way.
-        guard !isStacked() else { return }
-        for window in wanted.reversed() { logged(await WindowControl.focus(windowID: window.id, pid: window.pid, waits: false)) }
+        // Some apps raise a window no further than the app in front. Focus takes it all the way. An app
+        // that is slow to come forward puts its window in front of the next ones, so look again.
+        for _ in 0..<3 {
+            guard !isStacked() else { return }
+            for window in wanted.reversed() {
+                // TilePilot's own windows need no focus for that, and it would come late.
+                logged(window.pid == Int(getpid())
+                    ? await WindowControl.raise(windowID: window.id, pid: window.pid)
+                    : await WindowControl.focus(windowID: window.id, pid: window.pid, waits: false))
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     /// Shows the backdrops again, in front of the windows that were behind them.

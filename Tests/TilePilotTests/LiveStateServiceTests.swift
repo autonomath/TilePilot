@@ -211,6 +211,17 @@ final class LiveStateServiceTests: XCTestCase {
         XCTAssertEqual(result.map(\.isVisible), [false, false, false])
     }
 
+    /// A busy app's last answer may be from before its window left the Dock.
+    func testLastAnswerDoesNotKeepAWindowInTheDock() {
+        var inDock = standard()
+        inDock.isMinimized = true
+        XCTAssertEqual(state([window(1)], [1: inDock]).windows.first?.isMinimized, false)
+        inDock.frame = CGRect(x: 100, y: 100, width: 800, height: 600)
+        XCTAssertEqual(state([window(1)], [1: inDock]).windows.first?.isMinimized, true)
+        inDock.frame = nil
+        XCTAssertEqual(state([window(1, pid: 999, owner: "TilePilot")], [1: inDock]).windows.first?.isMinimized, true)
+    }
+
     func testFocusFollowsTheAnswerOnly() {
         let result = state([window(1), window(2)], [1: standard(), 2: standard()], focused: 2)
         XCTAssertEqual(result.windows.filter(\.focused).map(\.id), [2])
