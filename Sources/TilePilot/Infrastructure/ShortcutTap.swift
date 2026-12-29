@@ -19,6 +19,75 @@ struct AppSwitcherWatch: Sendable {
     }
 }
 
+/// Decides which presses are shortcuts, and so stay away from every app.
+struct ShortcutFilter: Sendable {
+    /// Every keyboard and app has presses of its own. TilePilot itself presses ⌃1 for macOS while the
+    /// 1 of ⌥1 is still down.
+    private struct Press: Hashable {
+        let trigger: ShortcutChord.Trigger
+        /// The process that sent it, or 0 for a real keyboard or mouse.
+        let sender: Int64
+    }
+
+    var wanted: Set<ShortcutChord> = []
+    /// Also reports presses that aren't wanted, without taking them.
+    var reportsOtherKeys = false
+    private(set) var appSwitcher = AppSwitcherWatch()
+    /// Presses that were taken, so their repeats, drags, and releases stay away from the app too.
+    private var taken: [Press: ShortcutChord] = [:]
+
+    /// After a pause, nobody knows which keys were let go meanwhile.
+    mutating func forgetPresses() {
+        taken = [:]
+        appSwitcher = AppSwitcherWatch()
+    }
+
+    /// Whether the event stays away from everyone else, and what TilePilot should know about it.
+    mutating func decide(_ type: CGEventType, _ event: CGEvent) -> (takes: Bool, report: (chord: ShortcutChord, phase: ShortcutTap.Phase)?) {
+        let sender = event.getIntegerValueField(.eventSourceUnixProcessID)
+        switch type {
+        case .keyDown, .keyUp:
+            guard let code = UInt16(exactly: event.getIntegerValueField(.keyboardEventKeycode)) else { return (false, nil) }
+            let key = Press(trigger: .key(code), sender: sender)
+            if type == .keyUp { return release(key) }
+            guard event.getIntegerValueField(.keyboardEventAutorepeat) != 0 else { return press(key, event.flags) }
+            guard let chord = taken[key] else { return (false, nil) }
+            // Letting go of a modifier ends the repeats, though the key still doesn't type.
+            return (true, KeyboardLayerModifiers(event.flags) == chord.modifiers ? (chord, .stillHeld) : nil)
+        case .flagsChanged:
+            appSwitcher.modifiersChanged(to: KeyboardLayerModifiers(event.flags))
+            return (false, nil)
+        case .otherMouseDown, .otherMouseUp, .otherMouseDragged:
+            // Clicks TilePilot makes itself go on to the app.
+            guard sender != Int64(getpid()) else { return (false, nil) }
+            let button = Press(trigger: .mouseButton(Int(event.getIntegerValueField(.mouseEventButtonNumber)) + 1), sender: sender)
+            switch type {
+            case .otherMouseDown: return press(button, event.flags)
+            case .otherMouseUp: return release(button)
+            default: return (taken[button] != nil, nil)
+            }
+        default:
+            return (false, nil)
+        }
+    }
+
+    private mutating func press(_ press: Press, _ flags: CGEventFlags) -> (Bool, (ShortcutChord, ShortcutTap.Phase)?) {
+        let chord = ShortcutChord(trigger: press.trigger, modifiers: KeyboardLayerModifiers(flags))
+        guard wanted.contains(chord), !appSwitcher.isOpen else {
+            taken[press] = nil
+            appSwitcher.press(chord)
+            return (false, reportsOtherKeys ? (chord, .press) : nil)
+        }
+        taken[press] = chord
+        return (true, (chord, .press))
+    }
+
+    private mutating func release(_ press: Press) -> (Bool, (ShortcutChord, ShortcutTap.Phase)?) {
+        guard let chord = taken.removeValue(forKey: press) else { return (false, nil) }
+        return (true, (chord, .release))
+    }
+}
+
 /// Takes shortcuts before any app or other tool sees them. Wheel and side buttons come only this
 /// way. It exists only while there are shortcuts, and runs on its own thread, so typing never waits
 /// on TilePilot's main thread.
@@ -34,17 +103,7 @@ final class ShortcutTap: @unchecked Sendable {
 
     private let lock = NSLock()
     // Guarded by lock: shared by the main thread and the tap thread.
-    private var wanted: Set<ShortcutChord> = []
-    private var reportsOtherKeys = false
-    /// Presses that were taken, so their repeats, drags, and releases stay away from the app too.
-    private var taken: [ShortcutChord.Trigger: ShortcutChord] = [:]
-    private var appSwitcher = AppSwitcherWatch() {
-        didSet {
-            guard appSwitcher.isOpen != oldValue.isOpen, let appSwitcherHandler else { return }
-            let isOpen = appSwitcher.isOpen
-            DispatchQueue.main.async { appSwitcherHandler(isOpen) }
-        }
-    }
+    private var filter = ShortcutFilter()
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var runLoop: CFRunLoop?
@@ -71,8 +130,8 @@ final class ShortcutTap: @unchecked Sendable {
         let mask = Self.mask(for: chords)
         if mask != watched { stop() }
         lock.withLock {
-            wanted = chords
-            reportsOtherKeys = otherKeys
+            filter.wanted = chords
+            filter.reportsOtherKeys = otherKeys
         }
         watched = mask
         ensureRunning()
@@ -96,7 +155,7 @@ final class ShortcutTap: @unchecked Sendable {
             return
         }
         if !CGEvent.tapIsEnabled(tap: tap) {
-            lock.withLock { taken = [:] }
+            lock.withLock { withFilter { $0.forgetPresses() } }
             CGEvent.tapEnable(tap: tap, enable: true)
         }
     }
@@ -150,7 +209,8 @@ final class ShortcutTap: @unchecked Sendable {
     @MainActor
     private func stop() {
         let (tap, source, runLoop) = lock.withLock { () -> (CFMachPort?, CFRunLoopSource?, CFRunLoop?) in
-            defer { (self.tap, self.source, self.runLoop, taken, appSwitcher) = (nil, nil, nil, [:], AppSwitcherWatch()) }
+            defer { (self.tap, self.source, self.runLoop) = (nil, nil, nil) }
+            withFilter { $0.forgetPresses() }
             return (self.tap, self.source, self.runLoop)
         }
         if let tap {
@@ -167,58 +227,24 @@ final class ShortcutTap: @unchecked Sendable {
     private func takes(_ type: CGEventType, _ event: CGEvent) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        switch type {
-        case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            taken = [:]
-            appSwitcher = AppSwitcherWatch()
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            withFilter { $0.forgetPresses() }
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return false
-        case .keyDown, .keyUp:
-            guard let code = UInt16(exactly: event.getIntegerValueField(.keyboardEventKeycode)) else { return false }
-            if type == .keyUp { return release(.key(code)) }
-            guard event.getIntegerValueField(.keyboardEventAutorepeat) != 0 else { return press(.key(code), event.flags) }
-            guard let chord = taken[.key(code)] else { return false }
-            // Letting go of a modifier ends the repeats, though the key still doesn't type.
-            if KeyboardLayerModifiers(event.flags) == chord.modifiers { report(chord, .stillHeld) }
-            return true
-        case .flagsChanged:
-            appSwitcher.modifiersChanged(to: KeyboardLayerModifiers(event.flags))
-            return false
-        case .otherMouseDown, .otherMouseUp, .otherMouseDragged:
-            // Clicks TilePilot makes itself go on to the app.
-            guard event.getIntegerValueField(.eventSourceUnixProcessID) != Int64(getpid()) else { return false }
-            let button = ShortcutChord.Trigger.mouseButton(Int(event.getIntegerValueField(.mouseEventButtonNumber)) + 1)
-            switch type {
-            case .otherMouseDown: return press(button, event.flags)
-            case .otherMouseUp: return release(button)
-            default: return taken[button] != nil
-            }
-        default:
-            return false
         }
-    }
-
-    private func press(_ trigger: ShortcutChord.Trigger, _ flags: CGEventFlags) -> Bool {
-        let chord = ShortcutChord(trigger: trigger, modifiers: KeyboardLayerModifiers(flags))
-        guard wanted.contains(chord), !appSwitcher.isOpen else {
-            taken[trigger] = nil
-            appSwitcher.press(chord)
-            if reportsOtherKeys { report(chord, .press) }
-            return false
+        let decision = withFilter { $0.decide(type, event) }
+        if let report = decision.report, let handler {
+            DispatchQueue.main.async { handler(report.chord, report.phase) }
         }
-        taken[trigger] = chord
-        report(chord, .press)
-        return true
+        return decision.takes
     }
 
-    private func release(_ trigger: ShortcutChord.Trigger) -> Bool {
-        guard let chord = taken.removeValue(forKey: trigger) else { return false }
-        report(chord, .release)
-        return true
-    }
-
-    private func report(_ chord: ShortcutChord, _ phase: Phase) {
-        guard let handler else { return }
-        DispatchQueue.main.async { handler(chord, phase) }
+    /// Call with the lock held. Says so when the app switcher opened or closed.
+    private func withFilter<Result>(_ work: (inout ShortcutFilter) -> Result) -> Result {
+        let wasOpen = filter.appSwitcher.isOpen
+        let result = work(&filter)
+        let isOpen = filter.appSwitcher.isOpen
+        if isOpen != wasOpen, let appSwitcherHandler { DispatchQueue.main.async { appSwitcherHandler(isOpen) } }
+        return result
     }
 }

@@ -62,6 +62,70 @@ final class ShortcutListeningTests: XCTestCase {
         XCTAssertFalse(press(53, [.command]))
     }
 
+    private func key(_ code: UInt16, down: Bool, _ flags: CGEventFlags, isRepeat: Bool = false, from sender: Int64 = 0) -> CGEvent {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
+        event.flags = flags
+        event.setIntegerValueField(.keyboardEventAutorepeat, value: isRepeat ? 1 : 0)
+        event.setIntegerValueField(.eventSourceUnixProcessID, value: sender)
+        return event
+    }
+
+    /// Switching desktops presses macOS's own ⌃1 while ⌥1 is still down. Holding ⌥1 must not type "¡".
+    func testHeldShortcutStaysTakenWhileTilePilotPressesTheSameKey() {
+        let option1 = ShortcutChord(trigger: .key(18), modifiers: [.option])
+        var filter = ShortcutFilter()
+        filter.wanted = [option1]
+        let pressed = filter.decide(.keyDown, key(18, down: true, .maskAlternate))
+        XCTAssertTrue(pressed.takes)
+        XCTAssertEqual(pressed.report?.phase, .press)
+
+        let own = Int64(getpid())
+        XCTAssertFalse(filter.decide(.keyDown, key(18, down: true, .maskControl, from: own)).takes)
+        XCTAssertFalse(filter.decide(.keyUp, key(18, down: false, .maskControl, from: own)).takes)
+
+        let held = filter.decide(.keyDown, key(18, down: true, .maskAlternate, isRepeat: true))
+        XCTAssertTrue(held.takes)
+        XCTAssertEqual(held.report?.phase, .stillHeld)
+        let released = filter.decide(.keyUp, key(18, down: false, .maskAlternate))
+        XCTAssertTrue(released.takes)
+        XCTAssertEqual(released.report?.phase, .release)
+        XCTAssertFalse(filter.decide(.keyUp, key(18, down: false, [])).takes)
+    }
+
+    func testKeysThatAreNoShortcutPassOn() {
+        var filter = ShortcutFilter()
+        filter.wanted = [ShortcutChord(trigger: .key(18), modifiers: [.option])]
+        let typed = filter.decide(.keyDown, key(18, down: true, []))
+        XCTAssertFalse(typed.takes)
+        XCTAssertNil(typed.report)
+        XCTAssertFalse(filter.decide(.keyDown, key(18, down: true, [], isRepeat: true)).takes)
+        filter.reportsOtherKeys = true
+        XCTAssertEqual(filter.decide(.keyDown, key(0, down: true, [])).report?.chord, ShortcutChord(trigger: .key(0)))
+    }
+
+    /// Letting go of ⌥ first ends the repeats, but the key that is still down doesn't start typing.
+    func testLettingGoOfTheModifierFirstTypesNothing() {
+        var filter = ShortcutFilter()
+        filter.wanted = [ShortcutChord(trigger: .key(18), modifiers: [.option])]
+        XCTAssertTrue(filter.decide(.keyDown, key(18, down: true, .maskAlternate)).takes)
+        let held = filter.decide(.keyDown, key(18, down: true, [], isRepeat: true))
+        XCTAssertTrue(held.takes)
+        XCTAssertNil(held.report)
+        XCTAssertTrue(filter.decide(.keyUp, key(18, down: false, [])).takes)
+    }
+
+    func testAppSwitcherGetsShortcutKeys() {
+        let quit = ShortcutChord(trigger: .key(12), modifiers: [.command])
+        var filter = ShortcutFilter()
+        filter.wanted = [quit]
+        XCTAssertTrue(filter.decide(.keyDown, key(12, down: true, .maskCommand)).takes)
+        XCTAssertTrue(filter.decide(.keyUp, key(12, down: false, .maskCommand)).takes)
+        XCTAssertFalse(filter.decide(.keyDown, key(48, down: true, .maskCommand)).takes)
+        XCTAssertFalse(filter.decide(.keyDown, key(12, down: true, .maskCommand)).takes)
+        XCTAssertFalse(filter.decide(.flagsChanged, key(55, down: false, [])).takes)
+        XCTAssertTrue(filter.decide(.keyDown, key(12, down: true, .maskCommand)).takes)
+    }
+
     func testModifiersMatchMacOSHotkeys() {
         XCTAssertEqual(KeyboardLayerModifiers.hyper.carbonFlags, 0x1B00)
         XCTAssertEqual(KeyboardLayerModifiers([.option]).carbonFlags, 0x0800)
