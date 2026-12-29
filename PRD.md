@@ -87,12 +87,15 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 - Pick Windows to Tile:
   - first-class action in `Actions & Shortcuts`
   - current-desktop recent-window picker
-  - defaults to Floating Grid
+  - tiles the picked windows, puts them in a Floating Grid, or fills a Template
+  - starts with Floating Grid, later with the mode used last
   - remembers the user's preferred selected count after first use
   - shows window titles prominently when they differ from app names
   - supports row and preview reordering
   - previews the resulting grid with app icons and placement numbers
   - fills spare floating-grid cells by vertically expanding nearby windows
+- Undo and Redo for arrangements, up to 20 steps
+- Notes on screen that say why a shortcut did nothing
 - Appearance controls:
   - badges
   - outline overlay
@@ -127,7 +130,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - `Retile & Balance`
 - `Rebalance Tile Sizes`
 - `Pick Windows to Tile...`
-  - chooses a subset first, then applies Floating Grid or a compatible Template to that subset
+  - chooses a subset first, then tiles it, puts it in a Floating Grid, or fills a compatible Template
 - Legacy `Auto Layout` naming is no longer a primary concept.
   - old aliases map to the floating-grid action
 - Legacy `bootstrap.sh` is treated as a reset/helper script, not a normal first-class layout action
@@ -211,6 +214,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 - Everything about shortcuts is saved in `skhdrc`, in a form skhd.zig can read too.
 - All shortcut options are off by default. A shortcut nobody changed works as it did.
 - While a shortcut waits for its next press, a short reminder says what to press.
+- A shortcut, layer key, or menu command that can't do anything says why in a short note at the top of the screen. The edge of a desktop needs no note, and neither does a shortcut that did something else instead.
 - The recent-window picker must be represented as a first-class action:
   - shortcut-assignable
   - pinnable to the right-click menu
@@ -219,7 +223,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 ## 3.5.1 Pick Windows to Tile
 - The picker must operate on the current desktop only.
 - It must show controllable current-desktop windows in front-to-back order.
-- It must default to `Floating Grid`.
+- It must default to `Floating Grid` until another mode has been used.
 - First use must select the first 4 eligible windows.
 - Later opens must select the first N eligible windows where N is the user's last selected count.
 - Users must be able to:
@@ -235,6 +239,10 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 - Window titles must be treated as primary identity when they are useful:
   - browsers and terminals should show the page/session title prominently
   - duplicate app-name titles such as `OpenCode` / `OpenCode` should not be repeated
+- Tiled mode:
+  - gives each selected window a tile, in placement order
+  - floats the other windows on the desktop where they are
+  - leaves TilePilot's own window out of the list, because yabai can't tile it
 - Floating Grid mode:
   - keeps selected windows floating
   - places exact frames
@@ -243,6 +251,14 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - applies selected windows to compatible saved template slots
   - keeps selected windows floating for exact placement
   - leaves unselected windows unchanged
+
+## 3.5.2 Undo for Arrangements
+- Covers whatever arranges a whole desktop: `Tile All Windows`, `Float All Windows`, `Floating Grid`, `Retile & Balance`, templates, the window picker, Work Sets, and turning a desktop's tiling on or off.
+- Puts back positions, tiles with their sizes, and which window covers which. Windows that were taken from another desktop or out of the Dock go back there.
+- Leaves alone what someone did to a window since: moved to another desktop, minimized, opened, or closed.
+- Acts on the latest arrangement among the desktops in view, so nothing changes out of sight.
+- The keyboard stays with the window in use.
+- Undoing is itself undoable with `Redo Arrangement`.
 
 ## 3.6 Behaviors and Appearance
 - `Behaviors` owns behavior semantics:

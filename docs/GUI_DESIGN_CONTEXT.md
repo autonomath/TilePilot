@@ -84,7 +84,11 @@ Supporting modal/window surfaces:
     - `Sources/TilePilot/RecentWindowTilerWindowController.swift`
     - `Sources/TilePilot/Features/RecentWindowTiler/RecentWindowTilerPickerView.swift`
   - separate picker `NSPanel` opened by the `Pick Windows to Tile...` action
-  - shows current-desktop recent windows, a reorderable list, and a reorderable preview grid
+  - shows current-desktop recent windows, a reorderable list, and a reorderable preview of the result
+- Notes on screen
+  - file: `Sources/TilePilot/Shared/ScreenNotice.swift`
+  - one small click-through panel at the top center of the screen in use: why a shortcut did nothing (orange triangle, 4 seconds), what to press next, or that yabai is starting
+  - one short sentence with the reason, no buttons
 - Work Area menu bar (System Bar)
   - files: `Sources/TilePilot/Features/SystemBar/SystemBarController.swift`, `SystemBarView.swift`
   - non-activating `NSPanel` drawn with AppKit directly above (or inside the top of) a Work Area; looks like the real menu bar, never a TilePilot-styled surface
@@ -222,15 +226,16 @@ Mini-map details:
 ### Pick Windows to Tile
 
 - Separate compact panel, not a full tab.
-- Default mode is `Floating Grid`.
+- Modes are `Tiled`, `Floating Grid`, and `Template`. It opens with the mode used last, at first `Floating Grid`.
 - List rows:
   - numbered by placement order
   - click toggles selection
   - drag changes placement order
   - useful window title is primary text; app name becomes secondary text
+  - a long title is cut in the middle so that `Focused`, `Minimized`, and `Floating` stay readable
   - app/title duplicates should not render as repeated labels
 - Preview:
-  - shows the exact grid shape
+  - shows the exact grid, tiles, or template slots
   - uses app icons and placement numbers
   - preview tiles are draggable to change order
   - spare grid cells are represented by vertical spans rather than blank holes
@@ -367,6 +372,7 @@ Badge behavior:
   - `Float All Windows`
   - `Pick Windows to Tile...`
   - `Floating Grid`
+  - `Undo Last Arrangement` (in menus, what it undoes: `Undo Floating Grid`)
   - `Tile Work Set`
   - `Apply Template`
   - `Launch Missing Apps`

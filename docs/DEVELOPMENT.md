@@ -21,8 +21,34 @@ swift build
 - `AppModel+ApplyTemplate`, `AppModel+WorkSetActivation`, and `AppModel+WindowPicker`
 - `AppModel+WindowCommands`: commands from shortcuts and scripts, in yabai's words
 - `AppModel+Tiling`: when yabai runs
+- `AppModel+UndoArrangement`: Undo and Redo. Whatever arranges a whole desktop runs inside `undoably`, which records the desktop when that changed something. `TileTree` works out from the windows' frames how the tiles divided the desktop, and `restoreTiles` makes them again
+
+`AppModel+FailureNotes` puts the reason on screen when a shortcut does nothing. Actions only set `lastErrorMessage`. What a key, a menu, or a link starts runs with `notesFailures` on, and tasks inherit that.
 
 The window picker (`Pick Windows to Tile...`) selects 4 windows the first time and the last chosen number after that. The list's order is the placement order. Its models are in `RecentWindowTilerModels.swift`, and `RecentWindowGridPlannerTests` cover the grid.
+
+## Tests
+
+Unit tests need Xcode's XCTest:
+
+```bash
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+```
+
+Two tests need a real desktop. Run them after changes to tiling, desktop switching, Undo, or shortcuts.
+
+`scripts/live_test.py` drives the installed app on the windows that are open, checks what they do, and puts them back. It starts from a floating desktop with three or more windows, and a second display gives it more to check. It stops when someone uses the Mac. With `--wait` it begins once the Mac has been unlocked and unused for 90 seconds:
+
+```bash
+scripts/live_test.py --wait
+scripts/live_test.py undo picker   # only these checks
+```
+
+`LiveShortcutTapTests` presses ⌥F14 and checks that no app sees it:
+
+```bash
+TILEPILOT_LIVE_TESTS=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --filter LiveShortcutTapTests
+```
 
 ## Run (SwiftPM executable)
 

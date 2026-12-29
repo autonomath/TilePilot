@@ -31,7 +31,8 @@ TilePilot is not trying to be a literal i3 clone on macOS. It is a practical tra
 - scrub between desktops with the mouse by holding a trigger and moving left or right
 - switch windows between floating and tiled states without losing track of what happened
 - rebuild a messy desktop into a usable tiled layout quickly
-- pick recent windows, preview their grid, reorder them, and tile only that set
+- pick recent windows, preview the result, reorder them, and tile only that set
+- undo an arrangement you don't like and get every window back where it was
 - set app-level exceptions such as `Never Auto-Tile App` or `Keep App on Top`
 - create reusable floating layout templates for a display and apply them to the current desktop, even when the display shape changed slightly
 - import the current desktop layout into a template and constrain slots to specific apps
@@ -140,13 +141,18 @@ TilePilot now names layout actions by their outcome:
 - `Floating Grid`
   - places windows into a grid-like arrangement and leaves them floating
 - `Pick Windows to Tile...`
-  - opens a picker for the current desktop's recent windows, lets you choose and reorder the set, previews the placement, and applies either Floating Grid or a saved Template
+  - opens a picker for the current desktop's recent windows, lets you choose and reorder the set, previews the placement, and tiles them, puts them in a Floating Grid, or fills a saved Template
+- `Undo Last Arrangement`
+  - puts windows back where they were before any of these, a template, or a Work Set, up to 20 steps back
+  - `Redo Arrangement` goes the other way; both show up in the right-click menu while there is something to undo
 - `Retile & Balance`
   - rebuilds the current desktop into a more even tiled layout
 - `Rebalance Tile Sizes`
   - redistributes space across the tiled windows that are already on the current desktop
 
 This naming is deliberate: the app should tell you where windows will end up, not force you to guess.
+
+When a shortcut can't do anything, a short note at the top of the screen says why, for example that there is no Desktop 5.
 
 ## Pick Windows to Tile
 
@@ -158,8 +164,9 @@ This naming is deliberate: the app should tell you where windows will end up, no
 - lets you click rows to include or exclude windows
 - lets you drag rows or preview tiles to change placement order
 - previews the final placement with app icons and numbered spots
-- in `Floating Grid`, fills spare cells by stretching nearby windows vertically instead of leaving holes
-- defaults to `Floating Grid`; `Template` applies selected windows to compatible saved template slots
+- `Tiled` turns on tiling for the desktop, gives each picked window a tile, and leaves the others floating
+- `Floating Grid`, the first-use default, fills spare cells by stretching nearby windows vertically instead of leaving holes
+- `Template` applies selected windows to compatible saved template slots
 
 ## Solo Window
 
@@ -269,7 +276,8 @@ TilePilot currently focuses on the everyday supported path:
 - bundled helper install and recovery
 - keyboard actions, shortcut learning, and right-click menu pinning
 - tiled and floating window control
-- recent-window picking with preview, reordering, remembered selection count, and optimized floating-grid placement
+- recent-window picking with preview, reordering, and remembered selection count, for tiles, a floating grid, or a template
+- undo and redo for everything that arranges a whole desktop
 - exact floating layout templates with app-aware slot rules and display auto-fit
 - desktop-scoped Work Sets with optional backdrops, minimized-window restore, missing-app launch, and per-set layout mode
 - per-display Work Areas with window containment, title-bar double-click fill, and an optional menu bar at the top of the area
