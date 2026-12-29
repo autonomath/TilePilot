@@ -897,8 +897,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 model.setSystemBarEnabledForAllWorkAreas(
                     actionRaw.hasSuffix("/on") ? true : (actionRaw.hasSuffix("/off") ? false : nil)
                 )
-            case let raw where raw.hasPrefix("system-bar/") && !allowsTestLinks:
+            case let raw where !allowsTestLinks && (raw.hasPrefix("system-bar/") || raw.hasPrefix("picker/")):
                 return
+            case "picker/apply":
+                model.applyRecentWindowTilerSelection()
+            case let raw where raw.hasPrefix("picker/"):
+                RecentWindowTilerMode(rawValue: String(raw.dropFirst("picker/".count))).map(model.setRecentWindowTilerMode)
             case "system-bar/status":
                 model.writeSystemBarDiagnostics()
             case "system-bar/drop-capture":
@@ -915,8 +919,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Test links press menu bar icons and stop captures. Any web page can open a link, so they need
-    /// a setting that only the defaults command turns on.
+    /// Test links press menu bar icons, stop captures, and work the window picker. Any web page can
+    /// open a link, so they need a setting that only the defaults command turns on.
     private var allowsTestLinks: Bool { UserDefaults.standard.bool(forKey: "TilePilot.testLinks") }
 
     private func internalTabRoute(from raw: String) -> TilePilotTab? {
