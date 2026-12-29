@@ -54,6 +54,10 @@ final class WindowBadgeOverlayController {
     /// Frames reported by window events, trusted briefly over the slower polled state.
     private var liveFrames: [Int: (frame: CGRect, at: Date)] = [:]
     private static let liveFrameTrustSeconds = 0.5
+    /// Windows whose close was just announced. State polled before yabai saw the close still
+    /// lists them; past this, a window yabai still reports gets its outline back.
+    private var closedWindows: [Int: Date] = [:]
+    private static let closedWindowIgnoreSeconds = 1.5
 
     init(model: AppModel) {
         self.model = model
@@ -62,6 +66,9 @@ final class WindowBadgeOverlayController {
         }
         windowEvents.onWindowsChange = { [weak self] in
             self?.windowsChanged()
+        }
+        windowEvents.onWindowClose = { [weak self] windowID in
+            self?.windowClosed(windowID)
         }
         bind()
     }
@@ -179,6 +186,18 @@ final class WindowBadgeOverlayController {
         model.refreshLiveStateSoon()
     }
 
+    /// Takes the window's outline and badge away at once instead of after the next refresh.
+    private func windowClosed(_ windowID: Int) {
+        closedWindows[windowID] = Date()
+        if let panel = outlinePanels.removeValue(forKey: windowID) {
+            dispose(panel)
+        }
+        if let panel = badgePanels.removeValue(forKey: windowID) {
+            dispose(panel)
+        }
+        windowsChanged()
+    }
+
     private func scheduleOverlayUpdate(with badges: [WindowBadgeState]) {
         pendingBadges = badges
         let signature = makeSignature(from: badges)
@@ -214,6 +233,8 @@ final class WindowBadgeOverlayController {
         appliedSignature = signature
         model.incrementOverlayPanelUpdates()
         windowEvents.observe(pids: signature.showBadges || signature.showOutlines ? observedPIDs(for: badges) : [])
+        let shownWindows = signature.outlineTargets + signature.badgeTargets
+        windowEvents.watchClose(of: Dictionary(grouping: shownWindows, by: { pid_t($0.pid) }).mapValues { Set($0.map(\.windowID)) })
         liveFrames = liveFrames.filter { Date().timeIntervalSince($0.value.at) < Self.liveFrameTrustSeconds }
         let targetIDs = Set(signature.outlineTargets.map(\.windowID))
         let badgeTargetIDs = Set(signature.badgeTargets.map(\.windowID))
@@ -246,6 +267,9 @@ final class WindowBadgeOverlayController {
 
     private func makeSignature(from badges: [WindowBadgeState]) -> OverlayUpdateSignature {
         let policy = model.overlayRefreshPolicy
+        let now = Date()
+        closedWindows = closedWindows.filter { now.timeIntervalSince($0.value) < Self.closedWindowIgnoreSeconds }
+        let badges = closedWindows.isEmpty ? badges : badges.filter { closedWindows[$0.windowID] == nil }
         return OverlayUpdateSignature(
             showBadges: model.showWindowBadgeOverlay,
             showOutlines: model.showWindowOutlineOverlay,

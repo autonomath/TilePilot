@@ -9,9 +9,14 @@ final class WindowEventObserver {
     var onFrameChange: ((Int, CGRect) -> Void)?
     /// Focus, stacking, or the set of windows changed.
     var onWindowsChange: (() -> Void)?
+    /// A window passed to `watchClose(of:)` closed: its window ID.
+    var onWindowClose: ((Int) -> Void)?
 
     private var observers: [pid_t: AXObserver] = [:]
     private var retryAfter: [pid_t: Date] = [:]
+    /// Closing is announced only to observers of the window itself, never of its app.
+    private var closeWatches: [Int: (pid: pid_t, window: AXUIElement)] = [:]
+    private var closeWatchRetryAfter: [Int: Date] = [:]
 
     private static let appNotifications = [
         kAXWindowResizedNotification, kAXWindowCreatedNotification,
@@ -25,6 +30,7 @@ final class WindowEventObserver {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
             observers[pid] = nil
         }
+        closeWatches = closeWatches.filter { observers[$0.value.pid] != nil }
         retryAfter = retryAfter.filter { pids.contains($0.key) }
         guard AXIsProcessTrusted() else { return }
         let now = Date()
@@ -47,7 +53,49 @@ final class WindowEventObserver {
         }
     }
 
+    /// Watches exactly these windows for closing, grouped by app. Their apps must be observed.
+    func watchClose(of windowIDsByPID: [pid_t: Set<Int>]) {
+        let wanted = windowIDsByPID.values.reduce(into: Set<Int>()) { $0.formUnion($1) }
+        for (windowID, watch) in closeWatches where !wanted.contains(windowID) {
+            if let observer = observers[watch.pid] {
+                AXObserverRemoveNotification(observer, watch.window, kAXUIElementDestroyedNotification as CFString)
+            }
+            closeWatches[windowID] = nil
+        }
+        closeWatchRetryAfter = closeWatchRetryAfter.filter { wanted.contains($0.key) }
+        let now = Date()
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        for (pid, windowIDs) in windowIDsByPID {
+            let missing = windowIDs.filter { closeWatches[$0] == nil && (closeWatchRetryAfter[$0] ?? .distantPast) < now }
+            guard !missing.isEmpty, let observer = observers[pid] else { continue }
+            let app = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(app, 0.1)
+            var value: CFTypeRef?
+            let windows = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success
+                ? value as? [AXUIElement] ?? []
+                : []
+            for window in windows {
+                guard let windowID = AccessibilityWindowFrames.windowID(of: window), missing.contains(windowID),
+                      AXObserverAddNotification(observer, window, kAXUIElementDestroyedNotification as CFString, refcon) == .success else {
+                    continue
+                }
+                closeWatches[windowID] = (pid, window)
+            }
+            // Not found or refused: the poll still catches the close, so ask again only now and then.
+            for windowID in missing where closeWatches[windowID] == nil {
+                closeWatchRetryAfter[windowID] = now.addingTimeInterval(3)
+            }
+        }
+    }
+
     fileprivate func handle(_ element: AXUIElement, _ notification: String) {
+        if notification == kAXUIElementDestroyedNotification {
+            // A destroyed element can no longer be asked for its window ID.
+            guard let windowID = closeWatches.first(where: { CFEqual($0.value.window, element) })?.key else { return }
+            closeWatches[windowID] = nil
+            onWindowClose?(windowID)
+            return
+        }
         guard notification == kAXWindowMovedNotification || notification == kAXWindowResizedNotification else {
             onWindowsChange?()
             return
