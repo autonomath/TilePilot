@@ -3743,6 +3743,8 @@ extension AppModel {
         megamapCapturePolicy: MegamapDesktopSwitchCapturePolicy,
         preferredWindowID: Int? = nil
     ) async -> Bool {
+        // On the lock screen, the key press below would land in the password field.
+        guard !LoginSession.screenIsLocked else { return false }
         let desktops = WindowServer.desktops()
         guard let desktops, let target = desktops.spaces.first(where: { $0.index == index }) else {
             if updateMessages {
