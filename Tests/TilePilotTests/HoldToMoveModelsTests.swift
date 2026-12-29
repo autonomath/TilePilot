@@ -31,39 +31,24 @@ final class HoldToMoveModelsTests: XCTestCase {
         XCTAssertNil(settings.mode(for: [.maskControl, .maskAlternate]))
     }
 
-    func testStartingNearASideGrabsItSoItCanShrink() {
-        let frame = CGRect(x: 0, y: 0, width: 400, height: 400)
-        XCTAssertEqual(HoldToMoveResizeSides(pointer: CGPoint(x: 380, y: 200), in: frame), HoldToMoveResizeSides(left: false, top: nil))
-        XCTAssertEqual(HoldToMoveResizeSides(pointer: CGPoint(x: 20, y: 20), in: frame), HoldToMoveResizeSides(left: true, top: true))
-        XCTAssertEqual(HoldToMoveResizeSides(pointer: CGPoint(x: 200, y: 200), in: frame), HoldToMoveResizeSides(left: nil, top: nil))
-
-        var nearRight = HoldToMoveResizeSides(pointer: CGPoint(x: 380, y: 200), in: frame)
-        nearRight.decide(from: CGVector(dx: -60, dy: 0))
-        XCTAssertEqual(nearRight.left, false)
+    func testResizeGrabsTheBottomRightCornerUnlessItStartsInTheLeftOrTopThird() {
+        let frame = CGRect(x: 0, y: 0, width: 300, height: 300)
+        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 120, y: 120), in: frame), HoldToMoveResizeCorner(left: false, top: false))
+        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 90, y: 90), in: frame), HoldToMoveResizeCorner(left: true, top: true))
+        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 90, y: 250), in: frame), HoldToMoveResizeCorner(left: true, top: false))
+        XCTAssertEqual(HoldToMoveResizeCorner(pointer: CGPoint(x: 250, y: 90), in: frame), HoldToMoveResizeCorner(left: false, top: true))
     }
 
-    func testFromTheMiddleEachAxisFollowsTheFirstClearMovementAlongIt() {
-        var sides = HoldToMoveResizeSides()
-        sides.decide(from: CGVector(dx: 12, dy: -3))
-        XCTAssertEqual(sides, HoldToMoveResizeSides(left: false, top: nil))
-        sides.decide(from: CGVector(dx: -40, dy: 9))
-        XCTAssertEqual(sides, HoldToMoveResizeSides(left: false, top: false))
-
-        var upAndLeft = HoldToMoveResizeSides()
-        upAndLeft.decide(from: CGVector(dx: -9, dy: -9))
-        XCTAssertEqual(upAndLeft, HoldToMoveResizeSides(left: true, top: true))
-    }
-
-    func testMovingBackShrinksThePulledSideDownToTheMinimumWidth() {
+    func testResizingFromALeftCornerKeepsTheRightEdgeAndTheMinimumWidth() {
         let start = CGRect(x: 100, y: 100, width: 400, height: 300)
-        let sides = HoldToMoveResizeSides(left: false, top: nil)
+        let corner = HoldToMoveResizeCorner(left: true, top: false)
         XCTAssertEqual(
-            HoldToMovePlanner.resizedFrame(start, sides: sides, by: CGVector(dx: -50, dy: 30)),
-            CGRect(x: 100, y: 100, width: 350, height: 300)
+            HoldToMovePlanner.resizedFrame(start, corner: corner, by: CGVector(dx: -50, dy: 30)),
+            CGRect(x: 50, y: 100, width: 450, height: 330)
         )
         XCTAssertEqual(
-            HoldToMovePlanner.resizedFrame(start, sides: sides, by: CGVector(dx: -1000, dy: 0)),
-            CGRect(x: 100, y: 100, width: 160, height: 300)
+            HoldToMovePlanner.resizedFrame(start, corner: corner, by: CGVector(dx: 1000, dy: 0)),
+            CGRect(x: 340, y: 100, width: 160, height: 300)
         )
     }
 
@@ -72,7 +57,7 @@ final class HoldToMoveModelsTests: XCTestCase {
         let origin = HoldToMovePlanner.origin(
             forAcceptedSize: CGSize(width: 260, height: 400),
             requested: requested,
-            sides: HoldToMoveResizeSides(left: true, top: true)
+            corner: HoldToMoveResizeCorner(left: true, top: true)
         )
         XCTAssertEqual(origin, CGPoint(x: 240, y: 50))
     }

@@ -403,7 +403,7 @@ struct WindowBehaviorDashboardView: View {
                         .resize,
                         title: "Resize",
                         systemImage: "arrow.up.left.and.arrow.down.right",
-                        outcome: "The side near the pointer follows. From the middle, the window grows the way you move."
+                        outcome: "The bottom-right corner follows the pointer, unless you start near the left or top."
                     )
                 }
                 .opacity(settings.enabled ? 1 : 0.55)
