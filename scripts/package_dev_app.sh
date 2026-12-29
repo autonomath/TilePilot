@@ -201,6 +201,7 @@ copy_bundled_helpers() {
   cp "$HELPERS_STAGE_DIR/yabai" "$destination/yabai"
   cp "$HELPERS_STAGE_DIR/skhd" "$destination/skhd"
   cp "$HELPERS_STAGE_DIR/skhd.zig-LICENSE.txt" "$destination/skhd.zig-LICENSE.txt"
+  cp "$HELPERS_STAGE_DIR/yabai-LICENSE.txt" "$destination/yabai-LICENSE.txt"
   cp "$HELPERS_STAGE_DIR/helper-manifest.json" "$destination/helper-manifest.json"
   chmod 755 "$destination/yabai" "$destination/skhd"
   xattr -cr "$destination" 2>/dev/null || true

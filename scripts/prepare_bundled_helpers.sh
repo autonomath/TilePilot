@@ -9,9 +9,11 @@ OUTPUT_DIR="$ROOT_DIR/dist/bundled-helpers/$ARCH/Helpers"
 CACHE_DIR="$ROOT_DIR/dist/bundled-helpers-cache"
 
 YABAI_VERSION="7.1.25"
-YABAI_SOURCE_REVISION="v7.1.25"
-YABAI_SOURCE_URL="https://github.com/asmvik/yabai/releases/download/v7.1.25/yabai-v7.1.25.tar.gz"
-YABAI_SOURCE_SHA256="76f383841570bfe1e3fd24cedd9b1a4b804b43b0f39c86a951c97d187fc6b1b4"
+YABAI_SOURCE_REVISION="02de172f8706c3e2eaa679478897d7346e82b564"
+YABAI_SOURCE_URL="https://codeload.github.com/asmvik/yabai/tar.gz/refs/tags/v7.1.25"
+YABAI_SOURCE_SHA256="f60f503b24896dcb4babc034b2f85494e4be2cab6e0d41575a2f03e767403602"
+# Without it, yabai takes up to a minute to start: it searches for windows that apps closed but kept.
+YABAI_PATCH="$ROOT_DIR/scripts/patches/yabai-skip-closed-windows.patch"
 
 # skhd.zig, which TilePilot runs only for shortcuts it can't listen for. Its program is called skhd.
 SKHD_ZIG_VERSION="0.2.4"
@@ -40,6 +42,7 @@ Usage: scripts/prepare_bundled_helpers.sh [--output-dir <dir>]
 Fetches and prepares the pinned yabai and skhd.zig helper binaries for the
 current machine architecture, then writes:
   yabai
+  yabai-LICENSE.txt
   skhd
   skhd.zig-LICENSE.txt
   helper-manifest.json
@@ -83,6 +86,8 @@ require_tool curl
 require_tool tar
 require_tool shasum
 require_tool xcrun
+require_tool make
+require_tool patch
 
 mkdir -p "$OUTPUT_DIR" "$CACHE_DIR"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tilepilot-helpers.XXXXXX")"
@@ -109,22 +114,31 @@ verify_sha256() {
   fi
 }
 
-extract_yabai() {
-  local archive="$CACHE_DIR/yabai-${YABAI_VERSION}.tar.gz"
-  download_if_needed "$YABAI_SOURCE_URL" "$archive"
-  verify_sha256 "$archive" "$YABAI_SOURCE_SHA256"
+build_yabai() {
+  # The name holds everything that decides the result, so a new version or patch builds again.
+  local patch_checksum
+  patch_checksum="$(binary_sha256 "$YABAI_PATCH")"
+  local built="$CACHE_DIR/yabai-$YABAI_VERSION-${YABAI_SOURCE_SHA256:0:12}-${patch_checksum:0:12}"
+  if [[ ! -x "$built/yabai" ]]; then
+    local archive="$CACHE_DIR/yabai-$YABAI_VERSION-source.tar.gz"
+    download_if_needed "$YABAI_SOURCE_URL" "$archive"
+    verify_sha256 "$archive" "$YABAI_SOURCE_SHA256"
 
-  local extract_dir="$WORK_DIR/yabai"
-  mkdir -p "$extract_dir"
-  tar -xzf "$archive" -C "$extract_dir"
-
-  local candidate="$extract_dir/archive/bin/yabai"
-  [[ -f "$candidate" ]] || {
-    echo "Bundled yabai binary not found in upstream archive." >&2
-    exit 1
-  }
-
-  install -m 755 "$candidate" "$OUTPUT_DIR/yabai"
+    local source_dir="$WORK_DIR/yabai"
+    mkdir -p "$source_dir"
+    tar -xzf "$archive" -C "$source_dir" --strip-components 1
+    patch --batch --fuzz=0 -p1 -d "$source_dir" < "$YABAI_PATCH" >&2
+    make -C "$source_dir" install >&2
+    [[ "$("$source_dir/bin/yabai" --version)" == "yabai-v$YABAI_VERSION" ]] || {
+      echo "The yabai that was built isn't version $YABAI_VERSION." >&2
+      exit 1
+    }
+    mkdir -p "$built"
+    install -m 644 "$source_dir/LICENSE.txt" "$built/yabai-LICENSE.txt"
+    install -m 755 "$source_dir/bin/yabai" "$built/yabai"
+  fi
+  install -m 755 "$built/yabai" "$OUTPUT_DIR/yabai"
+  install -m 644 "$built/yabai-LICENSE.txt" "$OUTPUT_DIR/yabai-LICENSE.txt"
 }
 
 build_skhd_zig() {
@@ -204,7 +218,7 @@ write_manifest() {
 EOF
 }
 
-extract_yabai
+build_yabai
 build_skhd_zig
 write_manifest
 

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// A small message at the top of the screen, for a key press that would otherwise seem to do nothing:
-/// while yabai starts, which can take ten seconds, or while a shortcut waits for its next press.
+/// while yabai starts, or while a shortcut waits for its next press.
 @MainActor
 final class ScreenNotice {
     private var text: String?

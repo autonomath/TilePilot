@@ -223,7 +223,7 @@ struct NowDashboardView: View {
         return notice(
             title: isStarting ? "Tiling Is Starting" : "Tiling Isn’t Working",
             detail: isStarting
-                ? "yabai looks at every open window first. With many apps open, this can take ten seconds."
+                ? "yabai looks at every open window first. This can take a few seconds."
                 : reason ?? "A desktop is set to tile, but yabai isn’t running."
         ) {
             if !isStarting { Button("Start yabai") { model.startYabaiBestEffort() } }

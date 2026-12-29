@@ -1,0 +1,2 @@
+# Blank lines in a patch start with a space.
+*.patch -whitespace

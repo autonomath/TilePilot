@@ -140,7 +140,7 @@ extension AppModel {
             if yabaiStartFailure(since: errorLogMark) != nil { break }
             let elapsed = Date().timeIntervalSince(startedAt)
             if elapsed > 3, !RunningYabai.processExists { break }
-            if elapsed > 0.7 { notice.show("Starting tiling. With many apps open, this can take ten seconds.") }
+            if elapsed > 2 { notice.show("Starting tiling. This can take a few seconds.") }
             try? await Task.sleep(for: .milliseconds(100))
         }
 
@@ -214,7 +214,7 @@ extension AppModel {
             yabaiUnusedSince = nil
             if yabaiStoppedAsUnused, !LoginSession.screenIsLocked {
                 yabaiStoppedAsUnused = false
-                // The window list goes on meanwhile. yabai can take ten seconds to start.
+                // The window list goes on meanwhile. yabai takes a moment to start.
                 Task { _ = await startYabai() }
             }
             return

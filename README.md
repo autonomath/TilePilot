@@ -246,7 +246,7 @@ The Dock, notifications, and the real menu bar keep using the whole display, and
 
 macOS asks for one approval in Accessibility, for `TilePilot`, so it can see and move windows and take your shortcuts before other apps do.
 
-TilePilot includes `yabai` and installs and manages it for you. It asks for the same approval the first time you turn on tiling for a desktop. It stops again five minutes after the last tiled desktop floats, and everything else works without it. With many apps open, starting it can take ten seconds.
+TilePilot includes `yabai` and installs and manages it for you. It asks for the same approval the first time you turn on tiling for a desktop. It stops again five minutes after the last tiled desktop floats, and everything else works without it. Starting it takes a second or two.
 
 Optional approvals depend on the features you use:
 

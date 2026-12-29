@@ -7,7 +7,7 @@ enum RunningYabai {
     static var isRunning: Bool { pid != nil }
 
     /// Whether launchd has a yabai going, even one that doesn't answer yet. As it starts, yabai looks
-    /// for the windows of every app, which has taken it nine seconds.
+    /// for the windows of every app, which can take a while.
     static var processExists: Bool {
         var query = [CTL_KERN, KERN_PROC, KERN_PROC_UID, Int32(getuid())]
         var size = 0
