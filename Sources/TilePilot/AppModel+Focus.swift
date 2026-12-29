@@ -8,6 +8,12 @@ enum MegamapDesktopSwitchCapturePolicy {
 @MainActor
 extension AppModel {
     func bringFloatingWindowsToFrontCurrentDesktop() {
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, let desktop = activeSpaceIndex(in: snapshot),
+              snapshot.windows.contains(where: { $0.space == desktop && !isTiled($0, in: snapshot.spaces) && !$0.isMinimized && !$0.isHidden }) else {
+            lastErrorMessage = "There are no floating windows on this desktop."
+            lastActionMessage = nil
+            return
+        }
         Task { [weak self] in
             guard let self else { return }
             await self.bringFloatingWindowsToFrontCurrentDesktop(
@@ -34,8 +40,9 @@ extension AppModel {
         guard let window = focusableWindow(windowID: windowID) else { return }
         Task { [weak self] in
             guard let self else { return }
-            let focused = await self.focusWindowWithRestore(windowID: windowID, knownWindow: window)
-            guard focused else {
+            guard await self.focusWindowWithRestore(windowID: windowID, knownWindow: window) else {
+                self.lastErrorMessage = "Could not focus \(window.app)."
+                self.lastActionMessage = nil
                 return
             }
             self.lastActionMessage = "Focused \(window.app)."
@@ -69,8 +76,9 @@ extension AppModel {
                 try? await Task.sleep(for: .milliseconds(180))
             }
 
-            let focused = await self.focusWindowWithRestore(windowID: windowID, knownWindow: window)
-            guard focused else {
+            guard await self.focusWindowWithRestore(windowID: windowID, knownWindow: window) else {
+                self.lastErrorMessage = "Could not focus \(window.app)."
+                self.lastActionMessage = nil
                 return
             }
 
@@ -86,6 +94,11 @@ extension AppModel {
     }
 
     func focusDesktop(index: Int) {
+        if lastActionMessage != nil { lastActionMessage = nil }
+        Self.$notesFailures.withValue(true) { switchToDesktop(index: index) }
+    }
+
+    private func switchToDesktop(index: Int) {
         // The last press counts. The switch before it stops where it is.
         let previous = desktopSwitchTask
         previous?.cancel()
@@ -305,10 +318,7 @@ extension AppModel {
     func focusWindowWithRestore(windowID: Int, knownWindow: WindowState) async -> Bool {
         if logged(await WindowControl.focus(windowID: windowID, pid: knownWindow.pid)) { return true }
         if await focusWindowUsingAppScriptFallback(knownWindow) { return true }
-        if await focusWindowUsingAppActivationFallback(knownWindow) { return true }
-        lastErrorMessage = "Could not focus \(knownWindow.app)."
-        lastActionMessage = nil
-        return false
+        return await focusWindowUsingAppActivationFallback(knownWindow)
     }
 
     private func focusWindowUsingAppScriptFallback(_ window: WindowState) async -> Bool {

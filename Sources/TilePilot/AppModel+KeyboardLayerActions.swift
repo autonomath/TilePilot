@@ -3,6 +3,12 @@ import Foundation
 
 @MainActor
 extension AppModel {
+    /// Says in the Keyboard Layers tab and on screen that a key's action needs changing.
+    func reportKeyWithoutAction(_ message: String) {
+        keyboardLayerMessage = message
+        showWhyNothingHappened(message)
+    }
+
     /// Why a built-in action can't run right now, or nil when it can.
     func keyboardLayerUnmetNote(_ requirement: KeyboardLayerRequirement) -> String? {
         switch requirement {
@@ -14,11 +20,11 @@ extension AppModel {
 
     func runKeyboardLayerBuiltIn(id: String, title: String) async {
         guard let builtIn = KeyboardLayerActionCatalog.builtIn(id: id) else {
-            keyboardLayerMessage = "“\(title)” no longer exists. Choose another action for that key."
+            reportKeyWithoutAction("“\(title)” no longer exists. Choose another action for that key.")
             return
         }
         if let note = keyboardLayerUnmetNote(builtIn.requirement) {
-            reportKeyboardLayerFailure("\(builtIn.title) didn’t work: \(note).")
+            reportFailure("\(builtIn.title) didn’t work: \(note).")
             return
         }
         // A key press is user-initiated: keep App Nap from slowing it down several-fold.
@@ -50,7 +56,7 @@ extension AppModel {
         case .process(let path, let arguments):
             let result = await doctorService.runSupportCommand(ShellCommand(path, arguments, timeout: 2))
             appendCommandLog(from: result)
-            if !result.isSuccess { reportKeyboardLayerFailure(builtIn.title, result) }
+            if !result.isSuccess { reportFailure(builtIn.title, result) }
         case .frontApp(let command):
             guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() else { return }
             switch command {
@@ -69,7 +75,7 @@ extension AppModel {
 
     private func runKeyboardLayerCommand(_ arguments: [String], title: String) async -> Bool {
         let result = await runWindowCommand(arguments)
-        if !result.isSuccess { reportKeyboardLayerFailure(title, result) }
+        if !result.isSuccess { reportFailure(title, result) }
         return result.isSuccess
     }
 
@@ -79,15 +85,15 @@ extension AppModel {
         await refreshLiveState()
         guard let snapshot = workAreaSnapshot, snapshot.source == .live,
               let window = snapshot.windows.first(where: \.focused) else {
-            reportKeyboardLayerFailure("\(title) didn’t work: no focused window.")
+            reportFailure("\(title) didn’t work: no focused window.")
             return
         }
         if window.isNativeFullscreen {
-            reportKeyboardLayerFailure("\(window.app) is in full screen. Exit full screen first.")
+            reportFailure("\(window.app) is in full screen. Exit full screen first.")
             return
         }
         guard let display = snapshot.displays.first(where: { $0.id == window.display }) else {
-            reportKeyboardLayerFailure("\(title) didn’t work: the window’s display is unavailable.")
+            reportFailure("\(title) didn’t work: the window’s display is unavailable.")
             return
         }
         if isTiled(window, in: snapshot.spaces) {
@@ -95,8 +101,9 @@ extension AppModel {
         }
         let area = resolvedWorkArea(for: display) ?? workAreaVisibleFrame(for: display) ?? workAreaDisplayFrame(for: display)
         let target = WorkAreaGeometry.snapFrame(slot: slot, windowSize: CGSize(width: window.frameW, height: window.frameH), area: area)
-        if !(await moveWindowForWorkArea(window, to: target, acceptableArea: area)) {
-            reportKeyboardLayerFailure("\(title) didn’t work: \(window.app) didn’t move.")
+        // An app may keep its window larger than the slot. It has moved all the same.
+        if !(await placeWindow(window, at: target.integral)) {
+            reportFailure("\(title) didn’t work: \(window.app) didn’t move.")
         }
         Task { await self.refreshLiveState() }
     }
@@ -105,18 +112,8 @@ extension AppModel {
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] _, error in
             guard let error else { return }
             let message = "\(title) didn’t work: \(error.localizedDescription)"
-            Task { @MainActor in self?.reportKeyboardLayerFailure(message) }
+            Task { @MainActor in self?.reportFailure(message) }
         }
-    }
-
-    func reportKeyboardLayerFailure(_ title: String, _ result: CommandResult) {
-        let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-        reportKeyboardLayerFailure(detail.isEmpty ? "\(title) didn’t work." : "\(title) didn’t work: \(detail)")
-    }
-
-    func reportKeyboardLayerFailure(_ message: String) {
-        lastErrorMessage = message
-        lastActionMessage = nil
     }
 
     /// Presses a media, sound, or brightness key (NX_KEYTYPE_*), as the keyboard's own keys do.

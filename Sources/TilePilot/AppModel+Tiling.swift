@@ -69,7 +69,11 @@ extension AppModel {
             let result = await doctorService.runSupportCommand(
                 yabaiCommand(["-m", "space", String(spaceIndex), "--layout", layout], timeout: 1.5)
             )
-            guard logged(result) else { return false }
+            guard logged(result) else {
+                lastErrorMessage = result.stderr.isEmpty ? "yabai didn’t answer in time." : result.stderr
+                lastActionMessage = nil
+                return false
+            }
         }
         if remember {
             desktopTilingPreferencesBySpaceIndex[spaceIndex] = isTiledLayout(layout)
@@ -156,7 +160,11 @@ extension AppModel {
         } else {
             lastErrorMessage = startError ?? "yabai didn’t start, so nothing was tiled. Try again."
         }
-        if let lastErrorMessage { notice.show(lastErrorMessage, systemImage: "exclamationmark.triangle.fill", seconds: 6) }
+        if let lastErrorMessage, !Self.notesFailures {
+            notice.show(lastErrorMessage, systemImage: "exclamationmark.triangle.fill", seconds: 6)
+        } else {
+            notice.hide()
+        }
         return false
     }
 

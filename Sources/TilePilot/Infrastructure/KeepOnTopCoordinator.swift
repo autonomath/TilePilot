@@ -200,7 +200,7 @@ final class KeepOnTopCoordinator {
         requireRuntimeManageable: Bool = true
     ) -> [WindowState] {
         snapshot.windows.filter { window in
-            guard window.floating else { return false }
+            guard !model.isTiled(window, in: snapshot.spaces) else { return false }
             guard !window.isMinimized && !window.isHidden else { return false }
             if requireRuntimeManageable {
                 guard window.isRuntimeManageable else { return false }

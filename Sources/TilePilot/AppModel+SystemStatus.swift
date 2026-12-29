@@ -213,7 +213,7 @@ extension AppModel {
         let activeSpace = activeSpaceIndex(in: snapshot)
         return snapshot.windows.contains { window in
             guard !window.isHidden && !window.isMinimized && window.isVisible else { return false }
-            guard window.floating else { return false }
+            guard !isTiled(window, in: snapshot.spaces) else { return false }
             guard window.space == activeSpace else { return false }
             return appForegroundPolicy(for: window.app) == .keepFrontWhenFloating
         }

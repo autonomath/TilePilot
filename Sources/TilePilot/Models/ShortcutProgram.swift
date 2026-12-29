@@ -70,6 +70,30 @@ struct ShortcutProgram: Equatable, Sendable {
         }
     }
 
+    /// Carries out the parts as a shell would. Returns the last failure that nothing made up for.
+    @MainActor
+    func run(window: ([String]) async -> CommandResult, link: (URL) -> Void) async -> CommandResult? {
+        var succeeded = true
+        var failure: CommandResult?
+        for part in parts {
+            switch part.condition {
+            case .afterSuccess where !succeeded, .afterFailure where succeeded: continue
+            case .afterFailure: failure = nil
+            default: break
+            }
+            switch part.step {
+            case .window(let words):
+                let result = await window(words)
+                succeeded = result.isSuccess
+                if !succeeded { failure = result }
+            case .link(let url):
+                link(url)
+                succeeded = true
+            }
+        }
+        return failure
+    }
+
     private static func step(_ words: [String]) -> Step? {
         if words.count > 2, words[0] == "yabai", words[1] == "-m" {
             let command = Array(words.dropFirst(2))
@@ -80,6 +104,12 @@ struct ShortcutProgram: Equatable, Sendable {
             return .link(url)
         }
         return nil
+    }
+
+    /// Whether it does a single thing.
+    var isOneCommand: Bool {
+        guard parts.count == 1, case .window(let words) = parts[0].step else { return parts.count == 1 }
+        return WindowCommand.parse(words)?.count == 1
     }
 
     /// Whether holding the keys should keep going: moving, sizing, and stepping through windows.

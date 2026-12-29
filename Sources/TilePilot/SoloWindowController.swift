@@ -119,11 +119,15 @@ final class SoloWindowController {
     }
 
     private func enter(following next: Int?) async {
+        func fail(_ reason: String) {
+            // Nobody asked for Solo to follow just now, so nobody waits for an answer.
+            if next == nil { model.reportFailure(reason) } else { model.lastErrorMessage = reason }
+        }
         // Read the current focus directly. A full app refresh may still be applying unrelated
         // desktop rules. Never center from the last published dashboard snapshot.
         guard AXIsProcessTrusted(), !LoginSession.screenIsLocked,
               let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier, frontPID != getpid() else {
-            model.reportKeyboardLayerFailure("Solo Window needs a focused app window and Accessibility access.")
+            fail("Solo Window needs a focused app window and Accessibility access.")
             return
         }
         let focus = Task.detached(priority: .userInitiated) {
@@ -141,7 +145,7 @@ final class SoloWindowController {
                   if let uuid = display.uuid, AppModel.workAreaScreenUUID($0) == uuid.uppercased() { return true }
                   return $0.displayID.map(CGDisplayBounds) == model.workAreaDisplayFrame(for: display)
               }) else {
-            model.reportKeyboardLayerFailure("Solo Window needs a focused, visible app window on this desktop.")
+            fail("Solo Window needs a focused, visible app window on this desktop.")
             return
         }
         let placement = await Task.detached(priority: .userInitiated) {
@@ -150,7 +154,7 @@ final class SoloWindowController {
         guard !leaveRequested else { return }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == frontPID else { return }
         guard let placement else {
-            model.reportKeyboardLayerFailure("Solo Window couldn’t verify the window’s position. Check Accessibility access.")
+            fail("Solo Window couldn’t verify the window’s position. Check Accessibility access.")
             return
         }
         let bounds = model.workAreaDisplayFrame(for: display)

@@ -64,13 +64,14 @@ extension AppModel {
         return .init(succeeded: true, text: json)
     }
 
-    /// Queues a script's command, so that several from one shortcut run in the order they were written.
+    /// Queues a command from a shortcut or script, so that several run in the order they were written.
+    /// `isPartOfMore` is off for a shortcut that does nothing else.
     @discardableResult
-    func queueWindowCommand(_ arguments: [String]) -> Task<CommandResult, Never> {
+    func queueWindowCommand(_ arguments: [String], isPartOfMore: Bool = true) -> Task<CommandResult, Never> {
         let previous = windowCommandTask
         let task = Task {
             _ = await previous?.value
-            let result = await runWindowCommand(arguments, fromScript: true)
+            let result = await runWindowCommand(arguments, isPartOfMore: isPartOfMore)
             if !result.isSuccess {
                 lastErrorMessage = result.stderr
                 lastActionMessage = nil
@@ -84,23 +85,23 @@ extension AppModel {
     /// Carries out a yabai command. Tiles are yabai's business; TilePilot does the rest itself, so
     /// it works whether yabai runs or not.
     @discardableResult
-    func runWindowCommand(_ arguments: [String], fromScript: Bool = false) async -> CommandResult {
+    func runWindowCommand(_ arguments: [String], isPartOfMore: Bool = false) async -> CommandResult {
         // A key press is waiting. App Nap would make every step several times slower.
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Window command")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         let words = arguments.first == "-m" ? Array(arguments.dropFirst()) : arguments
         guard let steps = WindowCommand.parse(words) else {
-            return await runStep(nil, words: words, fromScript: fromScript)
+            return await runStep(nil, words: words, isPartOfMore: isPartOfMore)
         }
-        var result = await runStep(steps[0], words: steps[0].words, fromScript: fromScript)
+        var result = await runStep(steps[0], words: steps[0].words, isPartOfMore: isPartOfMore)
         for step in steps.dropFirst() where result.isSuccess {
-            result = await runStep(step, words: step.words, fromScript: fromScript)
+            result = await runStep(step, words: step.words, isPartOfMore: isPartOfMore)
         }
         return result
     }
 
     /// "step" is nil for something only yabai knows.
-    private func runStep(_ step: WindowCommand.Step?, words: [String], fromScript: Bool) async -> CommandResult {
+    private func runStep(_ step: WindowCommand.Step?, words: [String], isPartOfMore: Bool) async -> CommandResult {
         let startedAt = Date()
         func finish(_ failure: String?) -> CommandResult {
             let result = WindowControl.result(words.joined(separator: " "), startedAt: startedAt, failure: failure)
@@ -117,9 +118,7 @@ extension AppModel {
 
         guard let step else {
             guard !RunningYabai.isRunning else { return await askYabai() }
-            let reason = "This needs yabai, which runs only while a desktop is tiled."
-            if fromScript { shortcutReminder.show(reason, systemImage: "exclamationmark.triangle.fill", seconds: 5) }
-            return finish(reason)
+            return finish("This needs yabai, which runs only while a desktop is tiled.")
         }
         if let windowControlDisabledReason {
             // yabai has Accessibility access of its own.
@@ -139,20 +138,23 @@ extension AppModel {
                 return finish("There’s no such desktop.")
             }
             return finish(await setDesktopLayout(layout, spaceIndex: target.index) ? nil : lastErrorMessage ?? "Tiling didn’t start.")
-        case .toggleFloating where fromScript && !RunningYabai.isRunning:
+        case .toggleFloating where isPartOfMore:
             // yabai lets a script pick windows on a floating desktop first and tile the desktop after.
+            guard !RunningYabai.isRunning else { return await askYabai() }
             guard let window else { return finish("No focused window.") }
             windowsToTile.formSymmetricDifference([window.id])
             return finish(nil)
         case .rearrangeTiles, .toggleFloating:
             guard isTiledLayout(state.spaces.first { $0.index == window?.space ?? desktop?.index }?.layout) else {
-                return finish("Tiling is off on this desktop, so its windows already float.")
+                return finish(step.command == .toggleFloating
+                    ? "Tiling is off on this desktop, so its windows already float."
+                    : "Tiling is off on this desktop, so there are no tiles to arrange.")
             }
             return await askYabai()
         case .focusDesktop(let place):
             guard let desktop,
                   let target = place.resolved(from: desktop.index, in: desktops(like: desktop, for: place, in: state)) else {
-                return finish("There’s no such desktop.")
+                return finish(noDesktop(place))
             }
             // "window --space 2; space --focus 2" is how a shortcut takes a window along.
             let companion = windowSentAhead.flatMap { sent in
@@ -185,7 +187,7 @@ extension AppModel {
                 let result = await askYabai()
                 if result.isSuccess { return result }
             }
-            guard let target = neighbor(of: window, toward: direction, in: state) else { return finish("No window that way.") }
+            guard let target = neighbor(of: window, toward: direction, in: state) else { return finish(Self.noWindowThatWay) }
             return finish(await focusWindowWithRestore(windowID: target.id, knownWindow: target) ? nil : "Could not focus \(target.app).")
         case .close:
             return finish(failure(await WindowControl.close(windowID: window.id, pid: window.pid)))
@@ -208,7 +210,7 @@ extension AppModel {
         case .sendToDesktop(let place, let follow):
             guard let source = state.spaces.first(where: { $0.index == window.space }),
                   let target = place.resolved(from: source.index, in: desktops(like: source, for: place, in: state)) else {
-                return finish("There’s no such desktop.")
+                return finish(noDesktop(place))
             }
             return finish(await send(window, toDesktop: target, follow: follow, in: state))
         case .sendToDisplay(let place, let follow):
@@ -225,6 +227,14 @@ extension AppModel {
             let current = CGRect(x: window.frameX, y: window.frameY, width: window.frameW, height: window.frameH)
             guard let frame = step.command.frame(from: current, area: area) else { return finish("TilePilot can’t do this without yabai.") }
             return finish(failure(await WindowControl.setFrame(frame, windowID: window.id, pid: window.pid)))
+        }
+    }
+
+    private func noDesktop(_ place: WindowCommand.Place) -> String {
+        switch place {
+        case .number(let number): "There’s no Desktop \(number)."
+        case .next, .last: "This is the last desktop."
+        case .previous, .first: "This is the first desktop."
         }
     }
 

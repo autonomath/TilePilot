@@ -37,6 +37,68 @@ final class ShortcutProgramTests: XCTestCase {
         }
     }
 
+    /// What a shortcut says on screen: the reason, unless it went on to do something else instead.
+    @MainActor
+    func testOnlyFailuresThatNothingMadeUpForCount() async throws {
+        func run(_ command: String, failing: String...) async throws -> (reason: String?, did: [String]) {
+            var did: [String] = []
+            let failure = await (try XCTUnwrap(ShortcutProgram(command))).run(window: { words in
+                did.append(words.last!)
+                return WindowControl.result(words.joined(separator: " "), startedAt: Date(), failure: failing.contains(words.last!) ? words.last! : nil)
+            }, link: { did.append($0.lastPathComponent) })
+            return (failure?.stderr, did)
+        }
+        let focus = "yabai -m window --focus west || open -g tilepilot://feature/action.focus-left"
+        var result = try await run(focus, failing: "west")
+        XCTAssertNil(result.reason)
+        XCTAssertEqual(result.did, ["west", "action.focus-left"])
+        result = try await run(focus)
+        XCTAssertNil(result.reason)
+        XCTAssertEqual(result.did, ["west"])
+        // The desktop changes, but the window stayed behind.
+        result = try await run("yabai -m window --space 2; yabai -m space --focus 3", failing: "2")
+        XCTAssertEqual(result.reason, "2")
+        XCTAssertEqual(result.did, ["2", "3"])
+        result = try await run("yabai -m window --space 2 && yabai -m space --focus 3", failing: "2")
+        XCTAssertEqual(result.reason, "2")
+        XCTAssertEqual(result.did, ["2"])
+        result = try await run("yabai -m window --display next || yabai -m window --display first", failing: "next", "first")
+        XCTAssertEqual(result.reason, "first")
+    }
+
+    @MainActor
+    func testTheEdgeOfADesktopNeedsNoExplanation() {
+        for reason in [
+            AppModel.noWindowThatWay, "Focus Left didn’t work: No window that way.",
+            "could not locate a westward managed window.\n", "could not locate a northward managed window.", "could not locate the next managed window.", "could not locate the prev stacked window.",
+            "could not locate a eastward display.", "cannot locate a bsp node fence.",
+        ] {
+            XCTAssertFalse(AppModel.isWorthSaying(reason), reason)
+        }
+        for reason in ["There’s no Desktop 5.", "Tiling is off on this desktop, so there are no tiles to arrange.", "cannot adjust ratio of a non-managed window."] {
+            XCTAssertTrue(AppModel.isWorthSaying(reason), reason)
+        }
+    }
+
+    @MainActor
+    func testANoteHoldsOneShortLine() {
+        XCTAssertEqual(AppModel.gist(of: "There’s no Desktop 5."), "There’s no Desktop 5.")
+        XCTAssertEqual(AppModel.gist(of: "Traceback:\n  line 3\nValueError: no such thing\n\n"), "ValueError: no such thing")
+        XCTAssertEqual(AppModel.gist(of: String(repeating: "x", count: 900)).count, 200)
+        XCTAssertTrue(AppModel.isWorthSaying(AppModel.gist(of: "No window that way.\nThis needs yabai, which runs only while a desktop is tiled.")))
+    }
+
+    /// Alone on a floating desktop, a toggle does nothing and says so. Followed by a grid, it is how a
+    /// shortcut floats and centers a window.
+    func testOneCommandAlone() {
+        for (command, isOne) in [
+            ("yabai -m window --toggle float", true), ("yabai -m window --toggle float --grid 4:4:1:1:2:2", false),
+            ("yabai -m window --toggle float; yabai -m space --layout bsp", false), ("open -g tilepilot://feature/app.open-megamap", true),
+        ] {
+            XCTAssertEqual(ShortcutProgram(command)?.isOneCommand, isOne, command)
+        }
+    }
+
     func testEveryDefaultShortcutRunsWithoutAShell() {
         for binding in shortcutFile(DefaultShortcutProfile.managedSectionBody()).bindings {
             guard case .run(let command) = binding.elsewhere, !command.contains("open -a") else { continue }

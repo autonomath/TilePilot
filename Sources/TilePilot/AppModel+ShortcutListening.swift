@@ -205,28 +205,34 @@ extension AppModel {
             return
         }
         if isRepeat, runningShortcuts > 0 { return }
+        run(program)
+    }
+
+    /// Carries out a command that takes no shell. With a label, TilePilot's window says that it ran.
+    func run(_ program: ShortcutProgram, label: String? = nil) {
         runningShortcuts += 1
         // App Nap would make every step several times slower.
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Shortcut")
-        Task {
-            var succeeded = true
-            for part in program.parts {
-                switch part.condition {
-                case .afterSuccess where !succeeded, .afterFailure where succeeded: continue
-                default: break
+        // Only the outcome counts here, whatever the single steps report.
+        Self.$notesFailures.withValue(false) {
+            _ = Task {
+                // What a link opens says itself what goes wrong.
+                let failure = await program.run(
+                    window: { await self.queueWindowCommand($0, isPartOfMore: !program.isOneCommand).value }, link: { self.openLink?($0) }
+                )
+                if let failure {
+                    let reason = failure.stderr.isEmpty ? "yabai didn’t answer in time." : failure.stderr
+                    // "--toggle float --grid …" centers a window and, pressed again, gives it back its tile.
+                    if program.isOneCommand || !reason.contains("a managed window") { showWhyNothingHappened(reason) }
+                } else if let label {
+                    lastActionMessage = "Ran shortcut: \(label)"
+                    lastErrorMessage = nil
                 }
-                switch part.step {
-                case .window(let words):
-                    succeeded = await queueWindowCommand(words).value.isSuccess
-                case .link(let url):
-                    openLink?(url)
-                    succeeded = true
-                }
+                runningShortcuts -= 1
+                // Some actions keep going after their link is opened.
+                try? await Task.sleep(for: .seconds(2))
+                ProcessInfo.processInfo.endActivity(activity)
             }
-            runningShortcuts -= 1
-            // Some actions keep going after their link is opened.
-            try? await Task.sleep(for: .seconds(2))
-            ProcessInfo.processInfo.endActivity(activity)
         }
     }
 
@@ -240,11 +246,17 @@ extension AppModel {
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
         process.standardInput = FileHandle.nullDevice
         let output = shortcutLog() ?? FileHandle.nullDevice
+        let logEnd = (try? output.offset()) ?? 0
         process.standardOutput = output
         process.standardError = output
         process.terminationHandler = { [weak self] ended in
             let status = ended.terminationStatus
+            let failed = status != 0 && ended.terminationReason == .exit
             DispatchQueue.main.async {
+                // Long after the press, nobody wonders. And a command that fails without a word may only be a test.
+                if failed, Date().timeIntervalSince(startedAt) < 10, let reason = self?.lastShortcutOutput(after: logEnd) {
+                    self?.showWhyNothingHappened(reason)
+                }
                 self?.runningShellShortcuts.remove(command)
                 self?.appendCommandLog(from: CommandResult(
                     command: command, startedAt: startedAt, endedAt: Date(), exitStatus: status,
@@ -256,8 +268,7 @@ extension AppModel {
             try process.run()
             runningShellShortcuts.insert(command)
         } catch {
-            lastErrorMessage = "A shortcut couldn’t run its command: \(error.localizedDescription)"
-            lastActionMessage = nil
+            reportFailure("A shortcut couldn’t run its command: \(error.localizedDescription)")
         }
     }
 
@@ -270,6 +281,14 @@ extension AppModel {
         }
         environment["PATH"] = (extra + [environment["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")
         return environment
+    }
+
+    /// What the log got after this place in it, or nil when that says nothing.
+    private func lastShortcutOutput(after offset: UInt64) -> String? {
+        guard let log = try? FileHandle(forReadingFrom: helperService.shortcutLogURL), (try? log.seek(toOffset: offset)) != nil,
+              let data = try? log.readToEnd() else { return nil }
+        let output = String(decoding: data, as: UTF8.self)
+        return output.allSatisfy(\.isWhitespace) ? nil : output
     }
 
     private func shortcutLog() -> FileHandle? {

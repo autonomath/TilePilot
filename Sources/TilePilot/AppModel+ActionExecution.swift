@@ -29,6 +29,13 @@ extension AppModel {
     }
 
     func runShortcutCommand(_ commandText: String, shortcutLabel: String) {
+        if lastActionMessage != nil { lastActionMessage = nil }
+        // Tiling a desktop may start yabai, which can take longer than a shell command gets.
+        if let program = ShortcutProgram(commandText) { return run(program, label: shortcutLabel) }
+        Self.$notesFailures.withValue(true) { performShortcutCommand(commandText, shortcutLabel: shortcutLabel) }
+    }
+
+    private func performShortcutCommand(_ commandText: String, shortcutLabel: String) {
         Task { [weak self] in
             guard let self else { return }
             let timeout = self.shortcutCommandTimeout(for: commandText)
@@ -142,7 +149,7 @@ extension AppModel {
         }
 
         for command in commands {
-            let result = await runWindowCommand(command)
+            let result = await queueWindowCommand(command, isPartOfMore: false).value
             if !result.isSuccess {
                 actionsLastErrorMessage = TilePilotActionCatalog.meta(for: actionID).title + " didn’t work."
                 if !result.stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

@@ -385,13 +385,13 @@ extension AppModel {
         case .feature(let id, let title):
             let featureID = FeatureControlID(rawValue: id)
             guard featureDefinitions.contains(where: { $0.id == featureID }) else {
-                keyboardLayerMessage = "“\(title)” no longer exists. Choose another action for that key."
+                reportKeyWithoutAction("“\(title)” no longer exists. Choose another action for that key.")
                 return
             }
             runFeatureControl(featureID)
         case .openApp(let app):
             guard let url = app.resolvedURL else {
-                keyboardLayerMessage = "\(app.name) can't be found. Choose the app again for that key."
+                reportKeyWithoutAction("\(app.name) can't be found. Choose the app again for that key.")
                 return
             }
             let configuration = NSWorkspace.OpenConfiguration()
@@ -399,7 +399,7 @@ extension AppModel {
             NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] _, error in
                 guard let error else { return }
                 let message = "Couldn't open \(app.name): \(error.localizedDescription)"
-                Task { @MainActor in self?.keyboardLayerMessage = message }
+                Task { @MainActor in self?.reportKeyWithoutAction(message) }
             }
         case .sendShortcut(let key):
             // Key layers press their shortcuts in the event tap; a right-click layer's come here.
@@ -410,13 +410,13 @@ extension AppModel {
             keyboardLayerTextPaster.paste(text)
         case .openURL(let address):
             guard let url = URL(string: KeyboardLayerActionCatalog.normalizedURL(address)), NSWorkspace.shared.open(url) else {
-                reportKeyboardLayerFailure("Couldn’t open \(address).")
+                reportFailure("Couldn’t open \(address).")
                 return
             }
         case .openPath(let path):
             let expanded = (path as NSString).expandingTildeInPath
             guard FileManager.default.fileExists(atPath: expanded) else {
-                keyboardLayerMessage = "\(path) can’t be found. Choose it again for that key."
+                reportKeyWithoutAction("\(path) can’t be found. Choose it again for that key.")
                 return
             }
             NSWorkspace.shared.open(URL(fileURLWithPath: expanded))
@@ -426,7 +426,7 @@ extension AppModel {
                 guard let self else { return }
                 let result = await self.doctorService.runSupportCommand(ShellCommand("/usr/bin/shortcuts", ["run", name], timeout: 60))
                 self.appendCommandLog(from: result)
-                if !result.isSuccess { self.reportKeyboardLayerFailure("Run “\(name)”", result) }
+                if !result.isSuccess { self.reportFailure("Run “\(name)”", result) }
             }
         case .runCommand(let command, let title):
             runShortcutCommand(command, shortcutLabel: title ?? KeyboardLayerActionCatalog.preview(command))

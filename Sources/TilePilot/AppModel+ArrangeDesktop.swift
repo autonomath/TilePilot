@@ -106,6 +106,8 @@ extension AppModel {
                 to: state.windows.filter { $0.isRuntimeManageable },
                 display: state.display
             )
+            // By their old frames, some would seem covered and get the keyboard.
+            await refreshLiveState()
             await bringFloatingWindowsToFrontCurrentDesktop(
                 flaggedOnly: false,
                 reason: .manualAll,
@@ -290,7 +292,9 @@ extension AppModel {
                 ? "No eligible windows were tiled on this desktop."
                 : "Tiled eligible windows on this desktop."
         case .gridFloating:
-            actionMessage = "Packed \(totalVisibleCount - limitedCount) controllable window(s) into a floating grid."
+            actionMessage = updatedCount == 0
+                ? "No windows on this desktop could be placed."
+                : "Packed \(totalVisibleCount - limitedCount) controllable window(s) into a floating grid."
         case .rebuildTileLayout:
             actionMessage = updatedCount == 0
                 ? "No eligible windows were retiled on this desktop."

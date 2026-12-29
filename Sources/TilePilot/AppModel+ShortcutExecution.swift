@@ -3,6 +3,11 @@ import Foundation
 @MainActor
 extension AppModel {
 func runFeatureControl(_ featureID: FeatureControlID, appContext: String? = nil) {
+    if lastActionMessage != nil { lastActionMessage = nil }
+    Self.$notesFailures.withValue(true) { performFeatureControl(featureID, appContext: appContext) }
+}
+
+private func performFeatureControl(_ featureID: FeatureControlID, appContext: String?) {
     // Most actions go on after this returns, and in the background App Nap would slow every step.
     let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Action")
     Task {

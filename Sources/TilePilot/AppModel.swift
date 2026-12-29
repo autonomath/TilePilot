@@ -283,7 +283,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var hasAcknowledgedInitialStatus = false
     @Published var actionsLastErrorMessage: String?
     @Published var actionsLastActionMessage: String?
-    @Published var lastErrorMessage: String?
+    @Published var lastErrorMessage: String? {
+        didSet { if let lastErrorMessage { noteFailure(lastErrorMessage) } }
+    }
     @Published var lastActionMessage: String?
     @Published var shortcutParseIssues: [String] = []
     @Published var configFilePath: String?
@@ -873,6 +875,11 @@ final class AppModel: ObservableObject {
 
     func refreshLiveState() async {
         guard !isRefreshingLiveState else { return }
+        // A key press may wait for this, but what it finds on the side is no answer to it.
+        await Self.$notesFailures.withValue(false) { await performLiveStateRefresh() }
+    }
+
+    private func performLiveStateRefresh() async {
         isRefreshingLiveState = true
         defer { isRefreshingLiveState = false }
 

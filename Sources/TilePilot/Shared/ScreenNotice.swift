@@ -21,8 +21,6 @@ final class ScreenNotice {
 
     /// Without "systemImage" it shows that something is going on. Without "seconds" it stays until it's hidden.
     func show(_ text: String, systemImage: String? = nil, seconds: Double? = nil) {
-        guard text != self.text else { return }
-        self.text = text
         hideTask?.cancel()
         hideTask = seconds.map { seconds in
             Task {
@@ -30,6 +28,8 @@ final class ScreenNotice {
                 if !Task.isCancelled { hide() }
             }
         }
+        guard text != self.text else { return }
+        self.text = text
         let content = NSHostingController(rootView: ScreenNoticeView(text: text, systemImage: systemImage))
         let size = content.sizeThatFits(in: CGSize(width: 440, height: 300))
         let screen = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? .zero
