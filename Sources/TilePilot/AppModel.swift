@@ -545,7 +545,7 @@ final class AppModel: ObservableObject {
     var shortcutRecordingSession: ShortcutRecordingSession?
     var hasDismissedAutomaticSetupGuideThisSession = false
     var automaticSetupGuideStartupGraceElapsed = false
-    var automaticSetupGuideStartupTask: Task<Void, Never>?
+    var automaticSetupGuideRecheckTask: Task<Void, Never>?
     private var lastLiveStateContentSignature: String?
     private var lastLiveStateUIPublishAt: Date?
     var latestLiveStateSnapshot: LiveStateSnapshot?
@@ -674,8 +674,8 @@ final class AppModel: ObservableObject {
         stopAutomaticAppUpdateChecks()
         managedHelperAutoUpgradeTask?.cancel()
         managedHelperAutoUpgradeTask = nil
-        automaticSetupGuideStartupTask?.cancel()
-        automaticSetupGuideStartupTask = nil
+        automaticSetupGuideRecheckTask?.cancel()
+        automaticSetupGuideRecheckTask = nil
         windowBehaviorAutoSaveTask?.cancel()
         windowBehaviorAutoSaveTask = nil
         stopShortcutRecording()

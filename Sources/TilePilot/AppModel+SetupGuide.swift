@@ -329,14 +329,11 @@ extension AppModel {
 
     func maybePresentSetupGuideAutomatically() {
         guard shouldAutoPresentSetupGuide else { return }
-        presentSetupGuide(source: .automatic)
+        presentSetupGuideIfProblemOutlastsRechecks()
     }
 
     func scheduleAutomaticSetupGuideAfterStartupGrace() {
-        guard automaticSetupGuideStartupTask == nil,
-              !automaticSetupGuideStartupGraceElapsed else {
-            return
-        }
+        guard !automaticSetupGuideStartupGraceElapsed else { return }
 
         if isInitialSetupLaunchSession {
             automaticSetupGuideStartupGraceElapsed = true
@@ -344,11 +341,18 @@ extension AppModel {
             return
         }
 
-        automaticSetupGuideStartupTask = Task { [weak self] in
+        presentSetupGuideIfProblemOutlastsRechecks()
+    }
+
+    /// Rechecks for up to ten seconds and opens the guide only if setup still needs attention.
+    /// launchd can report the services before yabai's query socket is ready, and checks fail for
+    /// a moment while yabai restarts or while the Mac is busy right after an unlock.
+    private func presentSetupGuideIfProblemOutlastsRechecks() {
+        guard automaticSetupGuideRecheckTask == nil else { return }
+
+        automaticSetupGuideRecheckTask = Task { [weak self] in
             guard let self else { return }
 
-            // launchd can report the services before yabai's query socket is ready.
-            // Keep that normal boot race quiet while rechecking for up to ten seconds.
             for delaySeconds in [2.0, 2.0, 3.0, 3.0] {
                 do {
                     try await Task.sleep(for: .seconds(delaySeconds))
@@ -356,15 +360,17 @@ extension AppModel {
                     return
                 }
 
-                guard !self.windowControlReadyForSetup else { break }
+                guard self.hasIncompleteEssentialSetupGuideSteps else { break }
                 await self.refreshBootstrapSetup()
                 await self.refreshDoctor()
             }
 
             guard !Task.isCancelled else { return }
             self.automaticSetupGuideStartupGraceElapsed = true
-            self.automaticSetupGuideStartupTask = nil
-            self.refreshSetupGuidePresentationAfterStateChange()
+            self.automaticSetupGuideRecheckTask = nil
+            if !self.setupGuidePresentationState.isPresented, self.shouldAutoPresentSetupGuide {
+                self.presentSetupGuide(source: .automatic)
+            }
         }
     }
 

@@ -370,6 +370,32 @@ final class ManagedHelperService: @unchecked Sendable {
         )
     }
 
+    /// Starts the managed helpers that aren't running and leaves running ones alone, so a check
+    /// that wrongly reads a running helper as stopped costs nothing. Only when launchd doesn't
+    /// know a helper's LaunchAgent does it fall back to loading both.
+    func startStoppedManagedServices() async -> ManagedHelperOperationResult {
+        var logs: [CommandLogEntry] = []
+        for helper in ManagedHelperKind.allCases {
+            let result = await startManagedServiceIfStopped(helper)
+            logs.append(makeLog(from: result))
+            guard result.isSuccess else {
+                let fullStart = await startManagedServices()
+                return ManagedHelperOperationResult(
+                    installState: fullStart.installState,
+                    commandLogs: logs + fullStart.commandLogs,
+                    successMessage: fullStart.successMessage,
+                    errorMessage: fullStart.errorMessage
+                )
+            }
+        }
+        return ManagedHelperOperationResult(
+            installState: loadInstallState(),
+            commandLogs: logs,
+            successMessage: "Started TilePilot window-control services.",
+            errorMessage: nil
+        )
+    }
+
     func repairPromptLoopingLaunchAgentsIfNeeded(allowServiceStart: Bool) async -> ManagedHelperOperationResult? {
         guard managedLaunchAgentsRequirePromptLoopRepair() else { return nil }
 

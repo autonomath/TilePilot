@@ -100,7 +100,7 @@ extension AppModel {
         lastErrorMessage = nil
 
         let errorLogMarks = helperService.helperErrorLogMarks()
-        let startResult = await helperService.startManagedServices()
+        let startResult = await helperService.startStoppedManagedServices()
 
         isLaunchingSetupInstaller = false
         applyManagedHelperOperationResult(startResult)

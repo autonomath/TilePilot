@@ -66,7 +66,6 @@ require_tool() {
 require_tool curl
 require_tool tar
 require_tool shasum
-require_tool make
 require_tool clang
 
 mkdir -p "$OUTPUT_DIR" "$CACHE_DIR"
@@ -113,14 +112,6 @@ extract_yabai() {
 }
 
 build_skhd() {
-  # Reuse the first build of this source. Each compile differs byte for byte, and a new
-  # checksum in the manifest makes TilePilot reinstall and restart yabai and skhd.
-  local cached_binary="$CACHE_DIR/skhd-${SKHD_VERSION}-${ARCH}-${SKHD_SOURCE_SHA256}"
-  if [[ -f "$cached_binary" ]]; then
-    install -m 755 "$cached_binary" "$OUTPUT_DIR/skhd"
-    return 0
-  fi
-
   local archive="$CACHE_DIR/skhd-${SKHD_VERSION}.tar.gz"
   download_if_needed "$SKHD_SOURCE_URL" "$archive"
   verify_sha256 "$archive" "$SKHD_SOURCE_SHA256"
@@ -136,8 +127,16 @@ build_skhd() {
     exit 1
   }
 
-  make -C "$source_dir" clean >/dev/null 2>&1 || true
-  make -C "$source_dir" >/dev/null
+  # Upstream's makefile flags without -g, compiled and linked in two steps. Debug info and the
+  # randomly named object of a one-step build give the binary a new UUID on every build, and a
+  # new checksum in the manifest makes TilePilot reinstall and restart yabai and skhd. Built
+  # this way, dev and release checkouts produce the same bytes with the same Xcode.
+  mkdir -p "$source_dir/bin"
+  (
+    cd "$source_dir"
+    clang -std=c99 -Wall -O0 -c src/skhd.c -o bin/skhd.o
+    clang bin/skhd.o -framework Cocoa -framework Carbon -framework CoreServices -o bin/skhd
+  ) >/dev/null
 
   local candidate="$source_dir/bin/skhd"
   [[ -f "$candidate" ]] || {
@@ -145,7 +144,6 @@ build_skhd() {
     exit 1
   }
 
-  install -m 755 "$candidate" "$cached_binary"
   install -m 755 "$candidate" "$OUTPUT_DIR/skhd"
 }
 
