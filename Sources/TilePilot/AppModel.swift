@@ -514,6 +514,8 @@ final class AppModel: ObservableObject {
     var windowsToTile: Set<Int> = []
     var desktopLayoutChangeCount = 0
     var windowCommandTask: Task<CommandResult, Never>?
+    /// The focused window a command just sent to another desktop. Going there next takes it along.
+    var windowSentAhead: (id: Int, desktop: Int, at: Date)?
     let commandListener = CommandListener()
     let shortcutListener = ShortcutListener()
     lazy var shortcutHelper = ShortcutHelper(

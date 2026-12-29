@@ -179,6 +179,34 @@ enum WindowServer {
         return true
     }
 
+    /// Gives the keyboard to an empty desktop, the way a click on the wallpaper does, though without
+    /// macOS moving all windows aside.
+    static func focusEmptyDesktop(on display: Display) -> Bool {
+        guard let desktop = finderDesktop(on: display) else { return false }
+        if frontmostPID() == desktop.pid, let api = API.shared, let setFront = api.setFrontProcess, let processForPID = api.processForPID {
+            // Finder keeps the window it has while it is in front. Coming back to it, it takes this one.
+            var own = ProcessSerialNumber()
+            let withoutWindows: UInt32 = 0x400
+            if processForPID(getpid(), &own) == 0 { _ = setFront(&own, 0, withoutWindows) }
+        }
+        return focus(windowID: desktop.windowID, pid: desktop.pid)
+    }
+
+    /// Finder's desktop on a display, behind every window. It is there even when no window is.
+    private static func finderDesktop(on display: Display) -> (windowID: Int, pid: pid_t)? {
+        guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier else { return nil }
+        let level = Int(CGWindowLevelForKey(.desktopIconWindow))
+        let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        for info in onScreen where (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == finder && (info[kCGWindowLayer as String] as? NSNumber)?.intValue == level {
+            if let id = (info[kCGWindowNumber as String] as? NSNumber)?.intValue,
+               let bounds = (info[kCGWindowBounds as String] as? NSDictionary).flatMap(CGRect.init(dictionaryRepresentation:)),
+               bounds.contains(CGPoint(x: display.frame.midX, y: display.frame.midY)) {
+                return (id, finder)
+            }
+        }
+        return nil
+    }
+
     /// Asks for a window to move to another desktop. It happens a moment later, if at all, so
     /// check `spaceIDs(ofWindow:)`. Works with System Integrity Protection on.
     @MainActor

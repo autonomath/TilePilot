@@ -154,7 +154,15 @@ extension AppModel {
                   let target = place.resolved(from: desktop.index, in: desktops(like: desktop, for: place, in: state)) else {
                 return finish("There’s no such desktop.")
             }
-            let switched = await focusDesktopInternal(index: target, updateMessages: false, megamapCapturePolicy: .incremental)
+            // "window --space 2; space --focus 2" is how a shortcut takes a window along.
+            let companion = windowSentAhead.flatMap { sent in
+                sent.desktop == target && Date().timeIntervalSince(sent.at) < 2 ? state.windows.first { $0.id == sent.id } : nil
+            }
+            windowSentAhead = nil
+            let switched = await focusDesktopInternal(
+                index: target, updateMessages: false, megamapCapturePolicy: .incremental, preferredWindowID: companion?.id
+            )
+            if switched, let companion { _ = await focusWindowWithRestore(windowID: companion.id, knownWindow: companion) }
             return finish(switched ? nil : "Could not switch to Desktop \(target).")
         case .focusDisplay(let place):
             guard let target = neighborDisplay(place, of: desktop?.displayId, in: state) else { return finish("There’s no other display.") }
@@ -187,7 +195,12 @@ extension AppModel {
             return finish(outcome.isError ? outcome.message : nil)
         case .sendToDesktop where windowIsTiled, .sendToDisplay where windowIsTiled:
             // yabai closes the gap it leaves.
-            return await askYabai()
+            let result = await askYabai()
+            if result.isSuccess, window.focused, case .sendToDesktop(let place, _) = step.command, let desktop,
+               let target = place.resolved(from: desktop.index, in: desktops(like: desktop, for: place, in: state)) {
+                windowSentAhead = (window.id, target, Date())
+            }
+            return result
         case .sendToDesktop(let place, let follow):
             guard let source = state.spaces.first(where: { $0.index == window.space }),
                   let target = place.resolved(from: source.index, in: desktops(like: source, for: place, in: state)) else {
@@ -220,6 +233,7 @@ extension AppModel {
     private func send(_ window: WindowState, toDesktop target: Int, follow: Bool, in state: LiveStateService.State) async -> String? {
         let result = await WindowControl.send(windowID: window.id, toDesktop: target)
         guard result.isSuccess else { return result.stderr }
+        if !follow, window.focused { windowSentAhead = (window.id, target, Date()) }
         if follow {
             _ = await focusWindowWithRestore(windowID: window.id, knownWindow: window)
         } else if window.focused, state.spaces.first(where: { $0.index == target })?.visible == false {

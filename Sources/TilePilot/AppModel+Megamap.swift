@@ -216,7 +216,7 @@ extension AppModel {
             return
         }
 
-        let switched = await focusDesktopForMegamapCapture(index: spaceIndex)
+        let switched = await showDesktopForMegamapCapture(index: spaceIndex)
         guard switched else {
             megamapLastActionMessage = nil
             megamapLastErrorMessage = "Could not switch to Desktop \(spaceIndex) for refresh."
@@ -350,7 +350,7 @@ extension AppModel {
                 firstSwitchStartedAt = Date()
             }
             let switchStart = Date()
-            let switched = await focusDesktopForMegamapCapture(index: target.desktopIndex)
+            let switched = await showDesktopForMegamapCapture(index: target.desktopIndex)
             switchVerificationDurations.append(Date().timeIntervalSince(switchStart) * 1000)
             guard switched else {
                 failureCount += 1
@@ -389,7 +389,8 @@ extension AppModel {
         }
 
         if let originalSpace {
-            _ = await focusDesktopForMegamapCapture(index: originalSpace)
+            // Going through the desktops may have left the keyboard on another display.
+            _ = await focusDesktopInternal(index: originalSpace, updateMessages: false, megamapCapturePolicy: .none)
             try? await Task.sleep(for: .milliseconds(30))
         }
 

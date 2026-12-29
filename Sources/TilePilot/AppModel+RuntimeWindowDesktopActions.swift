@@ -3736,7 +3736,8 @@ extension AppModel {
     /// The desktop with the keyboard, straight from macOS.
     var activeDesktopIndex: Int? { WindowServer.desktops()?.activeSpace?.index }
 
-    /// `preferredWindowID` is the window about to get focus, when there is one.
+    /// Goes to a desktop and gives it the keyboard. `preferredWindowID` is the window about to get
+    /// focus, when there is one.
     func focusDesktopInternal(
         index: Int,
         updateMessages: Bool,
@@ -3753,25 +3754,36 @@ extension AppModel {
             }
             return false
         }
-        if megamapCapturePolicy == .incremental, !target.isActive, let current = desktops.activeSpace?.index {
+        if megamapCapturePolicy == .incremental, !target.isVisible, let current = desktops.activeSpace?.index {
             await captureMegamapDesktopIfNeeded(spaceIndex: current, reason: .beforeTilePilotDesktopSwitch)
         }
 
-        var switched = target.isActive
+        var isInView = target.isVisible
         // macOS's own Switch to Desktop N shortcut, when it's on, switches the right display natively.
-        if !switched, let binding = missionControlDesktopBinding(for: target, in: desktops), postMissionControlShortcut(binding) {
-            switched = await desktopBecomesVisible(index, attempts: 16)
+        if !isInView, let binding = missionControlDesktopBinding(for: target, in: desktops), postMissionControlShortcut(binding) {
+            isInView = await desktop(index, becomes: \.isVisible, attempts: 16)
         }
         // macOS follows focus to the window's desktop.
-        if !switched, await focusAnyWindowOnDesktop(index: index, preferredWindowID: preferredWindowID) {
-            switched = await desktopBecomesVisible(index)
+        if !isInView, await focusAnyWindowOnDesktop(index: index, preferredWindowID: preferredWindowID) {
+            isInView = await desktop(index, becomes: \.isVisible)
         }
         // An empty desktop has no window to lead there.
-        if !switched, DesktopSwipe.post(toDesktop: index) {
-            switched = await desktopBecomesVisible(index, attempts: 16)
+        if !isInView, DesktopSwipe.post(toDesktop: index) {
+            isInView = await desktop(index, becomes: \.isVisible, attempts: 16)
         }
-        // An empty desktop on another display may be in view there already.
-        switched = switched || target.isVisible
+        // With several displays, a desktop can be in view while another one has the keyboard. macOS's
+        // shortcut does nothing then.
+        var switched = target.isActive
+        if !switched, isInView {
+            switched = await desktop(index, becomes: \.isActive, attempts: target.isVisible ? 1 : 3)
+        }
+        if !switched, isInView {
+            if await !focusAnyWindowOnDesktop(index: index, preferredWindowID: preferredWindowID),
+               let display = desktops.displays.first(where: { $0.index == target.displayIndex }) {
+                _ = WindowServer.focusEmptyDesktop(on: display)
+            }
+            switched = await desktop(index, becomes: \.isActive)
+        }
 
         if updateMessages {
             lastActionMessage = switched ? "Switched to Desktop \(index)." : nil
@@ -3780,20 +3792,20 @@ extension AppModel {
         return switched
     }
 
-    /// A desktop on another display becomes visible there without taking focus.
-    private func desktopBecomesVisible(_ index: Int, attempts: Int = 8) async -> Bool {
-        for _ in 0..<attempts {
-            if WindowServer.desktops()?.spaces.contains(where: { $0.index == index && $0.isVisible }) == true { return true }
-            try? await Task.sleep(for: .milliseconds(50))
+    private func desktop(_ index: Int, becomes state: KeyPath<WindowServer.Space, Bool>, attempts: Int = 8) async -> Bool {
+        for attempt in 0..<attempts {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(50)) }
+            if WindowServer.desktops()?.spaces.first(where: { $0.index == index })?[keyPath: state] == true { return true }
         }
         return false
     }
 
-    func focusDesktopForMegamapCapture(index: Int) async -> Bool {
-        let issued = await focusDesktopInternal(index: index, updateMessages: false, megamapCapturePolicy: .none)
-        guard issued else { return false }
+    /// Only brings the desktop into view, which is all a capture needs.
+    func showDesktopForMegamapCapture(index: Int) async -> Bool {
+        if await desktop(index, becomes: \.isVisible, attempts: 1) { return true }
+        guard await focusDesktopInternal(index: index, updateMessages: false, megamapCapturePolicy: .none) else { return false }
         // The macOS shortcut animates, so allow it about a second.
-        return await desktopBecomesVisible(index, attempts: 20)
+        return await desktop(index, becomes: \.isVisible, attempts: 20)
     }
 
     private func focusAnyWindowOnDesktop(index: Int, preferredWindowID: Int?) async -> Bool {
@@ -3803,8 +3815,9 @@ extension AppModel {
         }
         // A window that shows on every desktop would take focus without switching.
         let windows = WindowServer.windows(on: desktops).filter {
-            $0.spaceIDs == [desktop.id] && $0.marks.isStandardOrDialog
-                && !$0.marks.isMinimized && !$0.marks.isHiddenWithApp && $0.pid != Int(getpid())
+            $0.spaceIDs == [desktop.id] && $0.marks.isStandardOrDialog && !$0.marks.isMinimized && !$0.marks.isHiddenWithApp
+                // TilePilot's outlines and backdrops take no keyboard.
+                && ($0.pid != Int(getpid()) || NSApp.window(withWindowNumber: $0.id)?.canBecomeMain == true)
         }
         guard let window = windows.first(where: { $0.id == preferredWindowID }) ?? windows.first else { return false }
         return logged(await WindowControl.focus(windowID: window.id, pid: window.pid, waits: false))
