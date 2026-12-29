@@ -63,7 +63,7 @@ final class WorkAreaContainmentCoordinator {
             }
 
             for window in snapshot.windows where window.display == display.id {
-                guard window.pid != ownPID,
+                guard window.pid != ownPID, window.id != model.soloWindowID,
                       Self.isCandidate(
                           window,
                           configuration: configuration,
@@ -114,6 +114,7 @@ final class WorkAreaContainmentCoordinator {
         }
 
         for item in pending {
+            guard item.window.id != model.soloWindowID else { continue }
             // The user grabbed a window while this pass was running; let them finish first.
             if isLeftMouseButtonDown || model.holdToMoveCoordinator.isMovingWindow { break }
             var frame = item.frame
@@ -177,9 +178,8 @@ final class WorkAreaContainmentCoordinator {
         return !isTiled
     }
 
-    /// yabai reports "can't move" both for fixed windows and for windows it has lost track of
-    /// (no Accessibility reference, which happens when it restarts while the Mac is locked).
-    /// The second kind is on screen and TilePilot can still move it through Accessibility.
+    /// A window without an Accessibility reference may just belong to an app that was too busy to
+    /// answer. It is worth a try, unlike one that said it can't move.
     static func canTryToMove(_ window: WindowState) -> Bool {
         window.canMove || (!window.hasAXReference && window.hasWindowServerMatch)
     }

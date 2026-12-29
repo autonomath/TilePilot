@@ -15,17 +15,17 @@ final class YabaiQueryFailureTests: XCTestCase {
     }
 
     private func summary(_ failure: CommandResult) -> String {
-        YabaiQueryFailure.summary(windows: failure, spaces: result(), displays: result(), timeout: 1.5) ?? ""
+        YabaiQueryFailure.summary(windows: failure, spaces: result(), timeout: 1.5) ?? ""
     }
 
     func testSuccessfulQueriesHaveNoError() {
-        XCTAssertNil(YabaiQueryFailure.summary(windows: result(), spaces: result(), displays: result(), timeout: 1.5))
+        XCTAssertNil(YabaiQueryFailure.summary(windows: result(), spaces: result(), timeout: 1.5))
     }
 
     func testNamesOnlyFailedQueryEvenWhenSuccessfulQueryHasOutput() {
         let message = YabaiQueryFailure.summary(
             windows: result(stderr: "irrelevant warning"),
-            spaces: result(.timeout, exit: 15), displays: result(), timeout: 1.5
+            spaces: result(.timeout, exit: 15), timeout: 1.5
         ) ?? ""
 
         XCTAssertTrue(message.contains("--spaces query timed out after 1.5 seconds"))
@@ -37,13 +37,11 @@ final class YabaiQueryFailureTests: XCTestCase {
 
     func testReportsEachFailedQuery() {
         let message = YabaiQueryFailure.summary(
-            windows: result(.timeout, exit: 15), spaces: result(.nonZeroExit, exit: 4),
-            displays: result(.timeout, exit: 15), timeout: 1.5
+            windows: result(.timeout, exit: 15), spaces: result(.nonZeroExit, exit: 4), timeout: 1.5
         ) ?? ""
 
         XCTAssertTrue(message.contains("--windows query timed out"))
         XCTAssertTrue(message.contains("--spaces query failed (exit 4)"))
-        XCTAssertTrue(message.contains("--displays query timed out"))
     }
 
     func testUnknownErrorNeverDisplaysPayload() {
@@ -63,7 +61,7 @@ final class YabaiQueryFailureTests: XCTestCase {
     func testSocketFailureGivesStartGuidance() {
         let message = summary(result(.nonZeroExit, exit: 1, stderr: "yabai: could not connect to socket"))
         XCTAssertTrue(message.contains("socket unavailable"))
-        XCTAssertTrue(message.contains("Start window control"))
+        XCTAssertTrue(message.contains("Start yabai"))
     }
 
     func testPermissionFailureGivesAccessibilityGuidance() {

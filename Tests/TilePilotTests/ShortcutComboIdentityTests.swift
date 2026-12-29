@@ -8,7 +8,7 @@ final class ShortcutComboIdentityTests: XCTestCase {
         XCTAssertEqual(identity("cmd + ctrl + shift + alt - s"), identity("ctrl + shift + alt + cmd - s"))
     }
 
-    func testSkhdModifierAliasesMatchExpandedFlags() {
+    func testModifierAliasesMatchExpandedFlags() {
         XCTAssertEqual(identity("hyper - s"), identity("ctrl + shift + alt + cmd - s"))
         XCTAssertEqual(identity("meh - s"), identity("ctrl + shift + alt - s"))
         XCTAssertEqual(identity("meh + cmd - s"), identity("hyper - s"))

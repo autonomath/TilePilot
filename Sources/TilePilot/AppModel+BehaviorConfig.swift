@@ -11,7 +11,15 @@ extension AppModel {
             let state = try await configService.loadConfigDocument()
             applyConfigDocumentState(state, preserveUserDraftIfDirty: false)
             lastErrorMessage = nil
-            let repaired = ConfigService.repairedManagedSectionBody(state.managedSectionBody)
+            let repaired = ManagedShortcutMigration.replacingScripts(
+                in: ConfigService.repairedManagedSectionBody(state.managedSectionBody),
+                commands: Dictionary(
+                    featureDefinitions.compactMap { feature in
+                        feature.preferredCommand.flatMap { $0.contains("tilepilot://") ? (feature.id.rawValue, $0) : nil }
+                    },
+                    uniquingKeysWith: { first, _ in first }
+                )
+            )
             if state.hasManagedSection, repaired != state.managedSectionBody {
                 managedConfigDraft = repaired
                 saveManagedConfigSection()
@@ -58,7 +66,7 @@ extension AppModel {
         lastErrorMessage = nil
     }
 
-    func saveManagedConfigSection() {
+    func saveManagedConfigSection(saying message: String = "Shortcuts saved.") {
         guard !isSavingConfig else { return }
         isSavingConfig = true
         let draft = managedConfigDraft
@@ -67,17 +75,10 @@ extension AppModel {
             guard let self else { return }
             defer { Task { @MainActor in self.isSavingConfig = false } }
             do {
-                let result = try await self.configService.saveManagedSection(body: draft)
-                let reloaded = try await self.configService.loadConfigDocument()
-                await MainActor.run {
-                    self.applyConfigDocumentState(reloaded, preserveUserDraftIfDirty: false)
-                    let mode = result.wasInsert ? "Inserted" : "Updated"
-                    self.lastActionMessage = "\(mode) TilePilot managed section in skhdrc."
-                    self.lastErrorMessage = nil
-                }
-
+                try await self.configService.saveManagedSection(body: draft)
+                self.applyConfigDocumentState(try await self.configService.loadConfigDocument(), preserveUserDraftIfDirty: false)
                 await self.refreshShortcuts()
-                await self.runBestEffortSkhdRestart(afterConfigChange: true)
+                await self.applySavedShortcuts(saying: message)
             } catch {
                 await MainActor.run {
                     self.lastErrorMessage = "Config save failed: \(error.localizedDescription)"
@@ -104,7 +105,7 @@ extension AppModel {
             guard let self else { return }
             defer { Task { @MainActor in self.isRestoringConfig = false } }
             do {
-                _ = try await self.configService.restoreBackup(path: backup.path)
+                try await self.configService.restoreBackup(path: backup.path)
                 let reloaded = try await self.configService.loadConfigDocument()
                 await MainActor.run {
                     self.applyConfigDocumentState(reloaded, preserveUserDraftIfDirty: false)
@@ -113,7 +114,7 @@ extension AppModel {
                 }
 
                 await self.refreshShortcuts()
-                await self.runBestEffortSkhdRestart(afterConfigChange: true)
+                await self.applySavedShortcuts(saying: "Shortcuts saved.")
             } catch {
                 await MainActor.run {
                     self.lastErrorMessage = "Restore failed: \(error.localizedDescription)"
@@ -129,12 +130,6 @@ extension AppModel {
 
     func enableManualTilingMode() {
         windowBehaviorPolicyDraft.manualTilingModeEnabled = true
-        recomputeYabaiConfigDiffPreview()
-        saveWindowBehaviorPolicy()
-    }
-
-    func disableManualTilingMode() {
-        windowBehaviorPolicyDraft.manualTilingModeEnabled = false
         recomputeYabaiConfigDiffPreview()
         saveWindowBehaviorPolicy()
     }
@@ -189,12 +184,6 @@ extension AppModel {
 
     func disableHoverFocus() {
         windowBehaviorPolicyDraft.hoverFocusMode = .off
-        recomputeYabaiConfigDiffPreview()
-        saveWindowBehaviorPolicy()
-    }
-
-    func disableMouseFollowsFocus() {
-        windowBehaviorPolicyDraft.mouseFollowsFocusEnabled = false
         recomputeYabaiConfigDiffPreview()
         saveWindowBehaviorPolicy()
     }
@@ -297,7 +286,7 @@ extension AppModel {
 
     func alwaysTileConflictDesktopIndex(for appName: String) -> Int? {
         guard appTilingBehavior(for: appName) == .alwaysTile else { return nil }
-        guard let snapshot = liveStateSnapshot, snapshot.source == .yabai, !snapshot.degraded else { return nil }
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live, !snapshot.degraded else { return nil }
         guard let activeSpace = activeSpaceIndex(in: snapshot) else { return nil }
         guard desktopTilingEnabled(spaceIndex: activeSpace) == false else { return nil }
         return activeSpace
@@ -308,10 +297,7 @@ extension AppModel {
     }
 
     func recomputeConfigDiffPreview() {
-        configDiffPreviewText = configService.buildManagedSectionDiff(
-            original: originalManagedConfigSection,
-            proposed: managedConfigDraft
-        )
+        configDiffPreviewText = ManagedSection.diff(from: originalManagedConfigSection, to: managedConfigDraft)
     }
 
     private enum WindowBehaviorSaveReason {
@@ -337,7 +323,7 @@ extension AppModel {
             guard let self else { return }
             defer { Task { @MainActor in self.isSavingYabaiConfig = false } }
             do {
-                _ = try await self.yabaiRulesConfigService.saveWindowBehaviorPolicy(draft)
+                try await self.yabaiRulesConfigService.saveWindowBehaviorPolicy(draft)
                 let reloaded = try await self.yabaiRulesConfigService.loadConfigDocument()
                 await MainActor.run {
                     self.applyYabaiConfigDocumentState(reloaded, preserveDraftIfDirty: false)
@@ -389,7 +375,6 @@ extension AppModel {
         configFileExists = state.fileExists
         configHasManagedSection = state.hasManagedSection
         configBackups = state.backups
-        loadedFullConfigContent = state.fullContent
         originalManagedConfigSection = state.managedSectionBody
 
         if !(preserveUserDraftIfDirty && wasDirty) {
@@ -402,11 +387,14 @@ extension AppModel {
         yabaiConfigFilePath = state.filePath
         yabaiConfigFileExists = state.fileExists
         yabaiConfigHasManagedSection = state.hasManagedSection
+        // Without a yabairc in ~/.config, yabai reads the one in the home folder.
+        let content = state.fileExists ? state.fullContent : ConfigFileStore.readableText(at: NSString(string: "~/.yabairc").expandingTildeInPath)
+        yabaiConfigNeed = YabaiConfigNeed(content: content ?? "")
         yabaiConfigBackups = state.backups
         externalYabaiAppBehaviorByName = parseExternalYabaiAppBehaviors(
             from: state.fullContent,
-            beginMarker: yabaiRulesConfigService.beginMarker,
-            endMarker: yabaiRulesConfigService.endMarker
+            beginMarker: yabaiRulesConfigService.section.beginMarker,
+            endMarker: yabaiRulesConfigService.section.endMarker
         )
         let wasDirty = isWindowBehaviorDraftDirty
         originalWindowBehaviorPolicy = state.policy
@@ -420,10 +408,7 @@ extension AppModel {
 
     private func recomputeYabaiConfigDiffPreview() {
         let proposed = yabaiRulesConfigService.renderManagedBody(for: windowBehaviorPolicyDraft)
-        yabaiConfigDiffPreviewText = yabaiRulesConfigService.buildManagedSectionDiff(
-            original: originalYabaiManagedConfigSection,
-            proposed: proposed
-        )
+        yabaiConfigDiffPreviewText = ManagedSection.diff(from: originalYabaiManagedConfigSection, to: proposed)
     }
 
     private func scheduleDebouncedWindowBehaviorSave(reason _: String) {
@@ -487,6 +472,13 @@ extension AppModel {
     }
 
     func applyWindowBehaviorRuntime(previous: ManagedWindowBehaviorPolicy, current: ManagedWindowBehaviorPolicy) async {
+        // The file is saved. yabai reads it when it starts, which these settings can bring about.
+        if !RunningYabai.isRunning {
+            guard tilingIsNeeded, await startYabai() else {
+                await refreshWindowBehaviorConfig()
+                return
+            }
+        }
         var configApplyFailed = false
         let configCommands: [ShellCommand] = [
             yabaiCommand(["-m", "config", "layout", current.manualTilingModeEnabled ? "float" : "bsp"], timeout: 1.5),
@@ -575,7 +567,7 @@ extension AppModel {
     private func floatOpenWindowsForApps(_ appNames: Set<String>) async {
         let names = Set(appNames.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
         guard !names.isEmpty else { return }
-        let openWindows = liveStateSnapshot?.windows ?? []
+        let openWindows = (latestLiveStateSnapshot ?? liveStateSnapshot)?.windows ?? []
         for window in openWindows where names.contains(window.app) && !window.floating {
             let result = await doctorService.runSupportCommand(
                 yabaiCommand(["-m", "window", String(window.id), "--toggle", "float"], timeout: 1.5)
@@ -592,7 +584,7 @@ extension AppModel {
     private func firstAlwaysTileDesktopConflict(for appNames: Set<String>) -> (app: String, desktop: Int)? {
         let names = Set(appNames.map { normalizedAppRuleKey($0) }.filter { !$0.isEmpty })
         guard !names.isEmpty else { return nil }
-        guard let snapshot = liveStateSnapshot else { return nil }
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot else { return nil }
 
         for window in snapshot.windows where !window.isHidden && !window.isMinimized {
             let appKey = normalizedAppRuleKey(window.app)

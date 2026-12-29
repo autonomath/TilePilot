@@ -7,12 +7,14 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
     case desktopAutoTiling
     case appRules
     case holdToMove
+    case soloWindow
     case focusAndCursor
     case desktopScrub
     case workArea
     case workAreaMenuBar
     case workAreaContainment
     case rightClickMenu
+    case shortcutSettings
     case keyboardLayers
     case layoutOutcomes
     case templates
@@ -26,12 +28,14 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .desktopAutoTiling: return "Desktop Auto-Tiling"
         case .appRules: return "App Rules"
         case .holdToMove: return "Hold to Move & Resize"
+        case .soloWindow: return "Solo Window"
         case .focusAndCursor: return "Focus and Cursor"
         case .desktopScrub: return "Desktop Scrub"
         case .workArea: return "Work Area"
         case .workAreaMenuBar: return "Work Area Menu Bar"
         case .workAreaContainment: return "Keeping Windows Inside"
         case .rightClickMenu: return "Right-Click Menu"
+        case .shortcutSettings: return "Shortcut Settings"
         case .keyboardLayers: return "Keyboard Layers"
         case .layoutOutcomes: return "Floating or Tiled Results"
         case .templates: return "Templates"
@@ -42,6 +46,8 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
+        case .soloWindow:
+            return "Right-click TilePilot in the menu bar and choose Solo Window, or assign it in Actions & Shortcuts. Press Esc, click the backdrop, or run Solo Window again to return."
         case .desktopAutoTiling:
             return "Each desktop either tiles its windows or leaves them floating. The desktop decides first: with tiling Off, every window there floats. With tiling On, app rules pick the apps that stay out."
         case .appRules:
@@ -60,6 +66,8 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
             return "Some windows have a minimum size or refuse to move. TilePilot tries twice, lists the window under Exceptions, and tries again every 30 seconds."
         case .rightClickMenu:
             return "Pinned actions appear when you right-click the TilePilot icon in the menu bar, in the order shown here. Right-clicking a window badge shows them too."
+        case .shortcutSettings:
+            return "Settings for all your shortcuts at once. Each shortcut has options of its own too: point at its row and click ⋯, or right-click its keys."
         case .keyboardLayers:
             return "Hold a trigger, such as Tab or the right mouse button, and press another key to run its action. Each trigger has its own keys, so Tab + C and Caps Lock + C can do different things. On its own, the trigger still works as usual. Layer keys are separate from the shortcuts in Actions & Shortcuts."
         case .layoutOutcomes:
@@ -75,10 +83,18 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
 
     var points: [ContextHelpPoint] {
         switch self {
+        case .soloWindow:
+            return [
+                .init("Solo centers the window in its Work Area without resizing. If it can’t reserve a tile, the window stays in place.", systemImage: "rectangle.center.inset.filled"),
+                .init("A window you resize stays floating if its original tile no longer fits.", systemImage: "arrow.up.left.and.arrow.down.right"),
+                .init("Hold Option alone to see the windows behind it. Release to cover them again.", systemImage: "eye"),
+                .init("With Follow Focus on, switching windows puts the previous one back and brings the next one into Solo.", systemImage: "arrow.left.arrow.right"),
+            ]
         case .desktopAutoTiling:
             return [
                 .init("The mini-map on Overview has the same switch on every desktop", systemImage: "rectangle.3.group"),
                 .init("Drag a tiled window by its title bar onto another to swap or stack them", systemImage: "arrow.left.arrow.right"),
+                .init("A helper called yabai does the tiling. It runs only while a desktop is tiled, and everything else works without it", systemImage: "gearshape.2"),
             ]
         case .appRules:
             return [
@@ -101,6 +117,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
             return [
                 .init("Auto Focus focuses without raising; Auto Raise also brings the window to the front", systemImage: "cursorarrow.rays"),
                 .init("Hover focus can get in the way when you reach for the menu bar", systemImage: "menubar.rectangle"),
+                .init("Both come from yabai, the tiling helper, so it keeps running while either is on", systemImage: "gearshape.2"),
             ]
         case .desktopScrub:
             return [
@@ -114,7 +131,8 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
                 .init("Double-clicking a title bar fills the Work Area", systemImage: "macwindow"),
                 .init("Floating Grid, Templates, Work Sets, and Fill Work Area place windows inside it", systemImage: "rectangle.3.offgrid"),
                 .init("Screen Edge Padding still applies inside it", systemImage: "square.dashed"),
-                .init("The real menu bar, Dock, notifications, desktop icons, and the pointer still use the whole display", systemImage: "display"),
+                .init("Hide desktop covers the wallpaper, icons, and widgets on this display while its Work Area is on", systemImage: "rectangle.fill"),
+                .init("The real menu bar, Dock, notifications, and the pointer still use the whole display", systemImage: "display"),
             ]
         case .workAreaMenuBar:
             return [
@@ -132,6 +150,14 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
             ]
         case .rightClickMenu:
             return []
+        case .shortcutSettings:
+            return [
+                .init("Off in These Apps leaves your shortcuts to the app. In AnyDesk or RustDesk they then reach the other computer. Keyboard Layers stay on", systemImage: "display.2"),
+                .init("With ⌘Q twice, hold the second press in an app that wants ⌘Q held, such as Chrome", systemImage: "power"),
+                .init("A shortcut's options let you press it twice, follow it with a second key, or limit it to some apps", systemImage: "ellipsis.circle"),
+                .init("If one press already does something, that waits 0.3 seconds to see whether another follows", systemImage: "timer"),
+                .init("While recording, click the wheel or a side button to use it. A mouse app such as Logi Options+ may keep those clicks for itself", systemImage: "computermouse"),
+            ]
         case .keyboardLayers:
             return [
                 .init("A key you've listed acts as soon as you press it while holding the trigger, however fast", systemImage: "keyboard"),
@@ -184,7 +210,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         switch self {
         case .desktopAutoTiling, .appRules, .focusAndCursor, .desktopScrub, .rightClickMenu, .layoutOutcomes:
             return true
-        case .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .keyboardLayers, .templates, .workSets, .windowPicker:
+        case .soloWindow, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
             return false
         }
     }
@@ -290,7 +316,7 @@ struct ContextHelpCard: View {
             RightClickMenuExplainerDiagram()
         case .layoutOutcomes:
             LayoutOutcomeExplainerDiagram()
-        case .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .keyboardLayers, .templates, .workSets, .windowPicker:
+        case .soloWindow, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
             EmptyView()
         }
     }

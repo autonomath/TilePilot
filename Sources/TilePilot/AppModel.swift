@@ -4,15 +4,6 @@ import Combine
 import Foundation
 import SwiftUI
 
-struct DoctorChecklistItem: Identifiable {
-    let id = UUID()
-    let title: String
-    let isCore: Bool
-    let status: CapabilityStatus
-    let detail: String
-    let remediation: [String]
-}
-
 enum TilePilotActionID: String, CaseIterable, Identifiable {
     case balanceSpace
     case layoutBSPAndBalance
@@ -33,7 +24,6 @@ struct TilePilotActionCard: Identifiable {
     let title: String
     let subtitle: String
     let category: String
-    let requiredCapabilities: [String]
     let enabled: Bool
     let disabledReason: String?
 }
@@ -70,6 +60,7 @@ final class AppModel: ObservableObject {
     private static let pinnedFeatureControlsDefaultsKey = "TilePilot.pinnedFeatureControlIDs"
     private static let shortcutsCustomOrderDefaultsKey = "TilePilot.shortcutsCustomOrderIDs"
     static let windowLayoutTemplatesDefaultsKey = "TilePilot.windowLayoutTemplates"
+    static let floatingGridGapDefaultsKey = "TilePilot.floatingGridGap"
     nonisolated static let workSetsDefaultsKey = "TilePilot.workSets"
     static let workAreasDefaultsKey = "TilePilot.workAreas"
     static let systemBarMatchingIconsDefaultsKey = "TilePilot.systemBarMatchingIcons"
@@ -204,7 +195,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var doctorSnapshot: DoctorSnapshot?
     @Published private(set) var bootstrapSnapshot: SetupBootstrapSnapshot?
     @Published var managedHelperInstallState: ManagedHelperInstallState?
-    /// Which yabai and skhd binaries TilePilot runs, from the latest setup check.
+    /// Which yabai TilePilot runs, from the latest setup check.
     @Published private(set) var helperBinaries: [HelperBinaryUsage] = []
     @Published private(set) var liveStateSnapshot: LiveStateSnapshot? {
         didSet {
@@ -213,7 +204,6 @@ final class AppModel: ObservableObject {
     }
     @Published var megamapDisplaySections: [MegamapDisplaySection] = []
     @Published var isRefreshingMegamap = false
-    @Published var megamapCaptureProgress: MegamapCaptureProgress?
     @Published var megamapLastRefreshedAt: Date?
     @Published var megamapScreenRecordingAuthorized = false
     @Published var megamapLastActionMessage: String?
@@ -240,6 +230,10 @@ final class AppModel: ObservableObject {
     @Published var shortcutChangeState: ShortcutChangeState?
     var shortcutChangeCloseTask: Task<Void, Never>?
     @Published var windowLayoutTemplates: [WindowLayoutTemplate] = AppModel.loadWindowLayoutTemplates()
+    @Published var floatingGridGap = UserDefaults.standard.object(forKey: AppModel.floatingGridGapDefaultsKey) as? Int
+        ?? RecentWindowGridPlanner.legacyGap {
+        didSet { UserDefaults.standard.set(floatingGridGap, forKey: Self.floatingGridGapDefaultsKey) }
+    }
     @Published var workSets: [WorkSet] = AppModel.loadWorkSets() {
         didSet {
             lastWorkSetScopeReconciliationSignature = nil
@@ -257,12 +251,11 @@ final class AppModel: ObservableObject {
     @Published var desktopTilingPreferencesBySpaceIndex: [Int: Bool] = AppModel.loadDesktopTilingPreferencesBySpaceIndex()
     @Published var workSetBackdropPresentations: [WorkSetScopeKey: WorkSetBackdropPresentation] = [:]
     @Published var recentWindowTilerBackdropPresentations: [WorkSetScopeKey: WorkSetBackdropPresentation] = [:]
-    @Published private(set) var shortcutEntries: [ShortcutEntry] = []
+    @Published var shortcutEntries: [ShortcutEntry] = []
     @Published var pinnedShortcutKeys: [String] = UserDefaults.standard.stringArray(forKey: AppModel.pinnedShortcutsDefaultsKey) ?? []
     @Published var pinnedDirectionalGroupIDs: [String] = UserDefaults.standard.stringArray(forKey: AppModel.pinnedDirectionalGroupsDefaultsKey) ?? []
     @Published var pinnedFeatureControlIDs: [String] = UserDefaults.standard.stringArray(forKey: AppModel.pinnedFeatureControlsDefaultsKey) ?? []
     @Published var shortcutsCustomOrderIDs: [String] = UserDefaults.standard.stringArray(forKey: AppModel.shortcutsCustomOrderDefaultsKey) ?? []
-    @Published var selectedShortcutStableKey: String?
     @Published var recordingFeatureID: FeatureControlID?
     @Published var recordingShortcutStableKey: String?
     @Published private(set) var requestedFileEditorTarget: EditorTarget?
@@ -308,7 +301,7 @@ final class AppModel: ObservableObject {
     @Published var isRestoringConfig = false
     @Published var activeActionID: TilePilotActionID?
     @Published var isLaunchingSetupInstaller = false
-    /// Why yabai/skhd quit after the latest start attempt, read from their error logs.
+    /// Why yabai quit after the latest start attempt, read from its error log.
     @Published var windowControlStartFailures: [HelperStartFailure] = []
     @Published private(set) var hasAcknowledgedInitialStatus = false
     @Published var actionsLastErrorMessage: String?
@@ -317,9 +310,8 @@ final class AppModel: ObservableObject {
     @Published var lastActionMessage: String?
     @Published var nativeSpacesScrubFeasibilityReport: NativeSpacesScrubFeasibilityReport?
     @Published var nativeSpacesScrubFeasibilityReportURL: URL?
-    @Published var lastExportURL: URL?
     @Published private(set) var shortcutFilePath: String?
-    @Published private(set) var shortcutParseIssues: [String] = []
+    @Published var shortcutParseIssues: [String] = []
     @Published var configFilePath: String?
     @Published var configBackups: [ConfigBackupInfo] = []
     @Published var configFileExists = false
@@ -460,20 +452,31 @@ final class AppModel: ObservableObject {
     @Published var desktopScrubStatusMessage: String?
     @Published var desktopScrubStatusIsError = false
     @Published var holdToMoveSettings: HoldToMoveSettings = AppModel.loadHoldToMoveSettings()
+    @Published var soloWindowSettings = SoloWindowSettings.load() {
+        didSet {
+            soloWindowSettings.save()
+            soloWindow.settingsChanged()
+        }
+    }
+    @Published var soloWindowID: Int? {
+        didSet { windowBadgeOverlayRefreshSubject.send() }
+    }
+    lazy var soloWindow = SoloWindowController(model: self)
     /// Why Hold to Move & Resize isn't running, when it should be.
     @Published var holdToMoveStatusMessage: String?
     @Published var keyboardLayers: [KeyboardLayer] = AppModel.loadKeyboardLayers()
     @Published var keyboardLayerRecordingTarget: KeyboardLayerRecordingTarget?
     @Published var keyboardLayerStatus = KeyboardLayerRuntimeStatus()
     @Published var keyboardLayerMessage: String?
+    @Published var shortcutListening = ShortcutListeningStatus()
     /// The key the key window is editing; nil while it's closed.
     @Published var keyboardLayerEditorTarget: KeyboardLayerEditorTarget?
     @Published var keyboardLayerEditorDraft: KeyboardLayerEditorDraft?
 
     let doctorService = DoctorService()
     let bootstrapService = BootstrapService()
-    private let yabaiStateService = YabaiStateService()
-    private let skhdShortcutService = SkhdShortcutService()
+    let liveStateService = LiveStateService()
+    private let shortcutEntryLoader = ShortcutEntryLoader()
     let configService = ConfigService()
     let yabaiRulesConfigService = YabaiRulesConfigService()
     let configFilesService = ConfigFilesService()
@@ -499,7 +502,45 @@ final class AppModel: ObservableObject {
     var workAreaPaddingFailureAtBySpace: [Int: Date] = [:]
     var workAreaPaddingSpaceSignature: String?
     var workAreaPaddingLastVerifiedAt: Date?
-    var workAreaLastSnapshotSource: StateSourceQuality?
+    var workAreaTilingWasLive = false
+    /// What the user's yabairc asks of yabai, or nil until it has been read.
+    var yabaiConfigNeed: YabaiConfigNeed?
+    var yabaiStartTask: Task<Bool, Never>?
+    var yabaiUnusedSince: Date?
+    /// The yabai whose rules have reached the open windows. One that ran before TilePilot started
+    /// keeps its windows as they are.
+    var yabaiPIDWithRules = RunningYabai.pid
+    /// Windows that scripts picked for tiling while yabai was off.
+    var windowsToTile: Set<Int> = []
+    var desktopLayoutChangeCount = 0
+    var windowCommandTask: Task<CommandResult, Never>?
+    let commandListener = CommandListener()
+    let shortcutListener = ShortcutListener()
+    lazy var shortcutHelper = ShortcutHelper(
+        executable: helperService.bundledHelperURL(for: .shortcutListener), configURL: helperService.shortcutHelperConfigURL
+    )
+    var shortcutFileWatcher: FileWatcher?
+    var keyboardLayoutObserver: NSObjectProtocol?
+    @Published var shortcutFile: ShortcutFile?
+    let shortcutReminder = ScreenNotice()
+    var shortcutReminderTask: Task<Void, Never>?
+    var shortcutSettingsTask: Task<Void, Never>?
+    var shortcutPlan: ShortcutPlan?
+    var hasShortcutsForYabai = false
+    var shortcutsYieldToOtherListener = false
+    private var hadAccessibility = AXIsProcessTrusted()
+    /// Commands TilePilot has read before, with nil for those that need a shell.
+    var shortcutPrograms: [String: ShortcutProgram?] = [:]
+    var runningShortcuts = 0
+    var runningShellShortcuts: Set<String> = []
+    /// Keys macOS wouldn't give TilePilot.
+    /// Lines skhd.zig turned down, with its reason.
+    var unreadableShortcutLines: [Int: String] = [:]
+    /// Which line of skhdrc each line of skhd.zig's config came from.
+    var shortcutHelperLines: [Int] = []
+    /// Opens a tilepilot:// link without leaving the app.
+    var openLink: ((URL) -> Void)?
+    let crashRecovery = CrashRecovery()
     var workAreaPaddingApplyInProgress = false
     var workAreaEditApplyTask: Task<Void, Never>?
     var windowEventRefreshTask: Task<Void, Never>?
@@ -507,7 +548,6 @@ final class AppModel: ObservableObject {
     var workAreaFitBatchExpiryTask: Task<Void, Never>?
     private(set) var overviewDisplayPreviews: [OverviewDisplayPreview] = []
     private(set) var overviewDisplaySections: [OverviewDisplaySection] = []
-    private(set) var cachedUnifiedControlRows: [UnifiedControlRow] = []
     private(set) var cachedFeatureControlRows: [FeatureControlRow] = []
     private(set) var cachedFeatureControlRowByShortcutStableKey: [String: FeatureControlRow] = [:]
     private(set) var cachedFeatureControlRowByFeatureID: [String: FeatureControlRow] = [:]
@@ -517,9 +557,6 @@ final class AppModel: ObservableObject {
     private(set) var cachedShortcutComboWordsByStableKey: [String: String] = [:]
     private(set) var cachedShortcutComboSymbolsSpacedByStableKey: [String: String] = [:]
     private(set) var cachedFlatShortcutsOrderRankByID: [String: Int] = [:]
-    private(set) var cachedPinnedFeatureControlRows: [FeatureControlRow] = []
-    private(set) var cachedPinnedShortcutEntries: [ShortcutEntry] = []
-    private(set) var cachedPinnedDirectionalGroupBindings: [(group: DirectionalShortcutGroup, bindings: [DirectionalShortcutBinding])] = []
     private(set) var cachedPinnedShortcutContextItems: [PinnedShortcutContextItem] = []
     var cachedAvailableAppNamesFromLiveState: [String] = []
     var cachedAppNamesForBehaviorEditor: [String] = []
@@ -552,31 +589,21 @@ final class AppModel: ObservableObject {
     var dismissedWorkSetBackdropIDsByScope: [WorkSetScopeKey: UUID] = [:]
     var savedDesktopLayoutBeforeTiledWorkSetByScope: [WorkSetScopeKey: String] = [:]
     var savedWindowFramesBeforeTiledWorkSetByScope: [WorkSetScopeKey: [Int: WorkSetSavedWindowFrame]] = [:]
-    var lastWorkSetOwnedLayoutSyncSignatureByScope: [String: String] = [:]
     var lastWorkSetScopeReconciliationSignature: String?
-    var activeWorkSetLayoutSyncTask: Task<Void, Never>?
     var workSetActivationTask: Task<Void, Never>?
     var workSetActivationRequestID = 0
-    var pendingActiveWorkSetLayoutSync = false
     var workSetActivationInProgress = false
     private var overviewCachesDirty = true
     private var shortcutPresentationCachesDirty = true
     private var runtimeBurstSamples: [RuntimeBurstSource: [Date]] = [:]
     var runtimeDiagnosticsStorage = RuntimeDiagnostics()
     var lastRuntimeDiagnosticsPublishAt: Date?
-    private var degradedModeActive = false
-    private var consecutiveMismatchSamples = 0
-    private var consecutiveHealthySamples = 0
-    private let degradedEnterThreshold = 3
-    private let degradedExitThreshold = 2
     var lastWindowBadgeRefreshSignature: String?
     var megamapCaptureRecordsByDesktopID: [String: MegamapCaptureRecord] = [:]
     var megamapDesktopMessagesByID: [String: String] = [:]
     var megamapLastCaptureDateByDesktopID: [String: Date] = [:]
-    var megamapLastCapturedDesktopID: String?
     var megamapIncrementalDestinationCaptureTask: Task<Void, Never>?
     var originalManagedConfigSection: String = ""
-    var loadedFullConfigContent: String = ""
     var originalWindowBehaviorPolicy = ManagedWindowBehaviorPolicy.default
     var originalYabaiManagedConfigSection: String = ""
     var scriptHeaderDescriptionCache: [String: String?] = [:]
@@ -614,6 +641,11 @@ final class AppModel: ObservableObject {
         refreshDesktopScrubConfiguration()
         refreshHoldToMoveConfiguration()
         startKeyboardLayers()
+        startCommandListener()
+        startListeningForShortcuts()
+        if !crashRecovery.start() {
+            lastErrorMessage = "TilePilot crashed several times in a row, so it won’t reopen itself until you start it again."
+        }
         Task { [weak self] in
             await self?.ensureReleaseDefaultsInitializedIfNeeded()
         }
@@ -626,6 +658,7 @@ final class AppModel: ObservableObject {
                 if Task.isCancelled { break }
                 await self.refreshDoctor()
                 self.keyboardLayerHealthCheck()
+                self.shortcutHealthCheck()
             }
         }
 
@@ -649,6 +682,8 @@ final class AppModel: ObservableObject {
 
         if bootstrapSnapshot == nil {
             Task { [weak self] in
+                // Which helpers should be running depends on yabairc.
+                await self?.refreshWindowBehaviorConfig()
                 await self?.refreshBootstrapSetup()
             }
         }
@@ -656,12 +691,6 @@ final class AppModel: ObservableObject {
         if configFilePath == nil {
             Task { [weak self] in
                 await self?.refreshConfig()
-            }
-        }
-
-        if yabaiConfigFilePath == nil {
-            Task { [weak self] in
-                await self?.refreshWindowBehaviorConfig()
             }
         }
     }
@@ -681,7 +710,10 @@ final class AppModel: ObservableObject {
         stopShortcutRecording()
         nativeSpacesScrubSpikeCoordinator.disableInteractiveScrubMode()
         stopKeyboardLayers()
+        commandListener.stop()
+        stopListeningForShortcuts()
         systemBarController.stop()
+        crashRecovery.stop()
     }
 
     private static func loadPersistedAppUpdateStatus() -> AppUpdateStatus {
@@ -710,7 +742,7 @@ final class AppModel: ObservableObject {
         isRefreshing = true
         defer { isRefreshing = false }
 
-        let result = await doctorService.runDoctor()
+        let result = await doctorService.runDoctor(tilingIsNeeded: tilingIsNeeded)
         doctorSnapshot = result.snapshot
         prependCommandLogs(result.commandLogs)
         refreshSetupGuidePresentationAfterStateChange()
@@ -719,6 +751,18 @@ final class AppModel: ObservableObject {
         rebuildShortcutPresentationCaches()
         lastErrorMessage = nil
         lastActionMessage = nil
+        startFeaturesWaitingForAccessibility()
+    }
+
+    /// Without this, what needs Accessibility would stay off until the next launch.
+    private func startFeaturesWaitingForAccessibility() {
+        guard canControlWindows != hadAccessibility else { return }
+        hadAccessibility = canControlWindows
+        guard hadAccessibility else { return }
+        refreshHoldToMoveConfiguration()
+        refreshDesktopScrubConfiguration()
+        keyboardLayerHealthCheck()
+        applyShortcuts()
     }
 
     func refreshBootstrapSetup() async {
@@ -738,14 +782,14 @@ final class AppModel: ObservableObject {
         megamapScreenRecordingAuthorized = megamapCaptureService.screenRecordingAuthorized()
         refreshSetupGuidePresentationAfterStateChange()
 
-        // An upgrade restarts yabai and skhd, so it waits until they can start cleanly.
+        // An upgrade restarts yabai, so it waits until that can start cleanly.
         if managedHelperAutoUpgradeTask == nil,
            !isLaunchingSetupInstaller,
            !LoginSession.blocksHelperStart,
            ManagedHelperService.shared.managedHelpersNeedUpgrade(currentState: result.managedHelperInstallState) {
             managedHelperAutoUpgradeTask = Task { [weak self] in
                 guard let self else { return }
-                let upgradeResult = await ManagedHelperService.shared.installBundledHelpers()
+                let upgradeResult = await ManagedHelperService.shared.installBundledHelpers(helpersInUse: self.helpersInUse)
                 await MainActor.run {
                     self.managedHelperInstallState = upgradeResult.installState
                     self.prependCommandLogs(upgradeResult.commandLogs.reversed())
@@ -862,16 +906,19 @@ final class AppModel: ObservableObject {
         recordRuntimeBurst(.liveStateRefresh)
         mutateRuntimeDiagnostics { $0.liveStateRefreshCount += 1 }
         let previousSnapshot = latestLiveStateSnapshot ?? liveStateSnapshot
-        let poll = await yabaiStateService.pollLiveState()
-        applyDegradedModeCounters(yabaiWindowTotal: poll.yabaiWindowTotal, fallbackWindowTotal: poll.fallbackWindowTotal)
-
+        let layoutChanges = desktopLayoutChangeCount
+        let poll = await liveStateService.pollLiveState(includingTiling: RunningYabai.isRunning)
         let snapshot = makeLiveStateSnapshot(from: poll)
         latestLiveStateSnapshot = snapshot
+        if soloWindowID != nil { soloWindow.reconcile(snapshot) }
         let contentSignature = liveStateContentSignature(for: snapshot)
         _ = reconcileWorkSetScopesIfNeeded(using: snapshot, contentSignature: contentSignature)
         rebuildWorkSetRuntimeCaches(using: snapshot, contentSignature: contentSignature)
-        seedAllFloatingDesktopTilingPreferencesIfEmpty(using: snapshot)
-        await applyPersistedDesktopTilingPreferencesIfNeeded(using: snapshot)
+        // A layout that changed since then is newer than what this snapshot shows.
+        if layoutChanges == desktopLayoutChangeCount, await yabaiIsReadyToTile() {
+            await applyPersistedDesktopTilingPreferencesIfNeeded(using: snapshot)
+        }
+        await matchYabaiToTiling()
         await applyWorkAreaRuntimeIfNeeded(using: snapshot)
         if lastLiveStateContentSignature == contentSignature {
             recordRuntimeBurst(.unchangedPoll)
@@ -879,7 +926,7 @@ final class AppModel: ObservableObject {
             if hasVisibleWindowBadgePanels {
                 refreshWindowBadgesIfNeeded(forceRepair: true, contentSignature: contentSignature)
             }
-            updateRuntimeDiagnosticsMode(for: snapshot)
+            updateRuntimeDiagnosticsMode()
             await enforceKeepOnTopPoliciesIfNeeded(for: snapshot)
             return
         }
@@ -892,7 +939,7 @@ final class AppModel: ObservableObject {
             rebuildShortcutPresentationCaches()
         }
         refreshWindowBadgesIfNeeded(contentSignature: contentSignature)
-        updateRuntimeDiagnosticsMode(for: snapshot)
+        updateRuntimeDiagnosticsMode()
         await applyForegroundPolicyTransitions(previous: previousSnapshot, current: snapshot)
         await enforceKeepOnTopPoliciesIfNeeded(for: snapshot)
     }
@@ -902,22 +949,25 @@ final class AppModel: ObservableObject {
         isRefreshingShortcuts = true
         defer { isRefreshingShortcuts = false }
 
-        let result = await skhdShortcutService.loadShortcuts()
+        let result = await shortcutEntryLoader.loadShortcuts()
         let visibleEntries = result.entries.filter { !isDeprecatedHiddenShortcut($0) }
         shortcutEntries = visibleEntries.sorted {
             if $0.category != $1.category { return $0.category < $1.category }
             if $0.combo != $1.combo { return $0.combo < $1.combo }
             return $0.sourceLine < $1.sourceLine
         }
-        prunePinnedShortcutKeysToLoadedEntries()
+        // A file that is gone for a moment, as when it's being replaced, costs nobody their pins and order.
+        if result.wasRead { prunePinnedShortcutKeysToLoadedEntries() }
         scriptHeaderDescriptionCache.removeAll()
         shortcutFilePath = result.filePath
-        shortcutParseIssues = result.issues
+        // Problems with single lines come from what TilePilot listens for.
+        if shortcutFile == nil { shortcutParseIssues = result.issues }
         migrateLegacyPinnedShortcutsToFeaturePins()
-        reconcileShortcutsCustomOrderIDsToCurrentItems()
         // Menu-bar and badge context menus depend on these rows even before the
         // Shortcuts tab is opened, so keep the model cache warm on load.
         rebuildShortcutPresentationCaches()
+        // Checked against the rows just built: against older or empty ones, it would drop saved positions.
+        if result.wasRead { reconcileShortcutsCustomOrderIDsToCurrentItems() }
         await refreshEditableFiles()
     }
 
@@ -937,7 +987,7 @@ final class AppModel: ObservableObject {
         if let feature = featureDefinition(for: entry) {
             return feature.description
         }
-        return shortcutExplanation(combo: entry.combo, command: entry.command, category: entry.category)
+        return shortcutExplanation(command: entry.command)
     }
 
     func shortcutTitle(_ entry: ShortcutEntry) -> String {
@@ -1142,17 +1192,6 @@ final class AppModel: ObservableObject {
         )
     }
 
-    func raiseWindowUsingAccessibilityOnly(
-        windowID: Int,
-        bypassCooldown: Bool = false
-    ) -> Bool {
-        keepOnTopCoordinator.raiseWindowUsingAccessibilityOnly(
-            on: self,
-            windowID: windowID,
-            bypassCooldown: bypassCooldown
-        )
-    }
-
     func bringWindowToFront(windowID: Int) async {
         await keepOnTopCoordinator.bringWindowToFront(on: self, windowID: windowID)
     }
@@ -1235,142 +1274,54 @@ final class AppModel: ObservableObject {
         return "shortcut-\(entry.stableKey)"
     }
 
+    /// The category for a line in skhdrc. Lines TilePilot doesn't recognize stay together as the user's own.
     func unifiedGroup(for entry: ShortcutEntry) -> UnifiedControlGroup {
-        let c = FeatureCommandNormalizer.desktopEquivalent(entry.command).lowercased()
+        let c = normalizedFeatureMatchCommand(FeatureCommandNormalizer.desktopEquivalent(entry.command).lowercased())
+        func mentions(_ parts: String...) -> Bool { parts.contains { c.contains($0) } }
 
-        if c.contains("yabai -m window --space") {
-            return .experimental
-        }
-        if c.contains("yabai -m space --focus") {
+        if directionalShortcutBinding(for: entry) != nil { return .keyboardTiling }
+        if mentions("yabai -m window --space", "yabai -m space --focus", "yabai -m display --focus", "yabai -m window --display") {
             return .desktops
         }
-        if c.contains("yabai -m window --warp") {
-            return .windowPlacement
-        }
-        if c.contains("yabai -m window --resize") {
-            return .windowSize
-        }
-        if c.contains("yabai -m window --toggle float") ||
-            c.contains("yabai -m space --balance") ||
-            c.contains("yabai -m space --layout") ||
-            c.contains("yabai -m space --rotate") ||
-            c.contains("yabai -m window --swap") {
-            return .tilingLayout
-        }
-        if c.contains("yabai -m window --focus") {
-            return .focus
-        }
-        if c.contains("yabai -m display") {
-            return .displays
-        }
-        if c.contains("osascript") || c.contains("skhd -k") {
-            return .automation
-        }
-
-        if c.hasPrefix("open ") || c.contains(" open ") {
-            return .apps
-        }
-        if let first = c.split(whereSeparator: \.isWhitespace).first {
-            let token = String(first)
-            if token.hasPrefix("/") || token.hasPrefix("~/") || token.hasPrefix("./") {
-                return .helpersScripts
-            }
-        }
-        if entry.category == "Spaces" { return .desktops }
-        if entry.category == "Windows" { return .tilingLayout }
-        return .other
+        if mentions("yabai -m window --toggle float") { return .focusedWindow }
+        if mentions("yabai -m space --balance", "yabai -m space --layout", "yabai -m space --rotate") { return .tilingLayout }
+        // A line for a deleted template or Work Set stays where its shortcut used to be.
+        if mentions("tilepilot://feature/template.") { return .templates }
+        if mentions("tilepilot://feature/workset.") { return .workSets }
+        return .custom
     }
 
     func unifiedGroup(forActionCategory category: String) -> UnifiedControlGroup {
         switch category {
         case "Layouts":
             return .tilingLayout
-        case "Window":
-            return .windowPlacement
         case "Focus":
-            return .focus
+            return .keyboardTiling
         default:
-            return .other
+            return .focusedWindow
         }
-    }
-
-    private func applyDegradedModeCounters(yabaiWindowTotal: Int?, fallbackWindowTotal: Int?) {
-        guard let yabaiWindowTotal, let fallbackWindowTotal else {
-            consecutiveMismatchSamples = 0
-            consecutiveHealthySamples = 0
-            return
-        }
-
-        let mismatch = isMaterialMismatch(yabai: yabaiWindowTotal, fallback: fallbackWindowTotal)
-
-        if degradedModeActive {
-            if mismatch {
-                consecutiveHealthySamples = 0
-            } else {
-                consecutiveHealthySamples += 1
-                if consecutiveHealthySamples >= degradedExitThreshold {
-                    degradedModeActive = false
-                    consecutiveMismatchSamples = 0
-                    consecutiveHealthySamples = 0
-                }
-            }
-        } else {
-            if mismatch {
-                consecutiveMismatchSamples += 1
-                consecutiveHealthySamples = 0
-                if consecutiveMismatchSamples >= degradedEnterThreshold {
-                    degradedModeActive = true
-                    consecutiveHealthySamples = 0
-                }
-            } else {
-                consecutiveMismatchSamples = 0
-                consecutiveHealthySamples += 1
-            }
-        }
-    }
-
-    private func isMaterialMismatch(yabai: Int, fallback: Int) -> Bool {
-        LiveStateDegradationPolicy.isMaterialMismatch(
-            yabaiWindowTotal: yabai,
-            fallbackWindowTotal: fallback
-        )
     }
 
     private func makeLiveStateSnapshot(from poll: LiveStatePollResult) -> LiveStateSnapshot {
-        let forcedFallback = degradedModeActive
-        let hasYabaiState = poll.yabaiDisplays != nil && poll.yabaiSpaces != nil && poll.yabaiWindows != nil
-        let hasFallback = !poll.fallbackDisplays.isEmpty
-
-        if hasYabaiState && !forcedFallback {
+        if let state = poll.state {
             return LiveStateSnapshot(
-                displays: poll.yabaiDisplays ?? [],
-                spaces: poll.yabaiSpaces ?? [],
-                windows: poll.yabaiWindows ?? [],
-                fallbackDisplays: poll.fallbackDisplays,
-                source: .yabai,
+                displays: state.displays,
+                spaces: state.spaces,
+                windows: state.windows,
+                fallbackDisplays: [],
+                source: .live,
                 lastUpdatedAt: poll.timestamp,
                 degraded: false,
                 degradedReason: nil,
-                yabaiWindowTotal: poll.yabaiWindowTotal,
-                fallbackWindowTotal: poll.fallbackWindowTotal,
-                consecutiveMismatchSamples: consecutiveMismatchSamples,
-                consecutiveHealthySamples: consecutiveHealthySamples,
                 lastErrorMessage: poll.errorMessage,
-                windowServerLooksTransformed: poll.windowServerLooksTransformed
+                windowServerLooksTransformed: state.windowServerLooksTransformed,
+                tilingIsLive: state.tilingIsLive
             )
         }
-
-        if hasFallback {
-            let reason: String
-            if forcedFallback {
-                reason = "yabai reported no windows while macOS reported visible windows; showing monitor-level fallback counts."
-            } else {
-                reason = poll.errorMessage ?? "yabai live state unavailable; showing fallback monitor counts."
-            }
-
-            let fallbackDisplaysAsDisplays: [DisplayState] = poll.fallbackDisplays.enumerated().map { idx, item in
+        return LiveStateSnapshot(
+            displays: poll.fallbackDisplays.enumerated().map { index, item in
                 DisplayState(
-                    id: Int(item.id) ?? (idx + 1),
+                    id: Int(item.id) ?? (index + 1),
                     name: item.name,
                     frameX: 0,
                     frameY: 0,
@@ -1381,118 +1332,14 @@ final class AppModel: ObservableObject {
                     source: .fallback,
                     lastUpdatedAt: item.lastUpdatedAt
                 )
-            }
-
-            return LiveStateSnapshot(
-                displays: fallbackDisplaysAsDisplays,
-                spaces: [],
-                windows: [],
-                fallbackDisplays: poll.fallbackDisplays,
-                source: .fallback,
-                lastUpdatedAt: poll.timestamp,
-                degraded: true,
-                degradedReason: reason,
-                yabaiWindowTotal: poll.yabaiWindowTotal,
-                fallbackWindowTotal: poll.fallbackWindowTotal,
-                consecutiveMismatchSamples: consecutiveMismatchSamples,
-                consecutiveHealthySamples: consecutiveHealthySamples,
-                lastErrorMessage: poll.errorMessage
-            )
-        }
-
-        if let previous = liveStateSnapshot {
-            return LiveStateSnapshot(
-                displays: previous.displays.map {
-                    DisplayState(
-                        id: $0.id,
-                        name: $0.name,
-                        frameX: $0.frameX,
-                        frameY: $0.frameY,
-                        frameW: $0.frameW,
-                        frameH: $0.frameH,
-                        focused: $0.focused,
-                        windowCount: $0.windowCount,
-                        source: .stale,
-                        lastUpdatedAt: previous.lastUpdatedAt,
-                        uuid: $0.uuid
-                    )
-                },
-                spaces: previous.spaces.map {
-                    SpaceState(
-                        index: $0.index,
-                        label: $0.label,
-                        displayId: $0.displayId,
-                        focused: $0.focused,
-                        visible: $0.visible,
-                        layout: $0.layout,
-                        windowCount: $0.windowCount,
-                        source: .stale,
-                        lastUpdatedAt: previous.lastUpdatedAt
-                    )
-                },
-                windows: previous.windows.map {
-                    WindowState(
-                        id: $0.id,
-                        pid: $0.pid,
-                        app: $0.app,
-                        space: $0.space,
-                        display: $0.display,
-                        frameX: $0.frameX,
-                        frameY: $0.frameY,
-                        frameW: $0.frameW,
-                        frameH: $0.frameH,
-                        floating: $0.floating,
-                        hasAXReference: $0.hasAXReference,
-                        canMove: $0.canMove,
-                        canResize: $0.canResize,
-                        title: $0.title,
-                        role: $0.role,
-                        subrole: $0.subrole,
-                        focused: $0.focused,
-                        isVisible: $0.isVisible,
-                        isMinimized: $0.isMinimized,
-                        isHidden: $0.isHidden,
-                        hasWindowServerMatch: $0.hasWindowServerMatch,
-                        windowServerOrderIndex: $0.windowServerOrderIndex,
-                        source: .stale,
-                        lastUpdatedAt: previous.lastUpdatedAt,
-                        isNativeFullscreen: $0.isNativeFullscreen
-                    )
-                },
-                fallbackDisplays: previous.fallbackDisplays.map {
-                    FallbackDisplayCount(
-                        id: $0.id,
-                        name: $0.name,
-                        windowCount: $0.windowCount,
-                        source: .stale,
-                        lastUpdatedAt: previous.lastUpdatedAt
-                    )
-                },
-                source: .stale,
-                lastUpdatedAt: previous.lastUpdatedAt,
-                degraded: true,
-                degradedReason: poll.errorMessage ?? "No fallback counts available; displaying stale state.",
-                yabaiWindowTotal: poll.yabaiWindowTotal ?? previous.yabaiWindowTotal,
-                fallbackWindowTotal: poll.fallbackWindowTotal ?? previous.fallbackWindowTotal,
-                consecutiveMismatchSamples: consecutiveMismatchSamples,
-                consecutiveHealthySamples: consecutiveHealthySamples,
-                lastErrorMessage: poll.errorMessage
-            )
-        }
-
-        return LiveStateSnapshot(
-            displays: [],
+            },
             spaces: [],
             windows: [],
-            fallbackDisplays: [],
-            source: .stale,
+            fallbackDisplays: poll.fallbackDisplays,
+            source: .fallback,
             lastUpdatedAt: poll.timestamp,
             degraded: true,
-            degradedReason: poll.errorMessage ?? "No live or fallback state available yet.",
-            yabaiWindowTotal: poll.yabaiWindowTotal,
-            fallbackWindowTotal: poll.fallbackWindowTotal,
-            consecutiveMismatchSamples: consecutiveMismatchSamples,
-            consecutiveHealthySamples: consecutiveHealthySamples,
+            degradedReason: poll.errorMessage,
             lastErrorMessage: poll.errorMessage
         )
     }
@@ -1508,8 +1355,7 @@ final class AppModel: ObservableObject {
     }
 
     func rebuildShortcutPresentationCaches() {
-        cachedUnifiedControlRows = buildUnifiedControlRows()
-        cachedFeatureControlRows = buildFeatureControlRows(from: cachedUnifiedControlRows)
+        cachedFeatureControlRows = buildFeatureControlRows(from: buildUnifiedControlRows())
         cachedFeatureControlRowByShortcutStableKey = Dictionary(
             cachedFeatureControlRows.compactMap { row in
                 row.shortcutEntry.map { ($0.stableKey, row) }
@@ -1550,14 +1396,11 @@ final class AppModel: ObservableObject {
             uniquingKeysWith: { first, _ in first }
         )
         cachedFlatShortcutsOrderRankByID = buildFlatShortcutsOrderRankByID()
-        cachedPinnedFeatureControlRows = buildPinnedFeatureControlRows(orderRank: cachedFlatShortcutsOrderRankByID)
-        cachedPinnedShortcutEntries = buildPinnedShortcutEntries(orderRank: cachedFlatShortcutsOrderRankByID)
-        cachedPinnedDirectionalGroupBindings = buildPinnedDirectionalGroupBindings(orderRank: cachedFlatShortcutsOrderRankByID)
         cachedPinnedShortcutContextItems = buildPinnedShortcutContextItems(
             orderRank: cachedFlatShortcutsOrderRankByID,
-            pinnedFeatureRows: cachedPinnedFeatureControlRows,
-            pinnedDirectionalBindings: cachedPinnedDirectionalGroupBindings,
-            pinnedEntries: cachedPinnedShortcutEntries
+            pinnedFeatureRows: buildPinnedFeatureControlRows(orderRank: cachedFlatShortcutsOrderRankByID),
+            pinnedDirectionalBindings: buildPinnedDirectionalGroupBindings(orderRank: cachedFlatShortcutsOrderRankByID),
+            pinnedEntries: buildPinnedShortcutEntries(orderRank: cachedFlatShortcutsOrderRankByID)
         )
         shortcutPresentationCachesDirty = false
         recordRuntimeBurst(.shortcutsCacheRebuild)
@@ -1689,8 +1532,7 @@ final class AppModel: ObservableObject {
             snapshot.source.rawValue,
             snapshot.degraded ? "1" : "0",
             snapshot.degradedReason ?? "",
-            String(snapshot.yabaiWindowTotal ?? -1),
-            String(snapshot.fallbackWindowTotal ?? -1),
+            snapshot.tilingIsLive ? "1" : "0",
             snapshot.lastErrorMessage ?? "",
             displays,
             spaces,

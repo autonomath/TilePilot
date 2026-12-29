@@ -57,31 +57,6 @@ enum TilePilotTab: Hashable {
         }
     }
 
-    var systemImage: String {
-        switch self {
-        case .now:
-            return "rectangle.3.group"
-        case .appearance:
-            return "paintbrush.pointed"
-        case .templates:
-            return "rectangle.3.offgrid"
-        case .workSets:
-            return "square.stack.3d.up"
-        case .windowBehavior:
-            return "hand.raised.square"
-        case .workArea:
-            return "rectangle.inset.filled"
-        case .actions, .shortcuts:
-            return "square.grid.2x2"
-        case .keyboardLayers:
-            return "keyboard"
-        case .system, .config, .health, .setup, .logs:
-            return "gearshape.2"
-        case .files:
-            return "doc.text"
-        }
-    }
-
     var canonicalVisibleTab: TilePilotTab {
         switch self {
         case .shortcuts:
@@ -300,8 +275,6 @@ struct TilePilotTabStrip: View {
 }
 
 struct UnifiedControlsDashboardView: View {
-    @EnvironmentObject private var model: AppModel
-
     var body: some View {
         ShortcutsDashboardView()
     }

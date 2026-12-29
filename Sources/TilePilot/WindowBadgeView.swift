@@ -6,17 +6,8 @@ struct WindowBadgeView: View {
     var badgeWidth: CGFloat = 52
     var badgeHeight: CGFloat = 11
 
-    private var runtimeEnabled: Bool { model.canRunYabaiRuntimeCommands && badge.isRuntimeManageable }
+    private var runtimeEnabled: Bool { model.canControlWindows && badge.isRuntimeManageable }
     private var showsLimitedVisualStyle: Bool { badge.usesLimitedVisualStyle }
-    private var runtimeDisabledReason: String {
-        if !model.canRunYabaiRuntimeCommands {
-            return model.yabaiRuntimeControlDisabledReason ?? "Window controls unavailable"
-        }
-        if !badge.isRuntimeManageable {
-            return "\(badge.app) does not expose move/control hooks for this window right now."
-        }
-        return "Window controls unavailable"
-    }
 
     private var pinnedContextItems: [PinnedShortcutContextItem] {
         model.pinnedShortcutContextItems
@@ -86,7 +77,7 @@ struct WindowBadgeView: View {
                             .disabled(row.disabledReason != nil)
                         } else {
                             Button(title) {
-                                model.runFeatureControl(featureID, source: .statusMenu, appContext: badge.app)
+                                model.runFeatureControl(featureID, appContext: badge.app)
                             }
                             .disabled(row.disabledReason != nil)
                         }
@@ -183,7 +174,7 @@ struct WindowBadgeView: View {
 
     private var helpText: String {
         if showsLimitedVisualStyle {
-            return "\(badge.app) • Limited control. TilePilot can see this window, but yabai cannot reliably move or retile it right now."
+            return "\(badge.app) • Limited control. TilePilot can see this window, but its app doesn’t let it move right now."
         }
 
         let state = badge.isFloating ? "Floating" : "Auto-Tiled"

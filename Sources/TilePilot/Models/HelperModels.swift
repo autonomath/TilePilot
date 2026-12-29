@@ -2,7 +2,12 @@ import Foundation
 
 enum ManagedHelperKind: String, Codable, CaseIterable, Sendable {
     case yabai
-    case skhd
+    /// skhd.zig, or whatever else listens for shortcuts under that program name.
+    case shortcutListener = "skhd"
+
+    /// The helpers launchd runs for TilePilot. TilePilot listens for shortcuts itself, and starts
+    /// skhd.zig as its own child when it needs it.
+    static let services: [ManagedHelperKind] = [.yabai]
 
     var executableName: String { rawValue }
 
@@ -19,8 +24,6 @@ struct BundledHelperDefinition: Codable, Sendable {
     let helper: ManagedHelperKind
     let version: String
     let architecture: String
-    let sourceURL: String
-    let sourceRevision: String
     let checksumSHA256: String
 }
 

@@ -2,7 +2,7 @@
 import XCTest
 @testable import TilePilot
 
-/// Abort lines below are copied from the bundled yabai 7.1.25 binary and skhd 0.3.9 source.
+/// Abort lines below are copied from the bundled yabai 7.1.25 binary.
 final class HelperStartFailureDiagnosisTests: XCTestCase {
     func testRecognizesYabaiAccessibilityAbort() {
         let failure = HelperStartFailureDiagnosis.failure(
@@ -20,30 +20,6 @@ final class HelperStartFailureDiagnosisTests: XCTestCase {
         XCTAssertEqual(failure?.reason, .separateSpacesOff)
     }
 
-    func testRecognizesSkhdAccessibilityAbort() {
-        let failure = HelperStartFailureDiagnosis.failure(
-            for: .skhd,
-            errorLog: "skhd: must be run with accessibility access! abort..\n"
-        )
-        XCTAssertEqual(failure?.reason, .accessibilityNotAllowed)
-    }
-
-    func testNamesTheAppHoldingSecureKeyboardEntry() {
-        let failure = HelperStartFailureDiagnosis.failure(
-            for: .skhd,
-            errorLog: "skhd: secure keyboard entry is enabled by (812) 'Terminal'! abort..\n"
-        )
-        XCTAssertEqual(failure?.reason, .secureKeyboardEntry(appName: "Terminal"))
-    }
-
-    func testSecureKeyboardEntryWithoutKnownApp() {
-        let failure = HelperStartFailureDiagnosis.failure(
-            for: .skhd,
-            errorLog: "skhd: secure keyboard entry is enabled! abort..\n"
-        )
-        XCTAssertEqual(failure?.reason, .secureKeyboardEntry(appName: nil))
-    }
-
     func testNewestAbortLineWins() {
         let log = """
         yabai: could not access accessibility features! abort..
@@ -52,36 +28,21 @@ final class HelperStartFailureDiagnosisTests: XCTestCase {
         XCTAssertEqual(HelperStartFailureDiagnosis.failure(for: .yabai, errorLog: log)?.reason, .separateSpacesOff)
     }
 
-    func testIgnoresUnrelatedOutputAndOtherHelpersLines() {
+    func testIgnoresUnrelatedOutput() {
         XCTAssertNil(HelperStartFailureDiagnosis.failure(for: .yabai, errorLog: "yabai: config file not found\n"))
-        XCTAssertNil(HelperStartFailureDiagnosis.failure(
-            for: .yabai,
-            errorLog: "skhd: must be run with accessibility access! abort..\n"
-        ))
-        XCTAssertNil(HelperStartFailureDiagnosis.failure(for: .skhd, errorLog: ""))
+        XCTAssertNil(HelperStartFailureDiagnosis.failure(for: .yabai, errorLog: ""))
     }
 
-    func testAdviceNamesBothHelpersAndAsksForASecondStart() {
+    func testAdviceAsksForASecondStart() {
         let advice = HelperStartFailureDiagnosis.advice(for: [
             HelperStartFailure(helper: .yabai, reason: .accessibilityNotAllowed),
-            HelperStartFailure(helper: .skhd, reason: .accessibilityNotAllowed),
         ])
-        XCTAssertEqual(advice?.problem, "macOS has not allowed yabai and skhd in Accessibility yet.")
-        XCTAssertTrue(advice?.fix.hasSuffix("Then click Start Window Control again.") == true)
+        XCTAssertEqual(advice?.problem, "macOS has not allowed yabai in Accessibility yet.")
+        XCTAssertTrue(advice?.fix.hasSuffix("Then click Start Tiling again.") == true)
     }
 
     func testNoAdviceWithoutFailures() {
         XCTAssertNil(HelperStartFailureDiagnosis.advice(for: []))
-    }
-
-    func testLockedScreenAdviceOnlyAsksForAnotherStart() {
-        let advice = HelperStartFailureDiagnosis.advice(for: [
-            HelperStartFailure(helper: .skhd, reason: .secureKeyboardEntry(appName: "loginwindow")),
-        ])
-        XCTAssertEqual(advice, HelperStartFailureAdvice(
-            problem: "skhd could not start while the Mac was locked.",
-            fix: "Click Start Window Control again."
-        ))
     }
 }
 #endif

@@ -172,47 +172,27 @@ struct DoctorRunResult: Sendable {
 final class DoctorService: @unchecked Sendable {
     private let runner = CommandRunner()
 
-    func runDoctor() async -> DoctorRunResult {
-        async let buildResultTask = runner.run(.init("/usr/bin/sw_vers", ["-buildVersion"], timeout: 1.0))
+    /// `tilingIsNeeded` tells whether yabai should be running. Otherwise it being off is fine.
+    func runDoctor(tilingIsNeeded: Bool) async -> DoctorRunResult {
         async let yabaiVersionTask = runner.run(yabaiCommand(["--version"], timeout: 1.2))
-        async let skhdVersionTask = runner.run(skhdCommand(["--version"], timeout: 1.2))
         async let yabaiDaemonTask = runner.run(.init("/usr/bin/pgrep", ["-x", "yabai"], timeout: 1.0))
-        async let skhdDaemonTask = runner.run(.init("/usr/bin/pgrep", ["-x", "skhd"], timeout: 1.0))
         async let mruSpacesTask = runner.run(.init("/usr/bin/defaults", ["read", "com.apple.dock", "mru-spaces"], timeout: 1.0))
         async let spansDisplaysTask = runner.run(.init("/usr/bin/defaults", ["read", "com.apple.spaces", "spans-displays"], timeout: 1.0))
-        async let yabaiQueryTask = runner.run(yabaiCommand(["-m", "query", "--displays"], timeout: 1.5))
+        async let yabaiQueryTask = tilingIsNeeded ? runner.run(yabaiCommand(["-m", "query", "--displays"], timeout: 1.5)) : nil
 
-        let buildResult = await buildResultTask
         let yabaiVersionResult = await yabaiVersionTask
-        let skhdVersionResult = await skhdVersionTask
         let yabaiDaemonResult = await yabaiDaemonTask
-        let skhdDaemonResult = await skhdDaemonTask
         // macOS defaults: Spaces rearrange automatically; displays have separate Spaces.
         let mruSpacesResult = Self.usingMacOSDefaultIfUnset(await mruSpacesTask, defaultValue: "1")
         let spansDisplaysResult = Self.usingMacOSDefaultIfUnset(await spansDisplaysTask, defaultValue: "0")
         let yabaiQueryResult = await yabaiQueryTask
         let commandResultsForLogs = [
-            buildResult,
             yabaiVersionResult,
-            skhdVersionResult,
             yabaiDaemonResult,
-            skhdDaemonResult,
             mruSpacesResult,
             spansDisplaysResult,
-            yabaiQueryResult,
-        ]
+        ] + [yabaiQueryResult].compactMap { $0 }
         let commandLogs = makeCommandLogs(commandResultsForLogs)
-
-        let systemVersion = ProcessInfo.processInfo.operatingSystemVersionString
-        let macOSBuild = cleanedLine(from: buildResult.stdout)
-        let systemProfile = SystemProfile(
-            macOSVersion: systemVersion,
-            macOSBuild: macOSBuild,
-            arch: currentArchitecture(),
-            yabaiVersion: cleanedLine(from: yabaiVersionResult.stdout),
-            skhdVersion: cleanedLine(from: skhdVersionResult.stdout),
-            detectedAt: Date()
-        )
 
         let missionChecks = [
             missionControlCheckForMRUSpaces(mruSpacesResult),
@@ -223,25 +203,15 @@ final class DoctorService: @unchecked Sendable {
         let capabilities = buildCapabilities(
             accessibilityTrusted: accessibilityTrusted,
             yabaiVersionResult: yabaiVersionResult,
-            skhdVersionResult: skhdVersionResult,
             yabaiDaemonResult: yabaiDaemonResult,
-            skhdDaemonResult: skhdDaemonResult,
             yabaiQueryResult: yabaiQueryResult,
             missionChecks: missionChecks
         )
 
-        let compatibilityWarnings = buildCompatibilityWarnings(
-            systemProfile: systemProfile,
-            missionChecks: missionChecks,
-            capabilities: capabilities
-        )
-
         let snapshot = DoctorSnapshot(
             generatedAt: Date(),
-            systemProfile: systemProfile,
             capabilities: capabilities,
             missionControlChecks: missionChecks,
-            compatibilityWarnings: compatibilityWarnings,
             healthBadge: deriveHealthBadge(capabilities: capabilities, missionChecks: missionChecks)
         )
 
@@ -255,70 +225,56 @@ final class DoctorService: @unchecked Sendable {
     private func buildCapabilities(
         accessibilityTrusted: Bool,
         yabaiVersionResult: CommandResult,
-        skhdVersionResult: CommandResult,
         yabaiDaemonResult: CommandResult,
-        skhdDaemonResult: CommandResult,
-        yabaiQueryResult: CommandResult,
+        yabaiQueryResult: CommandResult?,
         missionChecks: [MissionControlCheck]
     ) -> [CapabilityState] {
         var items: [CapabilityState] = []
-        let accessibilityClientName = currentAccessibilityClientName()
 
         items.append(
             CapabilityState(
                 key: "accessibility",
-                status: accessibilityTrusted ? .available : .unknown,
-                reasonCode: accessibilityTrusted ? nil : "tilepilot-accessibility-optional",
-                message: accessibilityTrusted ? "TilePilot Accessibility permission is granted." : "TilePilot Accessibility permission is off. This is optional unless macOS prompts for it or a focus/bring-to-front fallback fails.",
-                remediationSteps: accessibilityTrusted ? [] : ["Optional: Open System Settings > Privacy & Security > Accessibility and enable \(accessibilityClientName) only if a feature you use asks for it.", "If it is already enabled there, use Recheck or relaunch TilePilot."]
+                status: accessibilityTrusted ? .available : .degraded,
+                message: accessibilityTrusted ? "TilePilot can see and move windows." : "TilePilot needs Accessibility access to see and move windows."
             )
         )
 
-        items.append(capabilityForToolBinary(key: "yabai-binary", title: "yabai", result: yabaiVersionResult))
-        items.append(capabilityForToolBinary(key: "skhd-binary", title: "skhd", result: skhdVersionResult))
-        items.append(capabilityForDaemon(key: "yabai-daemon", title: "yabai window-control service", result: yabaiDaemonResult))
-        items.append(capabilityForDaemon(key: "skhd-daemon", title: "skhd shortcut service", result: skhdDaemonResult))
-
-        items.append(
-            CapabilityState(
-                key: "yabai-query",
-                status: statusForQuery(result: yabaiQueryResult),
-                reasonCode: reasonForQuery(result: yabaiQueryResult),
-                message: messageForQuery(result: yabaiQueryResult),
-                remediationSteps: remediationForQuery(result: yabaiQueryResult)
+        let yabaiBinary = capabilityForToolBinary(key: "yabai-binary", title: "yabai", result: yabaiVersionResult)
+        items.append(yabaiQueryResult != nil || yabaiBinary.status == .available
+            ? yabaiBinary
+            : CapabilityState(
+                key: "yabai-binary",
+                status: .available,
+                message: "yabai is not installed. Only tiling needs it."
+            ))
+        if let yabaiQueryResult {
+            items.append(capabilityForDaemon(key: "yabai-daemon", title: "The tiling service (yabai)", result: yabaiDaemonResult))
+            items.append(
+                CapabilityState(
+                    key: "yabai-query",
+                    status: statusForQuery(result: yabaiQueryResult),
+                    message: messageForQuery(result: yabaiQueryResult)
+                )
             )
-        )
+        } else {
+            let running = yabaiDaemonResult.exitStatus == 0
+            for key in ["yabai-daemon", "yabai-query"] {
+                items.append(CapabilityState(
+                    key: key,
+                    status: .available,
+                    message: running ? "yabai is running." : "Off. yabai runs only while a desktop is tiled."
+                ))
+            }
+        }
 
         items.append(
             CapabilityState(
                 key: "mission-control-settings",
                 status: missionChecks.contains(where: { $0.status == .warning }) ? .degraded : .available,
-                reasonCode: missionChecks.contains(where: { $0.status == .warning }) ? "mission-control-misconfigured" : nil,
-                message: missionChecks.contains(where: { $0.status == .warning }) ? "One or more Mission Control settings may reduce yabai reliability." : "Mission Control checks look compatible (best effort).",
-                remediationSteps: missionChecks.filter { $0.status == .warning }.map { $0.message }
+                message: missionChecks.contains(where: { $0.status == .warning }) ? "One or more Mission Control settings may make desktops harder to follow." : "Mission Control checks look compatible (best effort)."
             )
         )
         return items
-    }
-
-    private func currentAccessibilityClientName() -> String {
-        if let displayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
-           !displayName.isEmpty {
-            return friendlyAppName(from: displayName)
-        }
-        if let bundleName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String,
-           !bundleName.isEmpty {
-            return friendlyAppName(from: bundleName)
-        }
-        return friendlyAppName(from: ProcessInfo.processInfo.processName)
-    }
-
-    private func friendlyAppName(from rawName: String) -> String {
-        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            return "TilePilot"
-        }
-        return trimmed
     }
 
     private func capabilityForToolBinary(key: String, title: String, result: CommandResult) -> CapabilityState {
@@ -326,9 +282,7 @@ final class DoctorService: @unchecked Sendable {
             return CapabilityState(
                 key: key,
                 status: .blocked,
-                reasonCode: "missing-binary",
-                message: "\(title) is not installed yet.",
-                remediationSteps: ["Use the packaged TilePilot app so it can install its local yabai/skhd components automatically."]
+                message: "\(title) is not installed yet."
             )
         }
 
@@ -336,18 +290,14 @@ final class DoctorService: @unchecked Sendable {
             return CapabilityState(
                 key: key,
                 status: .available,
-                reasonCode: nil,
-                message: "\(title) detected: \(version)",
-                remediationSteps: []
+                message: "\(title) detected: \(version)"
             )
         }
 
         return CapabilityState(
             key: key,
             status: .unknown,
-            reasonCode: "version-check-failed",
-            message: "Unable to determine the \(title) version.",
-            remediationSteps: ["Run System Recheck again after TilePilot finishes installing its local components."]
+            message: "Unable to determine the \(title) version."
         )
     }
 
@@ -356,17 +306,13 @@ final class DoctorService: @unchecked Sendable {
             return CapabilityState(
                 key: key,
                 status: .available,
-                reasonCode: nil,
-                message: "\(title) is running.",
-                remediationSteps: []
+                message: "\(title) is running."
             )
         }
         return CapabilityState(
             key: key,
             status: .degraded,
-            reasonCode: "daemon-not-running",
-            message: "\(title) is not running yet.",
-            remediationSteps: ["Start window control from Guided Setup.", "If macOS prompts for Accessibility, approve the exact yabai or skhd entry named in the prompt."]
+            message: "\(title) is not running yet."
         )
     }
 
@@ -377,28 +323,12 @@ final class DoctorService: @unchecked Sendable {
         return .unknown
     }
 
-    private func reasonForQuery(result: CommandResult) -> String? {
-        if result.isSuccess { return nil }
-        if result.stderr.localizedCaseInsensitiveContains("could not connect") { return "socket-connect-failed" }
-        if result.errorType == .launchFailure { return "yabai-missing" }
-        if result.errorType == .timeout { return "query-timeout" }
-        return "query-failed"
-    }
-
     private func messageForQuery(result: CommandResult) -> String {
-        if result.isSuccess { return "Basic yabai query command succeeded." }
+        if result.isSuccess { return "yabai is tiling and answering." }
         if result.stderr.localizedCaseInsensitiveContains("could not connect") {
-            return "TilePilot cannot connect to yabai yet. The window-control service may still be starting or macOS may be waiting for Accessibility approval."
+            return "TilePilot cannot connect to yabai yet. It may still be starting, or macOS may be waiting for you to allow it in Accessibility."
         }
-        return "TilePilot cannot query window state yet. Window control may still be starting or macOS may be waiting for a yabai Accessibility approval."
-    }
-
-    private func remediationForQuery(result: CommandResult) -> [String] {
-        if result.isSuccess { return [] }
-        if result.stderr.localizedCaseInsensitiveContains("could not connect") {
-            return ["Wait a few seconds, then recheck.", "If macOS shows a yabai Accessibility prompt, approve that exact entry and recheck."]
-        }
-        return ["Use Guided Setup only if the services are not running.", "If macOS shows a yabai Accessibility prompt, approve that exact entry and recheck."]
+        return "yabai isn't answering yet. It may still be starting, or macOS may be waiting for you to allow it in Accessibility."
     }
 
     private func missionControlCheckForMRUSpaces(_ result: CommandResult) -> MissionControlCheck {
@@ -427,7 +357,7 @@ final class DoctorService: @unchecked Sendable {
             expected: "0",
             actual: actual,
             status: .warning,
-            message: "Automatically rearrange Spaces appears enabled; yabai space indices may shift unexpectedly."
+            message: "Automatically rearrange Spaces appears enabled; desktop numbers may shift unexpectedly."
         )
     }
 
@@ -461,34 +391,14 @@ final class DoctorService: @unchecked Sendable {
         )
     }
 
-    private func buildCompatibilityWarnings(
-        systemProfile: SystemProfile,
-        missionChecks: [MissionControlCheck],
-        capabilities: [CapabilityState]
-    ) -> [String] {
-        var warnings: [String] = []
-        if missionChecks.contains(where: { $0.status == .warning }) {
-            warnings.append("Mission Control settings may reduce predictable space behavior.")
-        }
-        if capabilities.contains(where: { $0.key == "yabai-query" && $0.status != .available }) {
-            warnings.append("Live yabai state queries are not currently reliable.")
-        }
-        if systemProfile.yabaiVersion == nil {
-            warnings.append("yabai version could not be detected.")
-        }
-        return warnings
-    }
-
     private func deriveHealthBadge(capabilities: [CapabilityState], missionChecks: [MissionControlCheck]) -> HealthBadgeLevel {
-        let badgeRelevant = capabilities.filter { $0.key != "accessibility" }
-
-        if badgeRelevant.contains(where: { $0.status == .blocked }) {
+        if capabilities.contains(where: { $0.status == .blocked }) {
             return .blocked
         }
-        if badgeRelevant.contains(where: { $0.status == .degraded || $0.status == .unsupported }) {
+        if capabilities.contains(where: { $0.status == .degraded || $0.status == .unsupported }) {
             return .degraded
         }
-        if badgeRelevant.contains(where: { $0.status == .unknown }) || missionChecks.contains(where: { $0.status == .warning || $0.status == .unknown }) {
+        if capabilities.contains(where: { $0.status == .unknown }) || missionChecks.contains(where: { $0.status == .warning || $0.status == .unknown }) {
             return .warning
         }
         return .healthy
@@ -512,16 +422,6 @@ final class DoctorService: @unchecked Sendable {
             stderr: "",
             errorType: .none
         )
-    }
-
-    private func currentArchitecture() -> String {
-        #if arch(arm64)
-        return "arm64"
-        #elseif arch(x86_64)
-        return "x86_64"
-        #else
-        return "unknown"
-        #endif
     }
 
     private func makeCommandLogs(_ results: [CommandResult]) -> [CommandLogEntry] {

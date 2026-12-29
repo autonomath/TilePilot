@@ -66,30 +66,12 @@ final class MegamapCaptureService {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    func capture(display: DisplayState, desktopIndex: Int) throws -> MegamapCaptureRecord {
-        guard let screen = resolveScreenDescriptor(for: display) else {
-            throw NSError(
-                domain: "MegamapCaptureService",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Could not match display \(display.name) to a macOS screen."]
-            )
-        }
-        return try persist(capturedPayload(display: display, desktopIndex: desktopIndex, screen: screen))
-    }
-
     func capture(display: DisplayState, desktopIndex: Int, screen: ScreenDescriptor) throws -> MegamapCaptureRecord {
         try persist(capturedPayload(display: display, desktopIndex: desktopIndex, screen: screen))
     }
 
     func capturedPayload(display: DisplayState, desktopIndex: Int, screen: ScreenDescriptor) throws -> CapturedImagePayload {
-        let captureRect = captureRect(for: screen)
-        let cgImage: CGImage?
-        if let captureRect {
-            cgImage = CGDisplayCreateImage(screen.displayID, rect: captureRect)
-        } else {
-            cgImage = CGDisplayCreateImage(screen.displayID)
-        }
-        guard let cgImage else {
+        guard let cgImage = CGDisplayCreateImage(screen.displayID) else {
             throw NSError(
                 domain: "MegamapCaptureService",
                 code: 2,
@@ -100,9 +82,9 @@ final class MegamapCaptureService {
         return CapturedImagePayload(
             displayID: display.id,
             displayName: display.name,
-            displayAspectRatio: captureAspectRatio(for: screen, fallbackDisplay: display),
+            displayAspectRatio: max(display.frameW, 1) / max(display.frameH, 1),
             desktopIndex: desktopIndex,
-            capturedFrame: captureFrame(for: screen, fallbackDisplay: display),
+            capturedFrame: CGRect(x: display.frameX, y: display.frameY, width: display.frameW, height: display.frameH),
             capturedAt: Date(),
             cgImage: cgImage
         )
@@ -138,10 +120,6 @@ final class MegamapCaptureService {
         return resolved
     }
 
-    private func resolveScreenDescriptor(for display: DisplayState) -> ScreenDescriptor? {
-        bestScreenDescriptor(for: display, from: currentScreenDescriptors())
-    }
-
     private func currentScreenDescriptors() -> [ScreenDescriptor] {
         NSScreen.screens.compactMap { screen -> ScreenDescriptor? in
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
@@ -159,24 +137,6 @@ final class MegamapCaptureService {
                 visibleFrame: screen.visibleFrame
             )
         }
-    }
-
-    private func captureRect(for screen: ScreenDescriptor) -> CGRect? {
-        nil
-    }
-
-    private func captureAspectRatio(for screen: ScreenDescriptor, fallbackDisplay: DisplayState) -> Double {
-        let frame = captureFrame(for: screen, fallbackDisplay: fallbackDisplay)
-        return max(frame.width, 1) / max(frame.height, 1)
-    }
-
-    private func captureFrame(for screen: ScreenDescriptor, fallbackDisplay: DisplayState) -> CGRect {
-        return CGRect(
-            x: fallbackDisplay.frameX,
-            y: fallbackDisplay.frameY,
-            width: fallbackDisplay.frameW,
-            height: fallbackDisplay.frameH
-        )
     }
 
     private func bestScreenDescriptor(for display: DisplayState, from descriptors: [ScreenDescriptor]) -> ScreenDescriptor? {

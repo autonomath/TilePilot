@@ -15,28 +15,25 @@ extension AppModel {
         let missionControlChecks = doctorSnapshot?.missionControlChecks ?? []
 
         let yabaiBinarySetup = setupGuideItemsByID["yabai-binary"]
-        let skhdBinarySetup = setupGuideItemsByID["skhd-binary"]
         let yabaiServiceSetup = setupGuideItemsByID["helper-service-yabai"]
-        let skhdServiceSetup = setupGuideItemsByID["helper-service-skhd"]
         let startAtLogonSetup = setupGuideItemsByID["start-at-logon"]
         let accessibilitySetup = setupGuideItemsByID["accessibility-permission"]
         let bundledHelpersSetup = setupGuideItemsByID["bundled-helpers"]
 
+        // yabai counts only while something is tiled.
+        let tiles = tilingIsNeeded
+        let helperNames = helpersInUse.map(\.displayName).joined(separator: " and ")
         let helperInstallStatus = mergedGuideStatus([
             mappedGuideStatus(from: yabaiBinarySetup?.state),
-            mappedGuideStatus(from: skhdBinarySetup?.state),
             mappedGuideStatus(from: capabilityByKey["yabai-binary"]?.status),
-            mappedGuideStatus(from: capabilityByKey["skhd-binary"]?.status),
         ])
-        // Only claim TilePilot installed the helpers when its own copies are the ones running.
+        // Only claim TilePilot installed yabai when its own copy is the one running.
         let runsOnlyManagedHelpers = !helperBinaries.isEmpty && helperBinaries.allSatisfy(\.isManaged)
-        let externalHelperNotes = ManagedHelperKind.allCases.compactMap { externalHelperNote(for: $0) }
+        let externalHelperNotes = ManagedHelperKind.services.compactMap { externalHelperNote(for: $0) }
 
         let helperDaemonStatus = mergedGuideStatus([
             mappedGuideStatus(from: yabaiServiceSetup?.state),
-            mappedGuideStatus(from: skhdServiceSetup?.state),
             mappedGuideStatus(from: capabilityByKey["yabai-daemon"]?.status),
-            mappedGuideStatus(from: capabilityByKey["skhd-daemon"]?.status),
         ])
         let yabaiQueryStatus = mappedGuideStatus(from: capabilityByKey["yabai-query"]?.status)
         let helperServicesStatus = mergedGuideStatus([
@@ -51,7 +48,7 @@ extension AppModel {
             : nil
         // yabai quits at launch while Displays have separate Spaces is off.
         let separateSpacesLooksOff = missionControlChecks.contains { $0.key == "spans-displays" && $0.status == .warning }
-        let separateSpacesBlocksStart = windowControlNeedsStart
+        let separateSpacesBlocksStart = tiles && windowControlNeedsStart
             && (separateSpacesLooksOff || windowControlStartFailures.contains { $0.reason == .separateSpacesOff })
         let startSecondaryActions: [SystemCheckAction] = (separateSpacesBlocksStart ? [.openMissionControlSettings] : [])
             + [.openAccessibilitySettings, .recheck]
@@ -73,29 +70,44 @@ extension AppModel {
             missionControlStatus = .good
         }
 
-        return [
+        let steps = [
+            SetupGuideStep(
+                kind: .accessibility,
+                category: .essential,
+                title: "Allow TilePilot in Accessibility",
+                summary: accessibilityStatus == .good
+                    ? "TilePilot can see and move windows."
+                    : "TilePilot needs Accessibility access to see, move, and focus windows.",
+                whyItMatters: "Every window action goes through Accessibility, from templates to Work Sets. Without it, TilePilot can only show where windows are.",
+                whatToDo: "Click Request Accessibility Access, then Open System Settings in the macOS prompt, and turn on TilePilot.",
+                detail: accessibilityStatus == .good ? "Granted." : "Already on in the list? Turn it off and on again.",
+                verificationText: "TilePilot checks again when you come back.",
+                status: accessibilityStatus,
+                isBlocking: true,
+                isSkippable: true,
+                primaryAction: accessibilityStatus == .good ? nil : .requestAccessibilityAccess,
+                secondaryActions: accessibilityStatus == .good ? [] : [.openAccessibilitySettings, .recheck]
+            ),
             SetupGuideStep(
                 kind: .installHelpers,
                 category: .essential,
-                title: "Prepare Window Control",
+                title: "Prepare Tiling",
                 summary: helperInstallStatus != .good
-                    ? "TilePilot is still preparing the local components it uses for window control and shortcuts."
+                    ? "TilePilot is still preparing yabai, which tiles windows."
                     : (runsOnlyManagedHelpers
-                        ? "TilePilot has installed its local yabai/skhd components."
-                        : "TilePilot is using the yabai and skhd already installed on this Mac."),
-                whyItMatters: "TilePilot uses yabai to read and move windows/desktops. It uses skhd to listen for global keyboard shortcuts. Both run as local user services managed by TilePilot.",
+                        ? "TilePilot has installed its copy of yabai."
+                        : "TilePilot is using the yabai already installed on this Mac."),
+                whyItMatters: "yabai tiles windows. It runs under your user account, only while a desktop is tiled.",
                 whatToDo: bundledHelpersSetup == nil
                     ? "TilePilot is still checking this Mac. This takes a few seconds."
                     : (bundledHelpersSetup?.state == .installed
                         ? "TilePilot normally does this automatically on first launch. If this step stays incomplete, retry the component install."
-                        : "Use the packaged TilePilot app from /Applications. This build does not include the local yabai/skhd components."),
+                        : "Use the packaged TilePilot app from /Applications. This build does not include yabai."),
                 detail: firstNonEmptyGuideDetail([
                     externalHelperNotes.isEmpty ? nil : externalHelperNotes.map(\.detail).joined(separator: " "),
                     bundledHelpersSetup?.detail,
                     yabaiBinarySetup?.detail,
-                    skhdBinarySetup?.detail,
                     capabilityByKey["yabai-binary"]?.message,
-                    capabilityByKey["skhd-binary"]?.message,
                 ]),
                 verificationText: "TilePilot will recheck component installation automatically.",
                 status: helperInstallStatus,
@@ -107,53 +119,31 @@ extension AppModel {
             SetupGuideStep(
                 kind: .startHelperServices,
                 category: .essential,
-                title: helperServicesStatus == .good ? "Window Control Running" : (windowControlNeedsStart ? "Start Window Control" : "Confirm Window Control"),
+                title: helperServicesStatus == .good ? "Tiling Running" : (windowControlNeedsStart ? "Start Tiling" : "Confirm Tiling"),
                 summary: helperServicesStatus == .good
-                    ? "Window control and shortcut services are running."
+                    ? "Tiling is running."
                     : (startFailureAdvice?.problem ?? (windowControlNeedsStart
-                        ? "yabai and skhd are installed. Start them when you are ready; macOS will then ask you to allow them in Accessibility."
-                        : "yabai and skhd are running. TilePilot is waiting for yabai to answer window-state queries.")),
-                whyItMatters: "yabai is the window-control service. skhd is the shortcut listener. macOS may ask you to allow these entries in Accessibility because they need to observe and move windows.",
+                        ? "Everything is installed. Start when you are ready; macOS will then ask you to allow \(helperNames) in Accessibility."
+                        : "TilePilot is waiting for yabai to answer.")),
+                whyItMatters: "yabai needs its own Accessibility access to move the windows it tiles.",
                 whatToDo: startFailureAdvice?.fix ?? (windowControlNeedsStart
-                    ? "Click Start Window Control. macOS then shows two prompts in a row, one for yabai and one for skhd. Click Open System Settings on the first; either button is fine on the second because Settings is already open. Turn on yabai and skhd, then click Start Window Control again."
+                    ? "Click Start Tiling, then Open System Settings in the macOS prompt. Turn on \(helperNames), then click Start Tiling again."
                     : "Wait a few seconds. If macOS shows an Accessibility prompt for yabai, approve that exact entry, then use Recheck."),
                 detail: firstNonEmptyGuideDetail([
                     separateSpacesBlocksStart && startFailureAdvice == nil
                         ? "Displays have separate Spaces looks turned off. yabai will not start until it is on: turn it on in System Settings > Desktop & Dock > Mission Control, then log out and back in."
                         : nil,
-                    windowControlNeedsQueryConfirmation ? "The helper services are already running; TilePilot is only waiting for the yabai query check to pass." : nil,
+                    windowControlNeedsQueryConfirmation ? "yabai is already running; TilePilot is only waiting for its first answer." : nil,
                     helperServicesStatus == .good ? nil : "No Screen Recording permission is needed here. Screen Recording is only for optional MegaMap screenshots.",
                     yabaiServiceSetup?.detail,
-                    skhdServiceSetup?.detail,
-                    capabilityByKey["yabai-daemon"]?.message,
-                    capabilityByKey["skhd-daemon"]?.message,
                     capabilityByKey["yabai-query"]?.message,
                 ]),
-                verificationText: "TilePilot checks again a few seconds after each start and names the reason if yabai or skhd stops.",
+                verificationText: "TilePilot checks again a few seconds after each start and names the reason if \(helperNames) stops.",
                 status: helperServicesStatus,
                 isBlocking: true,
                 isSkippable: true,
                 primaryAction: helperServicesStatus == .good ? nil : (windowControlNeedsStart ? .startYabai : .recheck),
                 secondaryActions: helperServicesStatus == .good ? [] : startSecondaryActions
-            ),
-            SetupGuideStep(
-                kind: .accessibility,
-                category: .featureOptional,
-                title: "Accessibility Access (Optional)",
-                summary: accessibilityStatus == .good ? "TilePilot Accessibility access is already granted." : "Accessibility is optional during setup. Review it later only if macOS prompts, helper startup fails with a permission error, or focus fallbacks do not work.",
-                whyItMatters: "TilePilot can use Accessibility for bring-to-front/focus fallbacks. Core helper installation and startup should not wait on this unless macOS explicitly reports a permission failure.",
-                whatToDo: "Continue setup now. If macOS shows TilePilot, yabai, or skhd in Accessibility later, enable only the entries needed for the feature you are using.",
-                detail: firstNonEmptyGuideDetail([
-                    accessibilityStatus == .good ? nil : "Not required for MegaMap screenshots. Not required just to complete initial setup.",
-                    accessibilitySetup?.detail,
-                    capabilityByKey["accessibility"]?.message,
-                ]),
-                verificationText: "You can come back to this from System if a feature later needs it.",
-                status: accessibilityStatus == .good ? .good : .notice,
-                isBlocking: false,
-                isSkippable: true,
-                primaryAction: nil,
-                secondaryActions: accessibilityStatus == .good ? [] : [.requestAccessibilityAccess, .openAccessibilitySettings, .recheck]
             ),
             SetupGuideStep(
                 kind: .startAtLogon,
@@ -196,7 +186,7 @@ extension AppModel {
                 summary: missionControlStatus == .good
                     ? "Mission Control settings look compatible."
                     : (separateSpacesLooksOff
-                        ? "yabai needs Displays have separate Spaces turned on. The other Mission Control settings only affect desktop navigation."
+                        ? "Tiling needs Displays have separate Spaces turned on. The other Mission Control settings only affect desktop navigation."
                         : "Mission Control settings only affect desktop-navigation reliability. They are not required to finish setup."),
                 whyItMatters: "Desktop scrub and some desktop-navigation previews work best when desktop ordering and display grouping are predictable.",
                 whatToDo: missionControlWhatToDo(missionControlChecks),
@@ -209,6 +199,8 @@ extension AppModel {
                 secondaryActions: missionControlStatus == .good ? [] : [.openMissionControlKeyboardShortcuts, .recheck]
             ),
         ]
+        // Shortcuts need no setup, and yabai only matters once something is tiled.
+        return tiles ? steps : steps.filter { $0.kind != .installHelpers && $0.kind != .startHelperServices }
     }
 
     var incompleteSetupGuideSteps: [SetupGuideStep] {
@@ -353,12 +345,16 @@ extension AppModel {
         automaticSetupGuideRecheckTask = Task { [weak self] in
             guard let self else { return }
 
-            for delaySeconds in [2.0, 2.0, 3.0, 3.0] {
+            var waited = 0.0
+            // With many apps open, yabai can take longer than that to answer after it starts.
+            while waited < 10 || (waited < 60 && RunningYabai.processExists && !RunningYabai.isRunning) {
+                let delaySeconds = waited < 4 ? 2.0 : 3.0
                 do {
                     try await Task.sleep(for: .seconds(delaySeconds))
                 } catch {
                     return
                 }
+                waited += delaySeconds
 
                 guard self.hasIncompleteEssentialSetupGuideSteps else { break }
                 await self.refreshBootstrapSetup()

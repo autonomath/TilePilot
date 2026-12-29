@@ -22,10 +22,6 @@ func displayShortcutComboWords(from combo: String) -> String {
     parseShortcutComboDisplay(combo).words
 }
 
-var pinnedShortcutEntries: [ShortcutEntry] {
-    cachedPinnedShortcutEntries
-}
-
 func buildPinnedShortcutEntries(orderRank: [String: Int]) -> [ShortcutEntry] {
     var byKey: [String: ShortcutEntry] = [:]
     for entry in shortcutEntries {
@@ -41,25 +37,6 @@ func buildPinnedShortcutEntries(orderRank: [String: Int]) -> [ShortcutEntry] {
         if lhsFallback != rhsFallback { return lhsFallback < rhsFallback }
         return lhs.sourceLine < rhs.sourceLine
     }
-}
-
-var pinnedDirectionalGroups: [DirectionalShortcutGroup] {
-    let fallbackRank = Dictionary(uniqueKeysWithValues: pinnedDirectionalGroupIDs.enumerated().map { ($0.element, $0.offset) })
-    let orderRank = flatShortcutsOrderRankByID()
-    return pinnedDirectionalGroupIDs
-        .compactMap(DirectionalShortcutGroup.init(rawValue:))
-        .sorted { lhs, rhs in
-            let lhsOrder = orderRank[flatOrderID(for: lhs)] ?? Int.max
-            let rhsOrder = orderRank[flatOrderID(for: rhs)] ?? Int.max
-            if lhsOrder != rhsOrder { return lhsOrder < rhsOrder }
-            let lhsFallback = fallbackRank[lhs.rawValue] ?? Int.max
-            let rhsFallback = fallbackRank[rhs.rawValue] ?? Int.max
-            return lhsFallback < rhsFallback
-        }
-}
-
-var pinnedDirectionalGroupBindings: [(group: DirectionalShortcutGroup, bindings: [DirectionalShortcutBinding])] {
-    cachedPinnedDirectionalGroupBindings
 }
 
 func buildPinnedDirectionalGroupBindings(orderRank: [String: Int]) -> [(group: DirectionalShortcutGroup, bindings: [DirectionalShortcutBinding])] {
@@ -95,12 +72,7 @@ func buildPinnedShortcutContextItems(
     items.append(contentsOf: pinnedFeatureRows.map(PinnedShortcutContextItem.feature))
     items.append(contentsOf: pinnedDirectionalBindings.map { PinnedShortcutContextItem.directional(group: $0.group, bindings: $0.bindings) })
 
-    let nonFeaturePinnedShortcuts = pinnedEntries.filter { entry in
-        if featureControlRow(forShortcutEntry: entry)?.featureID != nil {
-            return false
-        }
-        return !(isScriptingAdditionDesktopShortcut(entry) && !canRunScriptingAdditionDesktopActions)
-    }
+    let nonFeaturePinnedShortcuts = pinnedEntries.filter { featureControlRow(forShortcutEntry: $0)?.featureID == nil }
     items.append(contentsOf: nonFeaturePinnedShortcuts.map(PinnedShortcutContextItem.shortcut))
 
     return items.sorted { lhs, rhs in
@@ -122,16 +94,7 @@ func isDirectionalGroupPinned(_ group: DirectionalShortcutGroup) -> Bool {
     pinnedDirectionalGroupIDs.contains(group.rawValue)
 }
 
-func isShortcutSelected(_ entry: ShortcutEntry) -> Bool {
-    selectedShortcutStableKey == entry.stableKey
-}
-
-func selectShortcut(_ entry: ShortcutEntry) {
-    selectedShortcutStableKey = entry.stableKey
-}
-
 func toggleShortcutPinned(_ entry: ShortcutEntry) {
-    selectShortcut(entry)
     if let featureID = featureDefinition(for: entry)?.id {
         toggleFeaturePinned(featureID)
         return
@@ -164,7 +127,6 @@ func toggleDirectionalGroupPinned(_ group: DirectionalShortcutGroup) {
 }
 
 func runShortcut(_ entry: ShortcutEntry) {
-    selectShortcut(entry)
     runShortcutCommand(entry.command, shortcutLabel: "\(entry.combo) - \(shortcutExplanation(entry))")
 }
 
@@ -175,7 +137,7 @@ func runPinnedShortcut(stableKey: String) {
         return
     }
     if let featureID = featureDefinition(for: entry)?.id {
-        runFeatureControl(featureID, source: .statusMenu)
+        runFeatureControl(featureID)
         return
     }
     runShortcut(entry)
@@ -193,6 +155,17 @@ func directionalShortcutBindings(for group: DirectionalShortcutGroup) -> [Direct
 }
 
 func parseShortcutComboDisplay(_ combo: String) -> (symbols: String, symbolsSpaced: String, words: String) {
+    let presses = combo.split(separator: ",").map { parseShortcutPressDisplay(String($0)) }
+    guard presses.count > 1 else { return parseShortcutPressDisplay(combo) }
+    let isTwice = presses.count == 2 && presses[0].symbols == presses[1].symbols
+    return (
+        presses.map(\.symbols).joined(separator: " "),
+        presses.map(\.symbolsSpaced).joined(separator: ", "),
+        isTwice ? "\(presses[0].words), twice" : presses.map(\.words).joined(separator: ", then ")
+    )
+}
+
+private func parseShortcutPressDisplay(_ combo: String) -> (symbols: String, symbolsSpaced: String, words: String) {
     let trimmed = combo.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return ("", "", combo) }
 
@@ -230,6 +203,9 @@ func parseShortcutComboDisplay(_ combo: String) -> (symbols: String, symbolsSpac
         case "fn":
             modifierWords.append("Fn")
             modifierSymbols.append("fn")
+        case "hyper":
+            modifierWords.append("Hyper")
+            modifierSymbols.append("⌃⌥⇧⌘")
         default:
             modifierWords.append(token)
             modifierSymbols.append(token)
@@ -260,6 +236,11 @@ private func displayKeyWord(lower: String, original: String) -> String {
     case "down": return "Down Arrow"
     case "grave", "backtick": return "` / ~"
     case "0x32": return "` / ~"
+    case "mouse1": return "Left Click"
+    case "mouse2": return "Right Click"
+    case "mouse3": return "Middle Click"
+    case "mouse4": return "Mouse Button 4 (Back)"
+    case "mouse5": return "Mouse Button 5 (Forward)"
     default:
         if original.count == 1 { return original.uppercased() }
         return original
@@ -278,6 +259,11 @@ private func displayKeySymbol(lower: String, original: String) -> String {
     case "down": return "↓"
     case "grave", "backtick": return "~"
     case "0x32": return "~"
+    case "mouse1": return "Left Click"
+    case "mouse2": return "Right Click"
+    case "mouse3": return "Middle Click"
+    case "mouse4": return "Button 4"
+    case "mouse5": return "Button 5"
     default:
         if original.count == 1 { return original.uppercased() }
         return original

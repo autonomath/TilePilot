@@ -69,7 +69,7 @@ extension AppModel {
             ?? screens[0].frame.maxY
 
         if let uuid = display.uuid?.uppercased(),
-           let screen = screens.first(where: { workAreaScreenUUID($0) == uuid }) {
+           let screen = screens.first(where: { Self.workAreaScreenUUID($0) == uuid }) {
             return WorkAreaGeometry.topLeftRect(fromAppKit: screen.visibleFrame, primaryScreenMaxY: primaryMaxY)
         }
 
@@ -89,7 +89,7 @@ extension AppModel {
         return bestFrame
     }
 
-    private func workAreaScreenUUID(_ screen: NSScreen) -> String? {
+    static func workAreaScreenUUID(_ screen: NSScreen) -> String? {
         guard let displayID = screen.displayID,
               let uuid = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue() else {
             return nil
@@ -189,6 +189,18 @@ extension AppModel {
         }
     }
 
+    func setWorkAreaBackgroundEnabled(_ enabled: Bool, for display: DisplayState) {
+        let index = ensureWorkAreaConfigurationIndex(for: display, enabledIfNew: false)
+        workAreas[index].backgroundEnabled = enabled
+        persistWorkAreas()
+    }
+
+    func setWorkAreaBackgroundColor(_ color: OverlayAccentColor, for display: DisplayState) {
+        let index = ensureWorkAreaConfigurationIndex(for: display, enabledIfNew: false)
+        workAreas[index].backgroundColor = color
+        persistWorkAreas()
+    }
+
     func setWorkAreaContainmentEnabled(_ enabled: Bool, for display: DisplayState) {
         let index = ensureWorkAreaConfigurationIndex(for: display, enabledIfNew: false)
         workAreas[index].containmentEnabled = enabled
@@ -269,13 +281,13 @@ extension AppModel {
     // MARK: - Runtime
 
     func applyWorkAreaRuntimeIfNeeded(using snapshot: LiveStateSnapshot) async {
-        let previousSource = workAreaLastSnapshotSource
-        workAreaLastSnapshotSource = snapshot.source
+        let tilingWasLive = workAreaTilingWasLive
+        workAreaTilingWasLive = snapshot.tilingIsLive
         workAreaContainmentCoordinator.updateMouseMonitor(on: self, needed: hasActiveWorkAreaContainment)
         updateSystemBar(using: snapshot)
-        guard snapshot.source == .yabai, !snapshot.degraded else { return }
-        if let previousSource, previousSource != .yabai {
-            // yabai came back (often after a restart), which drops per-desktop padding.
+        guard snapshot.source == .live, !snapshot.degraded else { return }
+        if tilingWasLive != snapshot.tilingIsLive {
+            // yabai keeps per-desktop padding only while it runs.
             invalidateWorkAreaPaddingCache()
         }
         await applyWorkAreaPaddingIfNeeded(using: snapshot)
@@ -297,7 +309,8 @@ extension AppModel {
 
     func applyWorkAreaPaddingIfNeeded(using snapshot: LiveStateSnapshot) async {
         guard !workAreaPaddingApplyInProgress else { return }
-        guard snapshot.source == .yabai, !snapshot.degraded, canRunYabaiRuntimeCommands else { return }
+        // Padding is how yabai keeps tiles inside the area. Floating windows are moved back instead.
+        guard snapshot.tilingIsLive else { return }
         workAreaPaddingApplyInProgress = true
         defer { workAreaPaddingApplyInProgress = false }
 
@@ -422,65 +435,10 @@ extension AppModel {
     /// Moves and resizes a window, then reads back its real frame. Returns true when the window
     /// ends up inside `acceptableArea`.
     func moveWindowForWorkArea(_ window: WindowState, to frame: CGRect, acceptableArea: CGRect) async -> Bool {
-        let target = frame.integral
-        var commandsSucceeded = false
-        if window.isRuntimeManageable {
-            var resizeOK = true
-            // The snapshot frame can lag behind the real window, so always send the size.
-            if window.canResize {
-                let resize = await doctorService.runSupportCommand(
-                    yabaiCommand(
-                        ["-m", "window", String(window.id), "--resize", "abs:\(Int(target.width)):\(Int(target.height))"],
-                        timeout: 1.5
-                    )
-                )
-                appendCommandLog(from: resize)
-                resizeOK = resize.isSuccess
-            }
-            let move = await doctorService.runSupportCommand(
-                yabaiCommand(
-                    ["-m", "window", String(window.id), "--move", "abs:\(Int(target.minX)):\(Int(target.minY))"],
-                    timeout: 1.5
-                )
-            )
-            appendCommandLog(from: move)
-            commandsSucceeded = resizeOK && move.isSuccess
-        }
-
-        if commandsSucceeded,
-           let actual = await queryWorkAreaWindowFrame(windowID: window.id),
-           WorkAreaGeometry.isContained(actual, in: acceptableArea) {
-            return true
-        }
-
-        let accessibilityOK = await setWindowFrameUsingAccessibility(window: window, frame: target)
-        if let actual = await queryWorkAreaWindowFrame(windowID: window.id) {
-            return WorkAreaGeometry.isContained(actual, in: acceptableArea)
-        }
-        return accessibilityOK
-    }
-
-    func queryWorkAreaWindowFrame(windowID: Int) async -> CGRect? {
+        let placed = await placeWindow(window, at: frame.integral)
         try? await Task.sleep(for: .milliseconds(60))
-        // The window server always knows where a window is; yabai's frame goes stale for windows
-        // it has lost track of.
-        if let bounds = Self.windowServerBounds(windowID: windowID) {
-            return bounds
-        }
-        let result = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "query", "--windows", "--window", String(windowID)], timeout: 1.0)
-        )
-        guard result.isSuccess,
-              let data = result.stdout.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let frame = object["frame"] as? [String: Any],
-              let x = (frame["x"] as? NSNumber)?.doubleValue,
-              let y = (frame["y"] as? NSNumber)?.doubleValue,
-              let w = (frame["w"] as? NSNumber)?.doubleValue,
-              let h = (frame["h"] as? NSNumber)?.doubleValue else {
-            return nil
-        }
-        return CGRect(x: x, y: y, width: w, height: h)
+        guard let actual = Self.windowServerBounds(windowID: window.id) else { return placed }
+        return WorkAreaGeometry.isContained(actual, in: acceptableArea)
     }
 
     /// The real frames of windows TilePilot is about to move, read through Accessibility off the
@@ -495,8 +453,8 @@ extension AppModel {
 
     /// True when the window server is showing windows somewhere other than where they are, as in
     /// Mission Control, App Exposé, or Show Desktop (and their animations). Compares snapshot
-    /// frames, which come from the window server, with `knownRealFrames` and with yabai's frames
-    /// (from Accessibility) for a few more windows it tracks.
+    /// frames, which come from the window server, with `knownRealFrames` and the Accessibility
+    /// frames of a few more windows.
     func workAreaWindowServerFramesLookTransformed(
         snapshot: LiveStateSnapshot,
         visibleSpaces: Set<Int>,
@@ -515,22 +473,8 @@ extension AppModel {
                     $0.frameW > 50 && $0.frameH > 50
             }
             .prefix(max(0, 3 - samples.count))
-        for window in extra {
-            let result = await doctorService.runSupportCommand(
-                yabaiCommand(["-m", "query", "--windows", "--window", String(window.id)], timeout: 1.0)
-            )
-            guard result.isSuccess,
-                  let data = result.stdout.data(using: .utf8),
-                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let frame = object["frame"] as? [String: Any],
-                  let x = (frame["x"] as? NSNumber)?.doubleValue,
-                  let y = (frame["y"] as? NSNumber)?.doubleValue,
-                  let w = (frame["w"] as? NSNumber)?.doubleValue,
-                  let h = (frame["h"] as? NSNumber)?.doubleValue else {
-                continue
-            }
-            samples.append((snapshotFrame(window), CGRect(x: x, y: y, width: w, height: h)))
-        }
+        let extraFrames = await workAreaAccessibilityFrames(for: Array(extra))
+        samples += extra.compactMap { window in extraFrames[window.id].map { (snapshotFrame(window), $0) } }
         return WorkAreaGeometry.windowServerLooksTransformed(samples)
     }
 
@@ -599,12 +543,12 @@ extension AppModel {
 
     // MARK: - Fill Work Area
 
-    /// Resizes the focused floating window to the Work Area (or the visible screen when its display
-    /// has none). Returns a user-facing message and whether it describes a failure.
-    func fillFocusedWindowToWorkArea() async -> (message: String, isError: Bool) {
+    /// Resizes a floating window, the focused one unless named, to the Work Area (or the visible screen
+    /// when its display has none). Returns a user-facing message and whether it describes a failure.
+    func fillWorkArea(windowID: Int? = nil) async -> (message: String, isError: Bool) {
         await refreshLiveState()
-        guard let snapshot = workAreaSnapshot, snapshot.source == .yabai,
-              let window = snapshot.windows.first(where: \.focused) else {
+        guard let snapshot = workAreaSnapshot, snapshot.source == .live,
+              let window = snapshot.windows.first(where: { windowID == nil ? $0.focused : $0.id == windowID }) else {
             return ("No focused window to fill.", true)
         }
         if window.isNativeFullscreen {
@@ -615,7 +559,7 @@ extension AppModel {
             return ("Tiled windows already fill the Work Area; float it first.", true)
         }
         guard let display = snapshot.displays.first(where: { $0.id == window.display }) else {
-            return ("The focused window's display is unavailable.", true)
+            return ("The window's display is unavailable.", true)
         }
         let workArea = resolvedWorkArea(for: display)
         let target = workArea.map(WorkAreaGeometry.fillFrame)

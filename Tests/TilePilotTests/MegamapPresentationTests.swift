@@ -34,7 +34,7 @@ final class MegamapPresentationTests: XCTestCase {
         XCTAssertEqual(NSApp.windows.filter { $0.title == "MegaMap" && $0.isVisible }.count, 1)
     }
 
-    private func snapshot(source: StateSourceQuality = .yabai, degraded: Bool = false) -> LiveStateSnapshot {
+    private func snapshot(source: StateSourceQuality = .live, degraded: Bool = false) -> LiveStateSnapshot {
         LiveStateSnapshot(
             displays: [1, 2].map {
                 DisplayState(id: $0, name: "Display \($0)", frameX: 0, frameY: 0, frameW: 1440, frameH: 900,
@@ -50,10 +50,6 @@ final class MegamapPresentationTests: XCTestCase {
             lastUpdatedAt: .distantPast,
             degraded: degraded,
             degradedReason: degraded ? "Desktop query failed" : nil,
-            yabaiWindowTotal: 0,
-            fallbackWindowTotal: 0,
-            consecutiveMismatchSamples: 0,
-            consecutiveHealthySamples: 0,
             lastErrorMessage: nil
         )
     }

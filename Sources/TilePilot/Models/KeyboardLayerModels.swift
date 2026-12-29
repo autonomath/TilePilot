@@ -194,9 +194,9 @@ enum KeyboardLayerTrigger: String, Codable, CaseIterable, Identifiable, Sendable
     /// Tapping Caps Lock toggles Caps Lock; the other triggers type themselves.
     var tapsCapsLock: Bool { self == .capsLock }
 
-    /// The same key alone in skhd syntax, for spotting skhd bindings that compete for it. skhd
-    /// can't bind mouse buttons.
-    var skhdCombo: String? {
+    /// The same key alone as skhdrc writes it, for spotting shortcuts that compete for it. The right
+    /// mouse button can't be a shortcut.
+    var shortcutCombo: String? {
         switch self {
         case .tab: return "tab"
         case .capsLock: return "f18"

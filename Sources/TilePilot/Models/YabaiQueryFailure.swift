@@ -4,10 +4,9 @@ enum YabaiQueryFailure {
     static func summary(
         windows: CommandResult,
         spaces: CommandResult,
-        displays: CommandResult,
         timeout: TimeInterval
     ) -> String? {
-        let failures = [("--windows", windows), ("--spaces", spaces), ("--displays", displays)]
+        let failures = [("--windows", windows), ("--spaces", spaces)]
             .filter { !$0.1.isSuccess }
         guard !failures.isEmpty else { return nil }
 
@@ -26,7 +25,7 @@ enum YabaiQueryFailure {
             }
             if stderr.contains("could not connect") || stderr.contains("message socket")
                 || stderr.contains("failed to connect to socket") || stderr.contains("socket unavailable") {
-                return "\(command): socket unavailable. Start window control from Guided Setup."
+                return "\(command): socket unavailable. Start yabai from System."
             }
             if result.errorType == .launchFailure || stderr.contains("no such file or directory")
                 || stderr.contains("not found") {

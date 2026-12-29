@@ -71,6 +71,55 @@ final class TemplateModelsTests: XCTestCase {
         XCTAssertTrue(templates.allSatisfy { !$0.slots.isEmpty })
     }
 
+    func testStarterLayoutsCoverTheirCanvasWithoutGapsOrOverlaps() {
+        let templates = ReleaseDefaultsService().currentProfile().userState.windowLayoutTemplates
+        for template in templates {
+            // The 6 + 2 foreground pair and the scratchpad intentionally sit over the layout.
+            let base = template.slots.filter { $0.zIndex < 4 }
+            let area = base.reduce(0.0) { $0 + $1.normalizedWidth * $1.normalizedHeight }
+            XCTAssertEqual(area, 1, accuracy: 1e-10, template.name)
+            for bounds in [
+                CGRect(x: 0, y: 0, width: 3840, height: 2160),
+                CGRect(x: 0, y: 0, width: 1285, height: 982),
+                CGRect(x: -1131, y: -1897, width: 2561, height: 1441),
+                CGRect(x: 179, y: 99, width: 1512, height: 982)
+            ] {
+                let frames = base.map { slot in
+                    RecentWindowTemplatePlanner.absoluteFrame(
+                        for: slot, sourceAspectRatio: template.displayShapeKey.aspectRatio, displayFrame: bounds
+                    )
+                }
+                let canvas = frames.reduce(CGRect.null) { $0.union($1) }
+                XCTAssertEqual(frames.reduce(0) { $0 + $1.width * $1.height }, canvas.width * canvas.height, template.name)
+                for (index, frame) in frames.enumerated() {
+                    XCTAssertTrue(bounds.contains(frame), template.name)
+                    for other in frames.dropFirst(index + 1) {
+                        XCTAssertTrue(frame.intersection(other).isEmpty, template.name)
+                    }
+                }
+            }
+        }
+    }
+
+    func testSixPlusTwoForegroundWindowsMeetInTheMiddle() {
+        let templates = ReleaseDefaultsService().currentProfile().userState.windowLayoutTemplates
+        let pairs = templates.filter { $0.name.hasPrefix("6 + 2") }
+        XCTAssertEqual(pairs.count, 2)
+        for template in pairs {
+            let front = template.slots.filter { $0.zIndex >= 4 }
+            XCTAssertEqual(front.map(\.zIndex), [4, 5])
+            XCTAssertEqual(front.first?.normalizedRect.maxX, 0.5)
+            XCTAssertEqual(front.last?.normalizedRect.minX, 0.5)
+            let frames = front.map {
+                RecentWindowTemplatePlanner.absoluteFrame(
+                    for: $0, sourceAspectRatio: template.displayShapeKey.aspectRatio,
+                    displayFrame: CGRect(x: 0, y: 0, width: 1921, height: 1050)
+                )
+            }
+            XCTAssertEqual(frames.first?.maxX, frames.last?.minX)
+        }
+    }
+
     func testNormalizedTemplateSlotZOrderPreservingOrderKeepsCanvasSequence() {
         let a = WindowLayoutSlot(normalizedX: 0.05, normalizedY: 0.05, normalizedWidth: 0.2, normalizedHeight: 0.2, zIndex: 0)
         let b = WindowLayoutSlot(normalizedX: 0.35, normalizedY: 0.05, normalizedWidth: 0.2, normalizedHeight: 0.2, zIndex: 1)

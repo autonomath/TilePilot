@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import CoreGraphics
+import QuartzCore
 import SwiftUI
 
 @MainActor
@@ -69,6 +70,9 @@ final class WindowBadgeOverlayController {
         }
         windowEvents.onWindowClose = { [weak self] windowID in
             self?.windowClosed(windowID)
+        }
+        WindowOrderObserver.shared.onWindowReordered = { [weak self] windowID in
+            self?.windowReordered(windowID)
         }
         bind()
     }
@@ -263,13 +267,24 @@ final class WindowBadgeOverlayController {
         } else {
             closeAllPanels(from: &outlinePanels)
         }
+        WindowOrderObserver.shared.watch(windowIDs: targetIDs)
+    }
+
+    private func windowReordered(_ windowID: Int) {
+        guard let panel = outlinePanels[windowID], panel.isVisible,
+              let id = CGWindowID(exactly: windowID),
+              let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]],
+              windows.first?[kCGWindowIsOnscreen as String] as? Bool == true else { return }
+        // The notification can precede the visible stack change, so restore the relative order directly.
+        panel.order(.above, relativeTo: windowID)
+        CATransaction.flush()
     }
 
     private func makeSignature(from badges: [WindowBadgeState]) -> OverlayUpdateSignature {
         let policy = model.overlayRefreshPolicy
         let now = Date()
         closedWindows = closedWindows.filter { now.timeIntervalSince($0.value) < Self.closedWindowIgnoreSeconds }
-        let badges = closedWindows.isEmpty ? badges : badges.filter { closedWindows[$0.windowID] == nil }
+        let badges = badges.filter { closedWindows[$0.windowID] == nil && !model.soloWindow.covers($0) }
         return OverlayUpdateSignature(
             showBadges: model.showWindowBadgeOverlay,
             showOutlines: model.showWindowOutlineOverlay,

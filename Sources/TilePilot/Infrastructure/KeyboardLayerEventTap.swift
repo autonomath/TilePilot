@@ -324,7 +324,7 @@ final class KeyboardLayerEventTap: @unchecked Sendable {
                 let key = KeyboardLayerKey(keyCode: chord.keyCode, modifiers: chord.modifiers, keyLabel: "")
                 runOnMain(.sendShortcut(key), aimsAtPointer: !isRepeat)
             case .send(let chord):
-                // Posted at the HID level, shortcuts reach skhd, Raycast, and every other tap.
+                // Posted at the HID level, shortcuts reach TilePilot's own tap, Raycast, and every other one.
                 for event in shortcutEvents(for: chord) { event.post(tap: .cghidEventTap) }
             case .run(let action):
                 runOnMain(action, aimsAtPointer: aimsAtPointer)
@@ -379,7 +379,7 @@ final class KeyboardLayerEventTap: @unchecked Sendable {
     }
 
     /// Real arrow, navigation, and function key presses carry these flags, and some apps check them.
-    private static func implicitFlags(for keyCode: UInt16) -> CGEventFlags {
+    static func implicitFlags(for keyCode: UInt16) -> CGEventFlags {
         if (123...126).contains(keyCode) { return [.maskSecondaryFn, .maskNumericPad] }
         if functionAndNavigationKeyCodes.contains(keyCode) { return .maskSecondaryFn }
         return []

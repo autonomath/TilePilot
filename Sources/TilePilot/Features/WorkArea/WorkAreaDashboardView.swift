@@ -16,8 +16,11 @@ struct WorkAreaDashboardView: View {
                             // The area itself is simple to pick, so it gets a compact column and
                             // the settings sit beside it.
                             HStack(alignment: .top, spacing: 16) {
-                                editorCard(display: display)
-                                    .frame(width: Self.editorColumnWidth)
+                                VStack(alignment: .leading, spacing: 16) {
+                                    editorCard(display: display)
+                                    backgroundCard(display: display)
+                                }
+                                .frame(width: Self.editorColumnWidth)
                                 VStack(alignment: .leading, spacing: 16) {
                                     systemBarCard(display: display)
                                     behaviorCard(display: display)
@@ -70,7 +73,7 @@ struct WorkAreaDashboardView: View {
 
     private var unavailableCard: some View {
         GroupBox {
-            Text("Can't read the displays right now. Start yabai, then come back.")
+            Text("Can't read the displays right now. Come back in a moment.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -143,6 +146,7 @@ struct WorkAreaDashboardView: View {
                     reservedRects: reservedRects(for: display),
                     windowRects: windowRects(for: display),
                     systemBarRect: systemBarPreviewRect(for: display),
+                    backgroundColor: configuration?.activeBackgroundColor?.swiftUIColor,
                     isEnabled: configuration?.enabled ?? false,
                     lockAspectRatio: lockAspectRatio,
                     onChange: { model.setWorkAreaNormalizedRect($0, for: display, debounce: true) },
@@ -290,6 +294,39 @@ struct WorkAreaDashboardView: View {
                     displayFrame: displayFrame
                 )
             }
+    }
+
+    private func backgroundCard(display: DisplayState) -> some View {
+        let configuration = model.workAreaConfiguration(for: display)
+        let enabled = configuration?.backgroundEnabled == true
+        return GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Toggle("Hide desktop", isOn: Binding(
+                        get: { enabled },
+                        set: { model.setWorkAreaBackgroundEnabled($0, for: display) }
+                    ))
+                    .toggleStyle(.switch)
+                    Spacer()
+                    ColorPicker("Color", selection: Binding(
+                        get: { (configuration?.backgroundColor ?? .workAreaBackgroundDefault).swiftUIColor },
+                        set: { color in
+                            if let converted = OverlayAccentColor.from(swiftUIColor: color) {
+                                model.setWorkAreaBackgroundColor(converted, for: display)
+                            }
+                        }
+                    ), supportsOpacity: false)
+                    .disabled(!enabled)
+                }
+                if enabled && configuration?.enabled != true {
+                    Text("The background appears when this Work Area is on.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } label: {
+            Label("Background", systemImage: "rectangle.fill")
+        }
     }
 
     // MARK: - Behavior
@@ -507,6 +544,7 @@ private struct WorkAreaCanvas: View {
     let reservedRects: [CGRect]
     let windowRects: [CGRect]
     let systemBarRect: CGRect?
+    let backgroundColor: Color?
     let isEnabled: Bool
     let lockAspectRatio: Bool
     let onChange: (CGRect) -> Void
@@ -532,7 +570,7 @@ private struct WorkAreaCanvas: View {
 
             ZStack(alignment: .topLeading) {
                 Rectangle()
-                    .fill(Color(nsColor: .windowBackgroundColor))
+                    .fill(backgroundColor ?? Color(nsColor: .windowBackgroundColor))
 
                 ForEach(Array(reservedRects.enumerated()), id: \.offset) { _, reserved in
                     let frame = scaled(reserved, to: size)

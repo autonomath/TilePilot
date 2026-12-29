@@ -4,43 +4,8 @@ import Foundation
 
 @MainActor
 extension AppModel {
-    private var helperService: ManagedHelperService {
+    var helperService: ManagedHelperService {
         ManagedHelperService.shared
-    }
-
-    func exportDiagnostics() {
-        guard let snapshot = doctorSnapshot else {
-            lastErrorMessage = "Run System Recheck before exporting diagnostics."
-            return
-        }
-
-        let report = DiagnosticsReport(
-            generatedAt: Date(),
-            systemProfile: snapshot.systemProfile,
-            health: snapshot,
-            capabilities: snapshot.capabilities,
-            recentCommands: Array(commandLogs.prefix(50))
-        )
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-
-        do {
-            let data = try encoder.encode(report)
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withDashSeparatorInDate, .withColonSeparatorInTime]
-            let stamp = formatter.string(from: Date()).replacingOccurrences(of: ":", with: "-")
-            let url = FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Desktop")
-                .appendingPathComponent("tilepilot-diagnostics-\(stamp).json")
-            try data.write(to: url, options: .atomic)
-            lastExportURL = url
-            lastErrorMessage = nil
-            lastActionMessage = "Diagnostics exported to \(url.lastPathComponent)"
-        } catch {
-            lastErrorMessage = "Diagnostics export failed: \(error.localizedDescription)"
-        }
     }
 
     func installManagedHelpers() {
@@ -52,7 +17,7 @@ extension AppModel {
                 await MainActor.run {
                     self.helperMigrationPrompt = HelperMigrationPromptState(installs: existingInstalls)
                     self.lastErrorMessage = nil
-                    self.lastActionMessage = "TilePilot found an existing yabai/skhd install. Choose whether to keep it or replace it."
+                    self.lastActionMessage = "TilePilot found tools you already use. Choose whether to keep or replace them."
                 }
                 return
             }
@@ -68,13 +33,16 @@ extension AppModel {
 
         hasAttemptedAutomaticManagedHelperInstall = true
         isLaunchingSetupInstaller = true
-        lastActionMessage = "Installing TilePilot window-control components..."
+        lastActionMessage = "Installing TilePilot's components..."
         lastErrorMessage = nil
 
-        // Never auto-start services on a fresh install: starting yabai/skhd fires the
+        // Never auto-start services on a fresh install: starting a helper fires the
         // macOS Accessibility prompt, which must wait for an explicit user start.
         let allowAutomaticStart = HelperStartConsentPolicy.allowsAutomaticStart()
-        let installResult = await helperService.installBundledHelpers(startServicesAfterInstall: allowAutomaticStart)
+        let installResult = await helperService.installBundledHelpers(
+            startServicesAfterInstall: allowAutomaticStart,
+            helpersInUse: helpersInUse
+        )
 
         isLaunchingSetupInstaller = false
         applyManagedHelperOperationResult(installResult)
@@ -96,11 +64,11 @@ extension AppModel {
 
         hasAttemptedAutomaticManagedHelperServiceStart = true
         isLaunchingSetupInstaller = true
-        lastActionMessage = "Starting TilePilot window-control services..."
+        lastActionMessage = "Starting tiling..."
         lastErrorMessage = nil
 
         let errorLogMarks = helperService.helperErrorLogMarks()
-        let startResult = await helperService.startStoppedManagedServices()
+        let startResult = await helperService.startStoppedManagedServices(helpersInUse)
 
         isLaunchingSetupInstaller = false
         applyManagedHelperOperationResult(startResult)
@@ -122,7 +90,8 @@ extension AppModel {
             hasAttemptedAutomaticManagedHelperServiceStart = true
         }
         guard let result = await helperService.repairPromptLoopingLaunchAgentsIfNeeded(
-            allowServiceStart: allowServiceStart
+            allowServiceStart: allowServiceStart,
+            helpersInUse: helpersInUse
         ) else {
             return
         }
@@ -132,7 +101,7 @@ extension AppModel {
     func keepExistingHelperInstall() {
         helperMigrationPrompt = nil
         lastErrorMessage = nil
-        lastActionMessage = "Keeping the existing yabai/skhd install. TilePilot will use the external binaries."
+        lastActionMessage = "TilePilot leaves the tools you already use alone."
         Task { [weak self] in
             await self?.refreshBootstrapSetup()
             await self?.refreshDoctor()
@@ -161,9 +130,10 @@ extension AppModel {
         }
 
         let result = replacingExternalInstall
-            ? await self.helperService.installBundledHelpersReplacingExternalServices()
+            ? await self.helperService.installBundledHelpersReplacingExternalServices(helpersInUse: helpersInUse)
             : await self.helperService.installBundledHelpers(
-                startServicesAfterInstall: HelperStartConsentPolicy.allowsAutomaticStart()
+                startServicesAfterInstall: HelperStartConsentPolicy.allowsAutomaticStart(),
+                helpersInUse: helpersInUse
             )
 
         await MainActor.run {
@@ -183,13 +153,10 @@ extension AppModel {
         let itemsByID = Dictionary(uniqueKeysWithValues: result.snapshot.items.map { ($0.id, $0) })
         guard itemsByID["bundled-helpers"]?.state == .installed else { return false }
 
-        let missingRequiredBinary = ["yabai-binary", "skhd-binary"].contains { id in
-            itemsByID[id]?.state != .installed
-        }
-        guard missingRequiredBinary else { return false }
+        guard itemsByID["yabai-binary"]?.state != .installed else { return false }
 
         // Do not replace external setups here. The bootstrap check already treats a usable
-        // external yabai/skhd binary as installed, so this only covers true first-run absence.
+        // external yabai as installed, so this only covers true first-run absence.
         return !helperService.hasManagedHelperInstall()
     }
 
@@ -207,8 +174,7 @@ extension AppModel {
     }
 
     /// Runs what waited for an unlock: an automatic helper start or upgrade, and automatic Guided
-    /// Setup. It also starts a skhd that quit because loginwindow held Secure Keyboard Entry on the
-    /// lock screen, since launchd won't start it again.
+    /// Setup.
     func observeUnlockForWindowControl() {
         guard windowControlUnlockObserver == nil else { return }
         windowControlUnlockObserver = DistributedNotificationCenter.default().addObserver(
@@ -225,7 +191,7 @@ extension AppModel {
     private func resumeWindowControlAfterUnlock() {
         windowControlUnlockTask?.cancel()
         windowControlUnlockTask = Task { [weak self] in
-            // loginwindow can keep Secure Keyboard Entry on for a moment after the unlock.
+            // The session can still read as locked for a moment after the unlock.
             var waitedSeconds = 0
             while LoginSession.blocksHelperStart, waitedSeconds < 10 {
                 try? await Task.sleep(for: .seconds(1))
@@ -233,15 +199,6 @@ extension AppModel {
             }
             guard let self, !Task.isCancelled else { return }
 
-            let skhdErrorLog = self.helperService.helperErrorLogText(for: .skhd, since: nil)
-            if case .secureKeyboardEntry = HelperStartFailureDiagnosis.failure(for: .skhd, errorLog: skhdErrorLog)?.reason,
-               !LoginSession.blocksHelperStart,
-               HelperStartConsentPolicy.allowsAutomaticStart(),
-               self.helperService.hasManagedHelperInstall() {
-                // Only skhd: restarting yabai would rebuild tiled layouts for no reason.
-                let result = await self.helperService.startManagedServiceIfStopped(.skhd)
-                self.appendCommandLog(from: result)
-            }
             await self.refreshBootstrapSetup()
             await self.refreshDoctor()
         }
@@ -251,12 +208,6 @@ extension AppModel {
         acknowledgeInitialStatusIfNeeded()
         lastErrorMessage = "This desktop-control repair flow is not supported by TilePilot."
         lastActionMessage = nil
-    }
-
-    func openSystemSettings() {
-        openURLCandidates([
-            "x-apple.systempreferences:",
-        ])
     }
 
     func openAccessibilitySettings() {
@@ -363,6 +314,8 @@ extension AppModel {
         }
     }
 
+    var startsAtLogon: Bool { FileManager.default.fileExists(atPath: startAtLogonLaunchAgentURL().path) }
+
     func updateStartAtLogonLaunchAgentIfNeeded() {
         // Keep the login item pointing at the installed copy while a disk-image copy runs.
         guard !isRunningFromTemporaryAppLocation else { return }
@@ -377,117 +330,42 @@ extension AppModel {
     }
 
     func restartYabaiBestEffort() {
-        HelperStartConsentPolicy.recordUserInitiatedStart()
-        if helperService.hasManagedHelperInstall() {
-            if managedHelperInstallState?.launchAgentsInstalled != true {
-                startHelperServicesBestEffort()
-                return
-            }
+        guard tilingIsNeeded else {
+            lastActionMessage = "yabai is off. It runs only while a desktop is tiled."
+            lastErrorMessage = nil
+            return
+        }
+        guard helperService.hasManagedHelperInstall() else {
             runSupportCommand(
                 yabaiCommand(["--restart-service"], timeout: 2.0),
                 successMessage: "Requested yabai service restart."
             )
-        } else {
-            runSupportCommand(
-                yabaiCommand(["--start-service"], timeout: 2.0),
-                successMessage: "Requested yabai service start."
-            )
-        }
-    }
-
-    func restartSkhdBestEffort() {
-        HelperStartConsentPolicy.recordUserInitiatedStart()
-        Task { [weak self] in
-            guard let self else { return }
-            let reloadResult = await self.doctorService.runSupportCommand(
-                skhdCommand(["--reload"], timeout: 2.0)
-            )
-            var fallbackResult: CommandResult?
-            var managedStartResult: ManagedHelperOperationResult?
-
-            if !reloadResult.isSuccess {
-                if helperService.hasManagedHelperInstall(), self.managedHelperInstallState?.launchAgentsInstalled != true {
-                    managedStartResult = await self.helperService.startManagedServices()
-                } else {
-                    let fallbackCommand = helperService.hasManagedHelperInstall()
-                        ? skhdCommand(["--restart-service"], timeout: 2.0)
-                        : skhdCommand(["--start-service"], timeout: 2.0)
-                    fallbackResult = await self.doctorService.runSupportCommand(fallbackCommand)
-                }
-            }
-
-            await MainActor.run {
-                self.appendCommandLog(from: reloadResult)
-                if let fallbackResult {
-                    self.appendCommandLog(from: fallbackResult)
-                }
-                if let managedStartResult {
-                    self.applyManagedHelperOperationResult(managedStartResult)
-                }
-
-                if reloadResult.isSuccess {
-                    self.lastActionMessage = "Requested skhd config reload."
-                    self.lastErrorMessage = nil
-                } else if fallbackResult?.isSuccess == true {
-                    self.lastActionMessage = helperService.hasManagedHelperInstall()
-                        ? "Requested skhd service restart."
-                        : "Requested skhd service start."
-                    self.lastErrorMessage = nil
-                } else if let managedStartResult, managedStartResult.errorMessage == nil {
-                    self.lastActionMessage = managedStartResult.successMessage ?? "Started TilePilot window-control services."
-                    self.lastErrorMessage = nil
-                } else {
-                    let stderrReload = reloadResult.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let stderrFallback = fallbackResult?.stderr.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                    let stderrManaged = managedStartResult?.errorMessage ?? ""
-                    let stderr = [stderrReload, stderrFallback, stderrManaged].filter { !$0.isEmpty }.joined(separator: " | ")
-                    self.lastErrorMessage = stderr.isEmpty
-                        ? "Could not restart skhd."
-                        : "skhd reload/start failed: \(trimForUI(stderr))"
-                    self.lastActionMessage = nil
-                }
-            }
-
-            await self.refreshBootstrapSetup()
-            await self.refreshDoctor()
-        }
-    }
-
-    func startWindowControlBestEffort() {
-        HelperStartConsentPolicy.recordUserInitiatedStart()
-        if helperService.hasManagedHelperInstall() {
-            startHelperServicesBestEffort()
             return
         }
+        Task { [weak self] in
+            guard let self else { return }
+            self.prependCommandLogs(await self.helperService.stopManagedService(.yabai))
+            self.startYabaiBestEffort()
+        }
+    }
 
-        startYabaiBestEffort()
-        startSkhdBestEffort()
+    /// Starts what tiling needs, from Guided Setup.
+    func startWindowControlBestEffort() {
+        if helperService.hasManagedHelperInstall() {
+            startHelperServicesBestEffort()
+        } else {
+            startYabaiBestEffort()
+        }
     }
 
     func startYabaiBestEffort() {
-        HelperStartConsentPolicy.recordUserInitiatedStart()
-        if helperService.hasManagedHelperInstall() {
-            startHelperServicesBestEffort()
-            return
+        Task { [weak self] in
+            guard let self, await self.startYabai() else { return }
+            self.lastActionMessage = "yabai is running."
+            self.lastErrorMessage = nil
+            await self.refreshLiveState()
+            await self.refreshSetupAfterWindowControlStart()
         }
-
-        runSupportCommand(
-            yabaiCommand(["--start-service"], timeout: 2.0),
-            successMessage: "Requested yabai service start."
-        )
-    }
-
-    func startSkhdBestEffort() {
-        HelperStartConsentPolicy.recordUserInitiatedStart()
-        if helperService.hasManagedHelperInstall() {
-            startHelperServicesBestEffort()
-            return
-        }
-
-        runSupportCommand(
-            skhdCommand(["--start-service"], timeout: 2.0),
-            successMessage: "Requested skhd service start."
-        )
     }
 
     func startHelperServicesBestEffort() {
@@ -501,7 +379,7 @@ extension AppModel {
                 self.hasAttemptedAutomaticManagedHelperServiceStart = true
                 self.windowControlStartFailures = []
             }
-            let result = await self.helperService.startManagedServices()
+            let result = await self.helperService.startManagedServices(self.helpersInUse)
 
             await MainActor.run {
                 self.applyManagedHelperOperationResult(result)
@@ -521,7 +399,7 @@ extension AppModel {
     private func reportWindowControlStartOutcome(since errorLogMarks: [ManagedHelperKind: UInt64], startErrorMessage: String?) {
         if windowControlReadyForSetup {
             windowControlStartFailures = []
-            lastActionMessage = "Window control is running."
+            lastActionMessage = "Tiling is running."
             lastErrorMessage = nil
             return
         }
@@ -534,10 +412,10 @@ extension AppModel {
             lastActionMessage = nil
         } else if !bootstrapWindowControlServicesRunning(in: snapshot) {
             lastErrorMessage = startErrorMessage
-                ?? "yabai or skhd stopped right after starting. If macOS asked for Accessibility, approve yabai and skhd, then click Start Window Control again."
+                ?? "\(helpersInUse.map(\.displayName).joined(separator: " or ")) stopped right after starting. If macOS asked for Accessibility, approve it, then click Start Tiling again."
             lastActionMessage = nil
         } else {
-            lastActionMessage = "yabai and skhd are running. TilePilot is waiting for yabai to answer."
+            lastActionMessage = "TilePilot is waiting for yabai to answer."
             lastErrorMessage = nil
         }
     }
@@ -547,7 +425,7 @@ extension AppModel {
         in snapshot: SetupBootstrapSnapshot
     ) -> [HelperStartFailure] {
         let itemsByID = Dictionary(uniqueKeysWithValues: snapshot.items.map { ($0.id, $0) })
-        return ManagedHelperKind.allCases.compactMap { helper in
+        return helpersInUse.compactMap { helper in
             guard itemsByID["helper-service-\(helper.rawValue)"]?.state != .installed else { return nil }
             let errorLog = helperService.helperErrorLogText(for: helper, since: errorLogMarks[helper])
             return HelperStartFailureDiagnosis.failure(for: helper, errorLog: errorLog)
@@ -561,7 +439,7 @@ extension AppModel {
         let itemsByID = Dictionary(uniqueKeysWithValues: snapshot.items.map { ($0.id, $0) })
         // A start in flight reports its own outcome once it settles.
         let readsErrorLogs = helperService.hasManagedHelperInstall() && !isLaunchingSetupInstaller
-        let failures = ManagedHelperKind.allCases.compactMap { helper -> HelperStartFailure? in
+        let failures = helpersInUse.compactMap { helper -> HelperStartFailure? in
             guard itemsByID["helper-service-\(helper.rawValue)"]?.state != .installed else { return nil }
             let logged = readsErrorLogs
                 ? HelperStartFailureDiagnosis.failure(for: helper, errorLog: helperService.helperErrorLogText(for: helper, since: nil))
@@ -573,7 +451,7 @@ extension AppModel {
         }
     }
 
-    private var isRunningFromTemporaryAppLocation: Bool {
+    var isRunningFromTemporaryAppLocation: Bool {
         let bundleURL = Bundle.main.bundleURL
         let readOnly = (try? bundleURL.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly ?? false
         return TilePilotLaunchPolicy.isTemporaryAppLocation(bundlePath: bundleURL.path, volumeIsReadOnly: readOnly)
@@ -613,14 +491,12 @@ extension AppModel {
 
     private func bootstrapManagedHelperBinariesInstalled(in snapshot: SetupBootstrapSnapshot) -> Bool {
         let itemsByID = Dictionary(uniqueKeysWithValues: snapshot.items.map { ($0.id, $0) })
-        return itemsByID["yabai-binary"]?.state == .installed &&
-            itemsByID["skhd-binary"]?.state == .installed
+        return helpersInUse.allSatisfy { itemsByID["\($0.rawValue)-binary"]?.state == .installed }
     }
 
     private func bootstrapWindowControlServicesRunning(in snapshot: SetupBootstrapSnapshot) -> Bool {
         let itemsByID = Dictionary(uniqueKeysWithValues: snapshot.items.map { ($0.id, $0) })
-        return itemsByID["helper-service-yabai"]?.state == .installed &&
-            itemsByID["helper-service-skhd"]?.state == .installed
+        return helpersInUse.allSatisfy { itemsByID["helper-service-\($0.rawValue)"]?.state == .installed }
     }
 
     private func openURLCandidates(_ candidates: [String], updateMessaging: Bool = true) {
@@ -699,7 +575,7 @@ extension AppModel {
             lastErrorMessage = errorMessage
             lastActionMessage = nil
         } else {
-            lastActionMessage = result.successMessage ?? "TilePilot yabai/skhd components updated."
+            lastActionMessage = result.successMessage ?? "TilePilot's copy of yabai is up to date."
             lastErrorMessage = nil
         }
     }

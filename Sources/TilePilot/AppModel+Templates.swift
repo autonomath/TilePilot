@@ -143,7 +143,7 @@ extension AppModel {
     }
 
     func templateApplyDisabledReason(_ template: WindowLayoutTemplate) -> String? {
-        if let runtimeReason = yabaiRuntimeControlDisabledReason, !canRunYabaiRuntimeCommands {
+        if let runtimeReason = windowControlDisabledReason {
             return runtimeReason
         }
         guard templateTargetDisplayOption(for: template) != nil else {

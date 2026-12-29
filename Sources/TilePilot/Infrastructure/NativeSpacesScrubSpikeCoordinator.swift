@@ -91,10 +91,10 @@ final class NativeSpacesScrubSpikeCoordinator {
         var commandResults: [CommandResult] = []
         var attempts: [NativeSpacesScrubProbeAttempt] = []
 
-        let publicAttempt = await probePublicSyntheticHorizontalScrollPath(commandResults: &commandResults)
+        let publicAttempt = await probePublicSyntheticHorizontalScrollPath()
         attempts.append(publicAttempt)
 
-        let dockSwipeAttempt = await probeUndocumentedDockSwipePath(commandResults: &commandResults)
+        let dockSwipeAttempt = await probeUndocumentedDockSwipePath()
         attempts.append(dockSwipeAttempt)
 
         let appKitAttempt = analyzePublicAppKitSwipeTracking()
@@ -413,12 +413,8 @@ final class NativeSpacesScrubSpikeCoordinator {
         return 1.0 / 1600.0
     }
 
-    private func probePublicSyntheticHorizontalScrollPath(
-        commandResults: inout [CommandResult]
-    ) async -> NativeSpacesScrubProbeAttempt {
-        let beforeResult = await runner.run(yabaiCommand(["-m", "query", "--spaces", "--space"], timeout: 1.0))
-        commandResults.append(beforeResult)
-        let beforeSpace = parseSpaceIndex(from: beforeResult.stdout)
+    private func probePublicSyntheticHorizontalScrollPath() async -> NativeSpacesScrubProbeAttempt {
+        let beforeSpace = WindowServer.desktops()?.activeSpace?.index
 
         let travel: CGFloat = 960
         recordHorizontalDelta(travel)
@@ -427,28 +423,18 @@ final class NativeSpacesScrubSpikeCoordinator {
 
         try? await Task.sleep(for: .milliseconds(350))
 
-        let afterResult = await runner.run(yabaiCommand(["-m", "query", "--spaces", "--space"], timeout: 1.0))
-        commandResults.append(afterResult)
-        let afterSpace = parseSpaceIndex(from: afterResult.stdout)
+        let afterSpace = WindowServer.desktops()?.activeSpace?.index
 
         if let beforeSpace, let afterSpace, beforeSpace != afterSpace {
-            let restoreResult = await runner.run(yabaiCommand(["-m", "space", "--focus", String(beforeSpace)], timeout: 1.2))
-            commandResults.append(restoreResult)
+            _ = DesktopSwipe.post(toDesktop: beforeSpace)
         }
 
-        var evidence = [
+        let evidence = [
             "Synthetic horizontal travel posted: \(Int(travel)) px",
             "Scroll events posted: \(scrollEventsPosted ? "yes" : "no")",
             "Focused space before probe: \(beforeSpace.map(String.init) ?? "unknown")",
             "Focused space after probe: \(afterSpace.map(String.init) ?? "unknown")",
         ]
-
-        if !beforeResult.isSuccess {
-            evidence.append("Initial yabai space query failed: \(beforeResult.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
-        }
-        if !afterResult.isSuccess {
-            evidence.append("Final yabai space query failed: \(afterResult.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
-        }
 
         let producedNativeMotion = beforeSpace != nil && afterSpace != nil && beforeSpace != afterSpace
         let summary: String
@@ -461,7 +447,7 @@ final class NativeSpacesScrubSpikeCoordinator {
         return NativeSpacesScrubProbeAttempt(
             title: "Public CGEvent synthetic horizontal scroll probe",
             apiScope: .publicSupported,
-            succeeded: scrollEventsPosted && beforeResult.isSuccess && afterResult.isSuccess,
+            succeeded: scrollEventsPosted && beforeSpace != nil && afterSpace != nil,
             producedNativeSpacesMotion: producedNativeMotion,
             macOSControlledCommitOnRelease: false,
             summary: summary,
@@ -484,24 +470,17 @@ final class NativeSpacesScrubSpikeCoordinator {
         )
     }
 
-    private func probeUndocumentedDockSwipePath(
-        commandResults: inout [CommandResult]
-    ) async -> NativeSpacesScrubProbeAttempt {
-        let beforeResult = await runner.run(yabaiCommand(["-m", "query", "--spaces", "--space"], timeout: 1.0))
-        commandResults.append(beforeResult)
-        let beforeSpace = parseSpaceIndex(from: beforeResult.stdout)
+    private func probeUndocumentedDockSwipePath() async -> NativeSpacesScrubProbeAttempt {
+        let beforeSpace = WindowServer.desktops()?.activeSpace?.index
 
         let deltas: [Double] = [180, 180, 180, 180, 180]
         let postedAny = postHorizontalDockSwipeSequence(deltas: deltas, invertedFromDevice: false)
         try? await Task.sleep(for: .milliseconds(650))
 
-        let afterResult = await runner.run(yabaiCommand(["-m", "query", "--spaces", "--space"], timeout: 1.0))
-        commandResults.append(afterResult)
-        let afterSpace = parseSpaceIndex(from: afterResult.stdout)
+        let afterSpace = WindowServer.desktops()?.activeSpace?.index
 
         if let beforeSpace, let afterSpace, beforeSpace != afterSpace {
-            let restoreResult = await runner.run(yabaiCommand(["-m", "space", "--focus", String(beforeSpace)], timeout: 1.2))
-            commandResults.append(restoreResult)
+            _ = DesktopSwipe.post(toDesktop: beforeSpace)
         }
 
         let producedNativeMotion = beforeSpace != nil && afterSpace != nil && beforeSpace != afterSpace
@@ -515,7 +494,7 @@ final class NativeSpacesScrubSpikeCoordinator {
         return NativeSpacesScrubProbeAttempt(
             title: "Undocumented Dock-swipe gesture probe",
             apiScope: .privateUndocumented,
-            succeeded: postedAny && beforeResult.isSuccess && afterResult.isSuccess,
+            succeeded: postedAny && beforeSpace != nil && afterSpace != nil,
             producedNativeSpacesMotion: producedNativeMotion,
             macOSControlledCommitOnRelease: producedNativeMotion,
             summary: summary,
@@ -734,16 +713,6 @@ final class NativeSpacesScrubSpikeCoordinator {
             event.post(tap: .cgSessionEventTap)
         }
         return true
-    }
-
-    private func parseSpaceIndex(from raw: String) -> Int? {
-        guard let data = raw.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return nil
-        }
-        if let index = object["index"] as? Int { return index }
-        if let number = object["index"] as? NSNumber { return number.intValue }
-        return nil
     }
 
     private func currentArchitecture() -> String {

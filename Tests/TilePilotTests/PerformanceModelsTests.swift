@@ -53,11 +53,5 @@ final class PerformanceModelsTests: XCTestCase {
 
         XCTAssertEqual(mode, .degradedPolling)
     }
-
-    func testLiveStateMismatchOnlyDegradesWhenYabaiReportsNoWindows() {
-        XCTAssertTrue(LiveStateDegradationPolicy.isMaterialMismatch(yabaiWindowTotal: 0, fallbackWindowTotal: 3))
-        XCTAssertFalse(LiveStateDegradationPolicy.isMaterialMismatch(yabaiWindowTotal: 4, fallbackWindowTotal: 8))
-        XCTAssertFalse(LiveStateDegradationPolicy.isMaterialMismatch(yabaiWindowTotal: 0, fallbackWindowTotal: 2))
-    }
 }
 #endif

@@ -104,7 +104,7 @@ struct RecentWindowTilerCandidate: Identifiable, Equatable, Sendable {
         guard !isSelectable(in: mode) else { return nil }
         switch mode {
         case .autoTiled:
-            return "\(app) cannot join yabai Auto-Tiled mode right now. Use Floating Grid for AX-only placement."
+            return "\(app) can’t be tiled right now. Use Floating Grid instead."
         case .floatingGrid, .template:
             return "\(app) cannot be moved or resized right now."
         }
@@ -163,6 +163,7 @@ struct RecentWindowTilerTemplateOption: Identifiable, Equatable, Sendable {
     let name: String
     let slots: [WindowLayoutSlot]
     let displayShapeKey: DisplayShapeKey
+    var usableFrame: CGRect? = nil
 
     var slotCount: Int { slots.count }
 }
@@ -285,7 +286,12 @@ struct RecentWindowTemplatePlanner {
         if let displayFrame {
             for slot in slots {
                 guard assignedBySlotID[slot.id] == nil else { continue }
-                let slotFrame = absoluteFrame(for: slot, template: template, displayFrame: displayFrame)
+                let slotFrame = absoluteFrame(
+                    for: slot,
+                    sourceAspectRatio: template.displayShapeKey.aspectRatio,
+                    displayFrame: displayFrame,
+                    usableFrame: template.usableFrame
+                )
                 guard let match = eligible.first(where: {
                     !usedWindowIDs.contains($0.windowID) &&
                     slotAllowsCandidate(slot, candidate: $0) &&
@@ -356,20 +362,21 @@ struct RecentWindowTemplatePlanner {
 
     static func absoluteFrame(
         for slot: WindowLayoutSlot,
-        template: RecentWindowTilerTemplateOption,
-        displayFrame: CGRect
+        sourceAspectRatio: Double,
+        displayFrame: CGRect,
+        usableFrame: CGRect? = nil
     ) -> CGRect {
-        let normalizedFrame = fittedNormalizedRect(
+        let rect = fittedNormalizedRect(
             for: slot,
-            sourceAspectRatio: template.displayShapeKey.aspectRatio,
-            targetAspectRatio: Double(displayFrame.width / max(displayFrame.height, 1))
+            sourceAspectRatio: sourceAspectRatio,
+            targetAspectRatio: displayFrame.width / max(displayFrame.height, 1)
         )
-        return CGRect(
-            x: displayFrame.minX + (normalizedFrame.minX * displayFrame.width),
-            y: displayFrame.minY + (normalizedFrame.minY * displayFrame.height),
-            width: max(80, normalizedFrame.width * displayFrame.width),
-            height: max(60, normalizedFrame.height * displayFrame.height)
-        ).integral
+        let frame = roundedWindowFrame(WorkAreaGeometry.absoluteRect(normalized: rect, displayFrame: displayFrame))
+        // Trim the outside edges so macOS doesn't move the top row down across the
+        // next row to clear the menu bar. The picker matches these same frames.
+        guard let usableFrame else { return frame }
+        let visible = frame.intersection(usableFrame)
+        return visible.width >= 80 && visible.height >= 60 ? visible : frame
     }
 
     static func fittedNormalizedRect(
@@ -440,7 +447,25 @@ struct RecentWindowTemplatePlanner {
     }
 }
 
+// Round shared edges the same way on both sides. CGRect.integral rounds outwards,
+// which makes adjacent windows overlap by a point on fractional splits.
+private func roundedWindowFrame(_ frame: CGRect) -> CGRect {
+    // At a half point, x + width can be a few ulps below the next slot's x.
+    // Resolve ties consistently, including on displays with negative origins.
+    func edge(_ point: CGFloat) -> CGFloat { floor(point + 0.5 + 1e-8) }
+    let x = edge(frame.minX)
+    let y = edge(frame.minY)
+    return CGRect(
+        x: x, y: y,
+        width: max(80, edge(frame.maxX) - x),
+        height: max(60, edge(frame.maxY) - y)
+    )
+}
+
 struct RecentWindowGridPlanner {
+    // Installs predating the spacing control used a fixed five-point gap.
+    static let legacyGap = 5
+
     static func dimensions(windowCount count: Int, displayAspectRatio: Double) -> (rows: Int, cols: Int) {
         guard count > 1 else { return (1, 1) }
 
@@ -522,4 +547,19 @@ struct RecentWindowGridPlacement: Equatable, Sendable {
     let col: Int
     var rowSpan: Int
     let colSpan: Int
+
+    func windowFrame(in bounds: CGRect, rows: Int, cols: Int, gap: Int) -> CGRect {
+        roundedWindowFrame(cellRect(in: bounds, rows: rows, cols: cols, gap: CGFloat(gap)))
+    }
+
+    func cellRect(in bounds: CGRect, rows: Int, cols: Int, gap: CGFloat) -> CGRect {
+        let dx = (bounds.width + gap) / CGFloat(max(1, cols))
+        let dy = (bounds.height + gap) / CGFloat(max(1, rows))
+        return CGRect(
+            x: bounds.minX + CGFloat(col) * dx,
+            y: bounds.minY + CGFloat(row) * dy,
+            width: max(0, CGFloat(colSpan) * dx - gap),
+            height: max(0, CGFloat(rowSpan) * dy - gap)
+        )
+    }
 }

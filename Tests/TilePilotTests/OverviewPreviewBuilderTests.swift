@@ -16,7 +16,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     frameH: 1440,
                     focused: false,
                     windowCount: 1,
-                    source: .yabai,
+                    source: .live,
                     lastUpdatedAt: .distantPast
                 ),
                 DisplayState(
@@ -28,7 +28,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     frameH: 900,
                     focused: true,
                     windowCount: 2,
-                    source: .yabai,
+                    source: .live,
                     lastUpdatedAt: .distantPast
                 ),
             ],
@@ -41,7 +41,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     visible: true,
                     layout: "bsp",
                     windowCount: 2,
-                    source: .yabai,
+                    source: .live,
                     lastUpdatedAt: .distantPast
                 ),
                 SpaceState(
@@ -52,7 +52,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     visible: false,
                     layout: "bsp",
                     windowCount: 1,
-                    source: .yabai,
+                    source: .live,
                     lastUpdatedAt: .distantPast
                 ),
             ],
@@ -76,7 +76,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     isVisible: true,
                     isMinimized: false,
                     isHidden: false,
-                    source: .yabai,
+                    source: .live,
                     lastUpdatedAt: .distantPast
                 ),
                 WindowState(
@@ -98,7 +98,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     isVisible: true,
                     isMinimized: false,
                     isHidden: false,
-                    source: .yabai,
+                    source: .live,
                     lastUpdatedAt: .distantPast
                 ),
                 WindowState(
@@ -120,19 +120,15 @@ final class OverviewPreviewBuilderTests: XCTestCase {
                     isVisible: true,
                     isMinimized: false,
                     isHidden: false,
-                    source: .yabai,
+                    source: .live,
                     lastUpdatedAt: .distantPast
                 ),
             ],
             fallbackDisplays: [],
-            source: .yabai,
+            source: .live,
             lastUpdatedAt: .distantPast,
             degraded: false,
             degradedReason: nil,
-            yabaiWindowTotal: 3,
-            fallbackWindowTotal: nil,
-            consecutiveMismatchSamples: 0,
-            consecutiveHealthySamples: 1,
             lastErrorMessage: nil
         )
 
@@ -155,7 +151,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
             frameH: 500,
             focused: true,
             windowCount: 1,
-            source: .yabai,
+            source: .live,
             lastUpdatedAt: .distantPast
         )
         let window = WindowState(
@@ -177,7 +173,7 @@ final class OverviewPreviewBuilderTests: XCTestCase {
             isVisible: true,
             isMinimized: false,
             isHidden: false,
-            source: .yabai,
+            source: .live,
             lastUpdatedAt: .distantPast
         )
 

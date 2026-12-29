@@ -308,6 +308,7 @@ private struct RecentWindowTilerResultPreview: View {
             RecentWindowTilerGridPreview(
                 candidates: state.orderedEffectiveSelectedCandidates,
                 displayAspectRatio: displayAspectRatio,
+                displayWidth: state.displayFrame?.width ?? 1440,
                 draggedWindowID: $draggedWindowID,
                 model: model
             )
@@ -318,6 +319,7 @@ private struct RecentWindowTilerResultPreview: View {
 private struct RecentWindowTilerGridPreview: View {
     let candidates: [RecentWindowTilerCandidate]
     let displayAspectRatio: Double
+    let displayWidth: CGFloat
     @Binding var draggedWindowID: Int?
     let model: AppModel
 
@@ -431,16 +433,11 @@ private struct RecentWindowTilerGridPreview: View {
         colSpan: Int,
         canvas: CGSize
     ) -> CGRect {
-        let gap: CGFloat = 5
-        let cols = CGFloat(max(grid.cols, 1))
-        let rows = CGFloat(max(grid.rows, 1))
-        let cellWidth = (canvas.width - ((cols - 1) * gap)) / cols
-        let cellHeight = (canvas.height - ((rows - 1) * gap)) / rows
-        return CGRect(
-            x: CGFloat(col) * (cellWidth + gap),
-            y: CGFloat(row) * (cellHeight + gap),
-            width: (cellWidth * CGFloat(max(colSpan, 1))) + (gap * CGFloat(max(colSpan - 1, 0))),
-            height: (cellHeight * CGFloat(max(rowSpan, 1))) + (gap * CGFloat(max(rowSpan - 1, 0)))
+        RecentWindowGridPlacement(row: row, col: col, rowSpan: rowSpan, colSpan: colSpan).cellRect(
+            in: CGRect(origin: .zero, size: canvas),
+            rows: grid.rows,
+            cols: grid.cols,
+            gap: CGFloat(model.floatingGridGap) * canvas.width / max(displayWidth, 1)
         )
     }
 

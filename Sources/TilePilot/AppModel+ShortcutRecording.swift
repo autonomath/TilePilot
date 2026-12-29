@@ -30,6 +30,19 @@ extension AppModel {
         }
     }
 
+    /// Records keys for a field that isn't an action's shortcut. "id" names the field, which shows that
+    /// it is recording. "anyKey" also takes keys that type.
+    func recordKeys(for id: String, anyKey: Bool = false, assign: @escaping (String) -> Void) {
+        guard !isSavingConfig else {
+            lastErrorMessage = "Wait for the current shortcut to finish saving, then record again."
+            lastActionMessage = nil
+            return
+        }
+        stopShortcutRecording()
+        recordingShortcutStableKey = id
+        startShortcutRecording(anyKey: anyKey, assign: assign)
+    }
+
     func stopShortcutRecording() {
         shortcutRecordingSession?.stop()
         shortcutRecordingSession = nil
@@ -38,23 +51,20 @@ extension AppModel {
         keyboardLayerRecordingTarget = nil
         keyboardLayerEventTap.setSuspended(false)
         keyboardLayerEventTap.setEditsKeys(false)
+        shortcutListener.setSuspended(false)
         // The Change a Shortcut window can't go on without its session.
         if shortcutChangeState?.isWaitingForKeys == true { shortcutChangeState = nil }
     }
 
-    private func startShortcutRecording(assign: @escaping (String) -> Void) {
-        startKeyRecordingSession { [weak self] event in
+    private func startShortcutRecording(anyKey: Bool = false, assign: @escaping (String) -> Void) {
+        startKeyRecordingSession(takesMouseButtons: true) { [weak self] event in
             guard let self else { return }
-            guard let combo = ShortcutRecordingKey.combo(
-                keyCode: event.keyCode,
-                modifiers: event.modifierFlags,
-                unmodifiedCharacters: event.characters(byApplyingModifiers: [])
-            ) else {
+            guard let combo = ShortcutRecordingKey.combo(for: event) else {
                 self.lastErrorMessage = "That key cannot be recorded. Press another key combination, or Escape to cancel."
                 self.lastActionMessage = nil
                 return
             }
-            if ShortcutRecordingKey.blocksTyping(keyCode: event.keyCode, modifiers: event.modifierFlags) {
+            if !anyKey, ShortcutRecordingKey.blocksTyping(event) {
                 self.lastErrorMessage = "Add Control, Option, or Command. On its own, that key would stop typing in every app."
                 self.lastActionMessage = nil
                 return
@@ -66,9 +76,9 @@ extension AppModel {
         }
     }
 
-    /// Records the next key pressed while TilePilot's window is key. Escape, or leaving the
-    /// window, cancels.
-    func startKeyRecordingSession(onKey: @escaping (NSEvent) -> Void) {
+    /// Records the next key pressed while TilePilot's window is key, or the next wheel or side
+    /// button. Escape, or leaving the window, cancels.
+    func startKeyRecordingSession(takesMouseButtons: Bool = false, onKey: @escaping (NSEvent) -> Void) {
         NSApp.activate(ignoringOtherApps: true)
         let targetWindow = NSApp.keyWindow
             ?? NSApp.mainWindow
@@ -84,13 +94,14 @@ extension AppModel {
 
         lastErrorMessage = nil
         lastActionMessage = nil
-        // Keyboard layers would otherwise act on the keys being recorded.
+        // Keyboard layers and shortcuts would otherwise act on the keys being recorded.
         keyboardLayerEventTap.setSuspended(true)
+        shortcutListener.setSuspended(true)
         let session = ShortcutRecordingSession()
         shortcutRecordingSession = session
-        let capturesGlobalShortcuts = session.start(window: targetWindow) { [weak self] event in
+        let capturesGlobalShortcuts = session.start(window: targetWindow, takesMouseButtons: takesMouseButtons) { [weak self] event in
             guard let self else { return }
-            if ShortcutRecordingKey.cancelsRecording(keyCode: event.keyCode, modifiers: event.modifierFlags) {
+            if ShortcutRecordingKey.cancelsRecording(event) {
                 self.stopShortcutRecording()
                 return
             }

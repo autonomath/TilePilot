@@ -26,30 +26,7 @@ struct SetupGuideView: View {
             }
             .frame(minWidth: 980, idealWidth: 1080, minHeight: 640, idealHeight: 720)
             .navigationTitle("Guided Setup")
-            .confirmationDialog(
-                model.helperMigrationPrompt?.title ?? "Existing Helper Install Detected",
-                isPresented: Binding(
-                    get: { model.helperMigrationPrompt != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            model.dismissHelperMigrationPrompt()
-                        }
-                    }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button("Use Existing Install") {
-                    model.keepExistingHelperInstall()
-                }
-                Button("Replace With TilePilot Components", role: .destructive) {
-                    model.replaceWithManagedHelpers()
-                }
-                Button("Cancel", role: .cancel) {
-                    model.dismissHelperMigrationPrompt()
-                }
-            } message: {
-                Text(model.helperMigrationPrompt?.message ?? "")
-            }
+            .helperMigrationDialog(model)
         }
     }
 
@@ -417,7 +394,7 @@ struct SetupGuideView: View {
         return HStack(spacing: 10) {
             if let primaryAction = step.primaryAction, showsStepAction {
                 Button(primaryButtonLabel(for: step, action: primaryAction)) {
-                    if step.kind == .startHelperServices, primaryAction == .startYabai || primaryAction == .startSkhd {
+                    if step.kind == .startHelperServices, primaryAction == .startYabai {
                         model.startWindowControlBestEffort()
                     } else {
                         model.performSystemCheckAction(primaryAction)
@@ -475,10 +452,10 @@ struct SetupGuideView: View {
     private var windowControlExplainer: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
-                Text("What are yabai and skhd?")
+                Text("What is yabai?")
                     .font(.headline)
-                wrappingText("yabai reads and moves windows/desktops. skhd listens for global keyboard shortcuts. TilePilot installs its own local copies under your user account and starts them as user LaunchAgents.", font: .body, style: .secondary)
-                wrappingText("If macOS asks for Accessibility access, approve only the exact TilePilot, yabai, or skhd entry macOS names, then come back to TilePilot and click Start Window Control again.", font: .body, style: .secondary)
+                wrappingText("yabai tiles windows, and runs only while a desktop is tiled. TilePilot installs its own copy under your user account.", font: .body, style: .secondary)
+                wrappingText("When macOS asks for Accessibility access, turn on yabai, then come back to TilePilot and click Start Tiling again.", font: .body, style: .secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -566,8 +543,8 @@ struct SetupGuideView: View {
         switch (step.kind, action) {
         case (.installHelpers, .installDependencies):
             return "Retry Component Install"
-        case (.startHelperServices, .startYabai), (.startHelperServices, .startSkhd):
-            return "Start Window Control"
+        case (.startHelperServices, .startYabai):
+            return "Start Tiling"
         case (.accessibility, .requestAccessibilityAccess):
             return "Request Accessibility Access"
         case (.startAtLogon, .enableStartAtLogon):
@@ -613,7 +590,7 @@ struct SetupGuideView: View {
         switch action {
         case .recheck:
             return model.isRefreshing || model.isRefreshingBootstrap
-        case .installDependencies, .startYabai, .startSkhd, .restartYabai, .restartSkhd:
+        case .installDependencies, .startYabai, .restartYabai:
             return model.isLaunchingSetupInstaller
         default:
             return false

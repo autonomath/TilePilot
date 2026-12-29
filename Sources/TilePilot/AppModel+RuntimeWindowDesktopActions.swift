@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import Foundation
 
-private enum MegamapDesktopSwitchCapturePolicy {
+enum MegamapDesktopSwitchCapturePolicy {
     case none
     case incremental
 }
@@ -38,12 +38,6 @@ private struct RecentWindowTilerDesktopState {
     let targetOptions: [RecentWindowTilerTargetOption]
 }
 
-private struct RecentWindowTilerAccessibilityInfo {
-    let title: String
-    let canMoveAndResize: Bool
-    let isSupportedForPicker: Bool
-}
-
 private struct RecentWindowTilerTemplateApplyResult {
     let assignedCount: Int
     let ignoredSelectedCount: Int
@@ -54,7 +48,7 @@ private struct RecentWindowTilerTemplateApplyResult {
     let primaryFocused: Bool
 }
 
-private struct RuntimeLayoutWindow: Decodable {
+struct RuntimeLayoutWindow: Decodable {
     struct Frame: Decodable {
         let x: Double
         let y: Double
@@ -158,15 +152,6 @@ extension AppModel {
         }
     }
 
-    func toggleFocusedWindowTiling() {
-        guard let focused = focusedWindowState else {
-            lastErrorMessage = "No focused window detected."
-            lastActionMessage = nil
-            return
-        }
-        toggleWindowFloating(windowID: focused.id, bringToFrontOnFloat: true)
-    }
-
     func setVisibleWindowsFloatingCurrentDesktop() {
         Task { [weak self] in
             await self?.applyVisibleWindowsLayoutOperation(.floatAll)
@@ -217,12 +202,12 @@ extension AppModel {
         Task { [weak self] in
             guard let self else { return }
 
-            if let currentSpace = await self.queryCurrentFocusedSpaceIndex(),
-               currentSpace != desktopIndex {
+            if let currentSpace = self.activeDesktopIndex, currentSpace != desktopIndex {
                 let switched = await self.focusDesktopInternal(
                     index: desktopIndex,
                     updateMessages: false,
-                    megamapCapturePolicy: .incremental
+                    megamapCapturePolicy: .incremental,
+                    preferredWindowID: windowID
                 )
                 guard switched else {
                     await MainActor.run {
@@ -255,7 +240,7 @@ extension AppModel {
     func focusDesktop(index: Int) {
         Task { [weak self] in
             guard let self else { return }
-            // A key press waits on this; App Nap makes each yabai call several times slower.
+            // A key press waits on this; App Nap would make every step several times slower.
             let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Switch desktop")
             defer { ProcessInfo.processInfo.endActivity(activity) }
             let switched = await self.focusDesktopInternal(
@@ -269,7 +254,7 @@ extension AppModel {
     }
 
     func desktopTilingEnabled(spaceIndex: Int) -> Bool? {
-        guard let snapshot = liveStateSnapshot, snapshot.source == .yabai, !snapshot.degraded else { return nil }
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live, !snapshot.degraded else { return nil }
         let layout = snapshot.spaces.first(where: { $0.index == spaceIndex })?.layout
         return tilingEnabled(forSpaceLayout: layout)
     }
@@ -282,10 +267,8 @@ extension AppModel {
     }
 
     func desktopTilingDisabledReason(spaceIndex: Int) -> String? {
-        guard canRunYabaiRuntimeCommands else {
-            return yabaiRuntimeControlDisabledReason ?? "Desktop controls are unavailable."
-        }
-        guard let snapshot = liveStateSnapshot, snapshot.source == .yabai, !snapshot.degraded else {
+        if let tilingDisabledReason { return tilingDisabledReason }
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live, !snapshot.degraded else {
             return "Desktop layout data is unavailable right now."
         }
         guard snapshot.spaces.contains(where: { $0.index == spaceIndex }) else {
@@ -301,28 +284,16 @@ extension AppModel {
         UserDefaults.standard.set(raw, forKey: AppModel.desktopTilingPreferencesDefaultsKey)
     }
 
-    func seedAllFloatingDesktopTilingPreferencesIfEmpty(using snapshot: LiveStateSnapshot) {
-        guard desktopTilingPreferencesBySpaceIndex.isEmpty else { return }
-        guard snapshot.source == .yabai, !snapshot.degraded else { return }
-
-        var preferences: [Int: Bool] = [:]
-        for space in snapshot.spaces {
-            guard let layout = space.layout?.lowercased() else { continue }
-            guard layout == "float" else { return }
-            preferences[space.index] = false
-        }
-        guard !preferences.isEmpty else { return }
-        desktopTilingPreferencesBySpaceIndex = preferences
-        persistDesktopTilingPreferences()
-    }
-
     func applyPersistedDesktopTilingPreferencesIfNeeded(using snapshot: LiveStateSnapshot) async {
         guard !desktopTilingPreferencesBySpaceIndex.isEmpty else { return }
-        guard canRunYabaiRuntimeCommands, snapshot.source == .yabai, !snapshot.degraded else { return }
+        guard snapshot.tilingIsLive else { return }
         guard !isApplyingPersistedDesktopTilingPreferences else { return }
 
+        // A tiled Work Set has its desktop on loan and gives the layout back itself.
+        let loanedDesktops = Set(savedDesktopLayoutBeforeTiledWorkSetByScope.keys.map(\.spaceIndex))
         let mismatches = snapshot.spaces.compactMap { space -> (spaceIndex: Int, enabled: Bool, currentLayout: String)? in
-            guard let desired = desktopTilingPreferencesBySpaceIndex[space.index],
+            guard !loanedDesktops.contains(space.index),
+                  let desired = desktopTilingPreferencesBySpaceIndex[space.index],
                   let layout = space.layout?.lowercased() else { return nil }
             let current: Bool?
             if layout == "float" {
@@ -380,43 +351,29 @@ extension AppModel {
         }
 
         Task { [weak self] in
-            guard let self else { return }
-            let targetLayout = enabled ? "bsp" : "float"
-            let result = await self.doctorService.runSupportCommand(
-                yabaiCommand(["-m", "space", String(spaceIndex), "--layout", targetLayout], timeout: 1.5)
-            )
-            await MainActor.run {
-                self.appendCommandLog(from: result)
-                if result.isSuccess {
-                    self.desktopTilingPreferencesBySpaceIndex[spaceIndex] = enabled
-                    self.persistDesktopTilingPreferences()
-                    self.lastActionMessage = enabled ? "Desktop \(spaceIndex) tiling enabled." : "Desktop \(spaceIndex) tiling disabled."
-                    self.lastErrorMessage = nil
-                } else {
-                    self.lastErrorMessage = enabled
-                        ? "Failed to enable tiling on Desktop \(spaceIndex)."
-                        : "Failed to disable tiling on Desktop \(spaceIndex)."
-                    self.lastActionMessage = nil
-                }
-            }
-            guard result.isSuccess else { return }
+            guard let self,
+                  await self.setDesktopLayout(enabled ? "bsp" : "float", spaceIndex: spaceIndex) else { return }
+            self.lastActionMessage = enabled ? "Desktop \(spaceIndex) tiling enabled." : "Desktop \(spaceIndex) tiling disabled."
+            self.lastErrorMessage = nil
             await self.refreshLiveState()
             await self.refreshDoctor()
         }
     }
 
     func setAllDesktopTilingEnabled(enabled: Bool) {
-        guard canRunYabaiRuntimeCommands else {
-            lastErrorMessage = yabaiRuntimeControlDisabledReason ?? "Desktop controls are unavailable."
+        if enabled, let tilingDisabledReason {
+            lastErrorMessage = tilingDisabledReason
             lastActionMessage = nil
             return
         }
-        guard let snapshot = liveStateSnapshot, snapshot.source == .yabai, !snapshot.degraded else {
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live, !snapshot.degraded else {
             lastErrorMessage = "Desktop layout data is unavailable right now."
             lastActionMessage = nil
             return
         }
-        let targetSpaces = snapshot.spaces.map(\.index).sorted()
+        // A full-screen app has a desktop to itself, with nothing to tile.
+        let fullScreenDesktops = Set(snapshot.windows.filter(\.isNativeFullscreen).map(\.space))
+        let targetSpaces = snapshot.spaces.map(\.index).filter { !fullScreenDesktops.contains($0) }.sorted()
         guard !targetSpaces.isEmpty else {
             lastErrorMessage = "No desktops available."
             lastActionMessage = nil
@@ -425,37 +382,21 @@ extension AppModel {
 
         Task { [weak self] in
             guard let self else { return }
-            let targetLayout = enabled ? "bsp" : "float"
-            var successCount = 0
-            var successfulSpaces: [Int] = []
-            for spaceIndex in targetSpaces {
-                let result = await self.doctorService.runSupportCommand(
-                    yabaiCommand(["-m", "space", String(spaceIndex), "--layout", targetLayout], timeout: 1.5)
-                )
-                await MainActor.run {
-                    self.appendCommandLog(from: result)
-                }
-                if result.isSuccess {
-                    successCount += 1
-                    successfulSpaces.append(spaceIndex)
-                }
+            if enabled {
+                guard await self.startYabai() else { return }
             }
-            await MainActor.run {
-                for spaceIndex in successfulSpaces {
-                    self.desktopTilingPreferencesBySpaceIndex[spaceIndex] = enabled
-                }
-                if !successfulSpaces.isEmpty {
-                    self.persistDesktopTilingPreferences()
-                }
-                if successCount == targetSpaces.count {
-                    self.lastActionMessage = enabled ? "Enabled tiling on all desktops." : "Disabled tiling on all desktops."
-                    self.lastErrorMessage = nil
-                } else {
-                    self.lastActionMessage = enabled
-                        ? "Enabled tiling on \(successCount)/\(targetSpaces.count) desktops."
-                        : "Disabled tiling on \(successCount)/\(targetSpaces.count) desktops."
-                    self.lastErrorMessage = "Some desktops could not be updated."
-                }
+            var successCount = 0
+            for spaceIndex in targetSpaces where await self.setDesktopLayout(enabled ? "bsp" : "float", spaceIndex: spaceIndex) {
+                successCount += 1
+            }
+            if successCount == targetSpaces.count {
+                self.lastActionMessage = enabled ? "Enabled tiling on all desktops." : "Disabled tiling on all desktops."
+                self.lastErrorMessage = nil
+            } else {
+                self.lastActionMessage = enabled
+                    ? "Enabled tiling on \(successCount)/\(targetSpaces.count) desktops."
+                    : "Disabled tiling on \(successCount)/\(targetSpaces.count) desktops."
+                self.lastErrorMessage = "Some desktops could not be updated."
             }
             await self.refreshLiveState()
             await self.refreshDoctor()
@@ -472,6 +413,11 @@ extension AppModel {
         if window.floating == shouldFloat {
             lastActionMessage = shouldFloat ? "\(window.app) is already floating." : "\(window.app) is already tiled."
             lastErrorMessage = nil
+            return
+        }
+        guard shouldFloat || desktopTilingEnabled(spaceIndex: window.space) == true else {
+            lastErrorMessage = "Tiling is off on Desktop \(window.space). Turn it on to tile windows there."
+            lastActionMessage = nil
             return
         }
 
@@ -534,8 +480,7 @@ extension AppModel {
     }
 
     private func setWindowFloatingUsingFocusedFallback(window: WindowState) async -> Bool {
-        if let currentSpace = await queryCurrentFocusedSpaceIndex(),
-           currentSpace != window.space {
+        if let currentSpace = activeDesktopIndex, currentSpace != window.space {
             let switched = await focusDesktopInternal(
                 index: window.space,
                 updateMessages: false,
@@ -560,15 +505,24 @@ extension AppModel {
     }
 
     private func applyVisibleWindowsLayoutOperation(_ operation: VisibleWindowsLayoutOperation) async {
-        guard canRunYabaiRuntimeCommands else {
-            await MainActor.run {
-                self.lastErrorMessage = self.yabaiRuntimeControlDisabledReason ?? "Window controls are unavailable right now."
-                self.lastActionMessage = nil
-            }
+        if let windowControlDisabledReason {
+            lastErrorMessage = windowControlDisabledReason
+            lastActionMessage = nil
             return
         }
 
+        // Started from a shortcut, this runs in the background, where App Nap would make each of its
+        // many steps several times slower.
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Arrange windows")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
         guard var state = await currentDesktopVisibleWindowsForBulkLayout() else { return }
+        if operation == .tileAll || operation == .rebuildTileLayout, !RunningYabai.isRunning {
+            // yabai knows which windows it tiles, so look again once it runs.
+            guard await startYabai() else { return }
+            await refreshLiveState()
+            guard let refreshed = await currentDesktopVisibleWindowsForBulkLayout() else { return }
+            state = refreshed
+        }
         let totalVisibleCount = state.windows.count
         let limitedCount = state.windows.filter { !$0.isRuntimeManageable }.count
         let neverAutoTileWindows = bulkLayoutNeverAutoTileWindows(from: state.windows)
@@ -584,8 +538,7 @@ extension AppModel {
 
         switch operation {
         case .floatAll:
-            let targets = state.windows.filter { $0.isRuntimeManageable && !$0.floating }
-            let result = await setFloatingStateForWindows(targets, shouldFloat: true)
+            let result = await stopTilingDesktop(state.spaceIndex, windows: state.windows)
             if result.updated > 0 {
                 await bringFloatingWindowsToFrontCurrentDesktop(
                     flaggedOnly: false,
@@ -603,7 +556,7 @@ extension AppModel {
             )
 
         case .tileAll:
-            guard await runCurrentDesktopLayoutCommands([["-m", "space", "--layout", "bsp"]]) else { return }
+            guard await setDesktopLayout("bsp", spaceIndex: state.spaceIndex) else { return }
             let floatExceptions = await setFloatingStateForWindows(
                 neverAutoTileWindows.filter { $0.isRuntimeManageable && !$0.floating },
                 shouldFloat: true
@@ -623,10 +576,7 @@ extension AppModel {
             )
 
         case .gridFloating:
-            let floatResult = await setFloatingStateForWindows(
-                state.windows.filter { $0.isRuntimeManageable && !$0.floating },
-                shouldFloat: true
-            )
+            let floatResult = await stopTilingDesktop(state.spaceIndex, windows: state.windows)
             await refreshLiveState()
             guard let refreshed = await currentDesktopVisibleWindowsForBulkLayout() else { return }
             state = refreshed
@@ -672,10 +622,17 @@ extension AppModel {
         await refreshDoctor()
     }
 
+    /// Turns a desktop's tiling off, which lets go of all its windows at once and of new ones too.
+    private func stopTilingDesktop(_ spaceIndex: Int, windows: [WindowState]) async -> (updated: Int, failed: Int) {
+        guard desktopTilingEnabled(spaceIndex: spaceIndex) == true else { return (0, 0) }
+        let tiledCount = windows.filter { $0.isRuntimeManageable && !$0.floating }.count
+        return await setDesktopLayout("float", spaceIndex: spaceIndex) ? (tiledCount, 0) : (0, tiledCount)
+    }
+
     func presentRecentWindowTiler() {
         acknowledgeInitialStatusIfNeeded()
-        guard canRunYabaiRuntimeCommands else {
-            lastErrorMessage = yabaiRuntimeControlDisabledReason ?? "Window controls are unavailable right now."
+        if let windowControlDisabledReason {
+            lastErrorMessage = windowControlDisabledReason
             lastActionMessage = nil
             return
         }
@@ -1093,6 +1050,7 @@ extension AppModel {
 
     private func recentWindowTilerTemplateOptions(display: DisplayState?) -> [RecentWindowTilerTemplateOption] {
         guard let display else { return [] }
+        let usableFrame = recentWindowGridUsableFrame(for: display)
         return windowLayoutTemplates
             .filter {
                 !$0.slots.isEmpty &&
@@ -1103,7 +1061,8 @@ extension AppModel {
                     id: $0.id,
                     name: $0.name,
                     slots: $0.slots,
-                    displayShapeKey: $0.displayShapeKey
+                    displayShapeKey: $0.displayShapeKey,
+                    usableFrame: usableFrame
                 )
             }
     }
@@ -1230,27 +1189,19 @@ extension AppModel {
         guard RecentWindowTilerInventoryPolicy.supportsRole(role: window.role, subrole: window.subrole) else {
             return nil
         }
-        let accessibilityInfo = recentWindowTilerAccessibilityInfo(for: window)
-        let canAutoTile = window.isRuntimeManageable
-        guard accessibilityInfo?.isSupportedForPicker != false else { return nil }
-        let canFloatingGrid = canAutoTile || accessibilityInfo?.canMoveAndResize == true
-        guard canFloatingGrid else { return nil }
+        guard window.isRuntimeManageable, !isFinderPanel(window) else { return nil }
         let effectiveFloating = tilingEnabled == false || window.floating
-
-        let title = window.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? accessibilityInfo?.title ?? ""
-            : window.title
 
         return RecentWindowTilerCandidate(
             windowID: window.id,
             pid: window.pid,
             app: window.app,
-            title: title,
+            title: window.title,
             focused: window.focused,
             floating: effectiveFloating,
             minimized: window.isMinimized,
-            canAutoTile: canAutoTile,
-            canFloatingGrid: canFloatingGrid,
+            canAutoTile: true,
+            canFloatingGrid: true,
             isOnTargetDisplay: isOnTargetDisplay,
             frame: CGRect(x: window.frameX, y: window.frameY, width: window.frameW, height: window.frameH),
             frontToBackOrder: frontToBackOrder
@@ -1267,12 +1218,14 @@ extension AppModel {
         targetSpaceIndex: Int?,
         targetDisplayID: Int?
     ) async {
-        guard canRunYabaiRuntimeCommands else {
-            await MainActor.run {
-                self.lastErrorMessage = self.yabaiRuntimeControlDisabledReason ?? "Window controls are unavailable right now."
-                self.lastActionMessage = nil
-            }
+        if let windowControlDisabledReason {
+            lastErrorMessage = windowControlDisabledReason
+            lastActionMessage = nil
             return
+        }
+        if mode == .autoTiled, !RunningYabai.isRunning {
+            guard await startYabai() else { return }
+            await refreshLiveState()
         }
 
         guard let state = await currentDesktopWindowsForRecentWindowTiler(
@@ -1582,7 +1535,7 @@ extension AppModel {
             uniqueKeysWithValues: (latestLiveStateSnapshot ?? liveStateSnapshot)?.windows.map { ($0.id, $0) } ?? []
         )
         let refreshedSelected = selectedWindows.map { refreshedByID[$0.id] ?? $0 }
-        let grid = await applyGridFramesWithAccessibilityFallback(to: refreshedSelected, display: display)
+        let grid = await applyGridFrames(to: refreshedSelected, display: display)
         let windowsToStack = requiresBackdropClearance
             ? refreshedSelected
             : refreshedSelected.filter(\.isRuntimeManageable)
@@ -1659,7 +1612,7 @@ extension AppModel {
         let assignments = assignment.assignments.map {
             (slot: $0.slot, window: refreshedByID[$0.window.id] ?? $0.window)
         }
-        let frames = await applyRecentTemplateFrames(
+        let frames = await applyTemplateFrames(
             assignments: assignments,
             template: template,
             display: display
@@ -1743,62 +1696,6 @@ extension AppModel {
         guard !slot.allowedApps.isEmpty else { return true }
         let allowedKeys = Set(slot.allowedApps.map(normalizedAppRuleKey).filter { !$0.isEmpty })
         return allowedKeys.contains(normalizedAppRuleKey(window.app))
-    }
-
-    private func applyRecentTemplateFrames(
-        assignments: [(slot: WindowLayoutSlot, window: WindowState)],
-        template: WindowLayoutTemplate,
-        display: DisplayState
-    ) async -> (updated: Int, failed: Int) {
-        var updated = 0
-        var failed = 0
-
-        for assignment in assignments {
-            let window = assignment.window
-            let normalizedFrame = fittedTemplateRect(for: assignment.slot, template: template, display: display)
-            let placement = placementFrame(for: display)
-            let absoluteFrame = CGRect(
-                x: placement.minX + (normalizedFrame.minX * placement.width),
-                y: placement.minY + (normalizedFrame.minY * placement.height),
-                width: max(80, normalizedFrame.width * placement.width),
-                height: max(60, normalizedFrame.height * placement.height)
-            ).integral
-
-            if window.isRuntimeManageable {
-                let resizeResult = await doctorService.runSupportCommand(
-                    yabaiCommand(
-                        ["-m", "window", String(window.id), "--resize", "abs:\(Int(absoluteFrame.width)):\(Int(absoluteFrame.height))"],
-                        timeout: 1.5
-                    )
-                )
-                await MainActor.run {
-                    appendCommandLog(from: resizeResult)
-                }
-
-                let moveResult = await doctorService.runSupportCommand(
-                    yabaiCommand(
-                        ["-m", "window", String(window.id), "--move", "abs:\(Int(absoluteFrame.minX)):\(Int(absoluteFrame.minY))"],
-                        timeout: 1.5
-                    )
-                )
-                await MainActor.run {
-                    appendCommandLog(from: moveResult)
-                }
-
-                if resizeResult.isSuccess && moveResult.isSuccess {
-                    updated += 1
-                    continue
-                }
-            }
-
-            if await setWindowFrameUsingAccessibility(window: window, frame: absoluteFrame) {
-                updated += 1
-            } else {
-                failed += 1
-            }
-        }
-
-        return (updated, failed)
     }
 
     private func applyWindowLayoutTemplateInternal(templateID: UUID) async {
@@ -1952,9 +1849,6 @@ extension AppModel {
         }
         guard isCurrentWorkSetActivation(requestID) else { return }
 
-        activeWorkSetLayoutSyncTask?.cancel()
-        activeWorkSetLayoutSyncTask = nil
-        pendingActiveWorkSetLayoutSync = false
         workSetActivationInProgress = true
         defer { workSetActivationInProgress = false }
 
@@ -2159,6 +2053,8 @@ extension AppModel {
                 }
                 return
             }
+            guard await startYabai() else { return }
+            guard isCurrentWorkSetActivation(requestID) else { return }
 
             setActiveWorkSetID(workSet.id, for: workSet.scopeKey)
 
@@ -2401,35 +2297,7 @@ extension AppModel {
     }
 
     private func restoreMinimizedWorkSetWindow(_ window: WindowState) async -> Bool {
-        let restore = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "window", "--deminimize", String(window.id)], timeout: 1.5)
-        )
-        await MainActor.run {
-            appendCommandLog(from: restore)
-        }
-        if restore.isSuccess {
-            return true
-        }
-
-        guard window.hasAXReference else { return false }
-        let appElement = AXUIElementCreateApplication(pid_t(window.pid))
-        var windowsRef: CFTypeRef?
-        let windowsResult = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef)
-        guard windowsResult == .success,
-              let windows = windowsRef as? [AXUIElement],
-              let targetWindow = matchingAXWindow(for: window, in: windows) else {
-            return false
-        }
-
-        let unminimized = AXUIElementSetAttributeValue(
-            targetWindow,
-            kAXMinimizedAttribute as CFString,
-            kCFBooleanFalse
-        ) == .success
-        if unminimized {
-            _ = AXUIElementPerformAction(targetWindow, kAXRaiseAction as CFString)
-        }
-        return unminimized
+        logged(await WindowControl.setMinimized(false, windowID: window.id, pid: window.pid))
     }
 
     private func launchMissingAppsForWorkSet(_ workSet: WorkSet) async -> WorkSetLaunchMissingAppsResult {
@@ -2575,11 +2443,7 @@ extension AppModel {
             return (0, 0, false, true)
         }
 
-        let switchedToFloat = await runBestEffortYabaiCommand(
-            ["-m", "space", String(scopeKey.spaceIndex), "--layout", "float"],
-            timeout: 1.5,
-            log: true
-        )
+        let switchedToFloat = await setDesktopLayout("float", spaceIndex: scopeKey.spaceIndex, remember: false)
         if switchedToFloat {
             savedDesktopLayoutBeforeTiledWorkSetByScope.removeValue(forKey: scopeKey)
             savedWindowFramesBeforeTiledWorkSetByScope.removeValue(forKey: scopeKey)
@@ -2652,11 +2516,7 @@ extension AppModel {
         guard let savedLayout = savedDesktopLayoutBeforeTiledWorkSetByScope[scopeKey] else {
             return true
         }
-        let restored = await runBestEffortYabaiCommand(
-            ["-m", "space", String(scopeKey.spaceIndex), "--layout", savedLayout],
-            timeout: 1.5,
-            log: true
-        )
+        let restored = await setDesktopLayout(savedLayout, spaceIndex: scopeKey.spaceIndex, remember: false)
         if restored {
             savedDesktopLayoutBeforeTiledWorkSetByScope.removeValue(forKey: scopeKey)
             savedWindowFramesBeforeTiledWorkSetByScope.removeValue(forKey: scopeKey)
@@ -2692,6 +2552,7 @@ extension AppModel {
     ) async -> (updated: Int, failed: Int, primaryFocused: Bool) {
         guard !activeWindows.isEmpty else { return (0, 0, false) }
 
+        guard await startYabai() else { return (0, activeWindows.count, false) }
         let activeWindowIDs = Set(activeWindows.map(\.id))
         let nonMembers = scopeWindows.filter {
             !activeWindowIDs.contains($0.id) && $0.isRuntimeManageable
@@ -2707,7 +2568,8 @@ extension AppModel {
 
         let rebuildResult = await rebuildBalancedTileLayout(
             spaceIndex: scopeKey.spaceIndex,
-            windows: activeWindows
+            windows: activeWindows,
+            rememberLayout: false
         )
 
         let restackResult = await restackTiledWorkSetWindowsAboveBackdrop(
@@ -2802,40 +2664,12 @@ extension AppModel {
         scopeKey: WorkSetScopeKey,
         targetDisplay: DisplayState?
     ) async -> Bool {
-        let windowID = window.id
-        let primaryMove = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "window", String(windowID), "--space", String(scopeKey.spaceIndex)], timeout: 1.8)
-        )
-        await MainActor.run {
-            appendCommandLog(from: primaryMove)
+        let sent = logged(await WindowControl.send(windowID: window.id, toDesktop: scopeKey.spaceIndex))
+        if sent, await workSetWindowIsInScope(windowID: window.id, scopeKey: scopeKey, targetDisplay: targetDisplay) {
+            return true
         }
 
-        if primaryMove.isSuccess {
-            if await workSetWindowIsInScope(windowID: windowID, scopeKey: scopeKey, targetDisplay: targetDisplay) {
-                return true
-            }
-        }
-
-        let displayMove = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "window", String(windowID), "--display", String(scopeKey.displayID)], timeout: 1.8)
-        )
-        await MainActor.run {
-            appendCommandLog(from: displayMove)
-        }
-        if displayMove.isSuccess {
-            let finalizeMove = await doctorService.runSupportCommand(
-                yabaiCommand(["-m", "window", String(windowID), "--space", String(scopeKey.spaceIndex)], timeout: 1.8)
-            )
-            await MainActor.run {
-                appendCommandLog(from: finalizeMove)
-            }
-
-            if finalizeMove.isSuccess,
-               await workSetWindowIsInScope(windowID: windowID, scopeKey: scopeKey, targetDisplay: targetDisplay) {
-                return true
-            }
-        }
-
+        // macOS lets some windows move only by position, which reaches a desktop in view.
         guard let targetDisplay,
               window.hasAXReference,
               window.canMove else {
@@ -2869,38 +2703,12 @@ extension AppModel {
         scopeKey: WorkSetScopeKey,
         targetDisplay: DisplayState
     ) async -> Bool {
-        let appPID = pid_t(window.pid)
-        NSRunningApplication(processIdentifier: appPID)?.activate(options: [.activateIgnoringOtherApps])
-
-        let appElement = AXUIElementCreateApplication(appPID)
-        var windowsRef: CFTypeRef?
-        let windowsResult = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef)
-        guard windowsResult == .success,
-              let windows = windowsRef as? [AXUIElement],
-              !windows.isEmpty,
-              let targetWindow = matchingAXWindow(for: window, in: windows) else {
-            return false
+        if window.isMinimized {
+            _ = await restoreMinimizedWorkSetWindow(window)
         }
-
-        if window.isMinimized || axBoolValue(targetWindow, kAXMinimizedAttribute as CFString) == true {
-            _ = AXUIElementSetAttributeValue(targetWindow, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-        }
-
-        var targetPoint = workSetAccessibilityTargetPoint(for: window, targetDisplay: targetDisplay)
-        guard let positionValue = AXValueCreate(.cgPoint, &targetPoint) else {
-            return false
-        }
-
-        let positionSet = AXUIElementSetAttributeValue(
-            targetWindow,
-            kAXPositionAttribute as CFString,
-            positionValue
-        ) == .success
-        let raised = AXUIElementPerformAction(targetWindow, kAXRaiseAction as CFString) == .success
-
-        guard positionSet || raised else {
-            return false
-        }
+        let target = workSetAccessibilityTargetPoint(for: window, targetDisplay: targetDisplay)
+        let frame = CGRect(x: target.x, y: target.y, width: window.frameW, height: window.frameH)
+        guard await placeWindow(window, at: frame) else { return false }
 
         return await workSetWindowIsInScope(
             windowID: window.id,
@@ -2988,186 +2796,18 @@ extension AppModel {
         return visibleShare >= 0.35
     }
 
-    func requestActiveWorkSetOwnedLayoutSync() {
-        guard !workSetActivationInProgress else {
-            return
-        }
-        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot,
-              snapshot.source == .yabai,
-              !snapshot.degraded else {
-            return
-        }
-        scheduleActiveWorkSetOwnedLayoutSyncIfNeeded(using: snapshot)
-    }
-
-    private func scheduleActiveWorkSetOwnedLayoutSyncIfNeeded(using snapshot: LiveStateSnapshot) {
-        guard snapshot.source == .yabai, !snapshot.degraded else { return }
-        if activeWorkSetLayoutSyncTask != nil {
-            pendingActiveWorkSetLayoutSync = true
-            return
-        }
-
-        activeWorkSetLayoutSyncTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.syncActiveWorkSetOwnedLayoutsIfNeeded()
-            self.activeWorkSetLayoutSyncTask = nil
-            if self.pendingActiveWorkSetLayoutSync {
-                self.pendingActiveWorkSetLayoutSync = false
-                self.requestActiveWorkSetOwnedLayoutSync()
-            }
-        }
-    }
-
-    private func syncActiveWorkSetOwnedLayoutsIfNeeded() async {
-        guard !Task.isCancelled else { return }
-        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot,
-              snapshot.source == .yabai,
-              !snapshot.degraded else {
-            return
-        }
-
-        let visibleContexts = visibleWorkSetContexts(in: snapshot)
-        let contextsByScope = Dictionary(uniqueKeysWithValues: visibleContexts.map { ($0.scopeKey, $0) })
-        let activeTiledWorkSets = workSets.filter {
-            activeWorkSetID(for: $0.scopeKey) == $0.id &&
-            $0.layoutMode == .tiled &&
-            contextsByScope[$0.scopeKey] != nil
-        }
-        let activeTiledScopeIDs = Set(activeTiledWorkSets.map { $0.scopeKey.id })
-
-        for scopeKey in savedDesktopLayoutBeforeTiledWorkSetByScope.keys.sorted(by: { $0.id < $1.id }) {
-            guard !Task.isCancelled else { return }
-            guard !activeTiledScopeIDs.contains(scopeKey.id),
-                  contextsByScope[scopeKey] != nil else {
-                continue
-            }
-            if await restoreSavedTiledWorkSetDesktopLayoutIfNeeded(scopeKey: scopeKey) {
-                lastWorkSetOwnedLayoutSyncSignatureByScope.removeValue(forKey: scopeKey.id)
-                await refreshLiveState()
-            }
-        }
-
-        for workSet in activeTiledWorkSets {
-            guard !Task.isCancelled else { return }
-            guard let signature = workSetOwnedLayoutSyncSignature(for: workSet, snapshot: snapshot),
-                  lastWorkSetOwnedLayoutSyncSignatureByScope[workSet.scopeKey.id] != signature,
-                  let context = contextsByScope[workSet.scopeKey] else {
-                continue
-            }
-
-            let scopeWindows = visibleWindowsForWorkSetScope(workSet.scopeKey, in: snapshot)
-            let resolvedMembers = resolveWorkSetMembers(workSet.members, in: scopeWindows)
-            let activeWindows = resolvedMembers.compactMap(\.matchedWindow).filter(\.isRuntimeManageable)
-            guard !activeWindows.isEmpty else {
-                lastWorkSetOwnedLayoutSyncSignatureByScope[workSet.scopeKey.id] = signature
-                continue
-            }
-
-            rememberOriginalDesktopLayoutBeforeTiledWorkSetOverrideIfNeeded(
-                scopeKey: workSet.scopeKey,
-                snapshot: snapshot
-            )
-
-            let result = await applyTiledWorkSetLayout(
-                scopeKey: workSet.scopeKey,
-                scopeWindows: scopeWindows,
-                activeWindows: activeWindows,
-                focusPrimary: false
-            )
-
-            updateWorkSetBackdropPresentation(
-                for: workSet,
-                context: context,
-                activeWindowIDs: Set(activeWindows.map(\.id)),
-                resetDismissal: false
-            )
-
-            if result.updated > 0 || result.failed > 0 {
-                await refreshLiveState()
-            }
-
-            let appliedSnapshot = latestLiveStateSnapshot ?? liveStateSnapshot ?? snapshot
-            lastWorkSetOwnedLayoutSyncSignatureByScope[workSet.scopeKey.id] =
-                workSetOwnedLayoutSyncSignature(for: workSet, snapshot: appliedSnapshot) ?? signature
-        }
-
-        lastWorkSetOwnedLayoutSyncSignatureByScope = lastWorkSetOwnedLayoutSyncSignatureByScope.filter { scopeID, _ in
-            activeTiledScopeIDs.contains(scopeID)
-        }
-    }
-
-    private func workSetOwnedLayoutSyncSignature(
-        for workSet: WorkSet,
-        snapshot: LiveStateSnapshot
-    ) -> String? {
-        guard snapshot.source == .yabai,
-              !snapshot.degraded,
-              snapshot.spaces.contains(where: { $0.index == workSet.scopeKey.spaceIndex && $0.displayId == workSet.scopeKey.displayID }) else {
-            return nil
-        }
-
-        let memberSignature = workSet.members.map { member in
-            [
-                member.id.uuidString.lowercased(),
-                normalizedAppRuleKey(member.appName),
-                normalizedWorkSetSyncMetadata(member.windowTitle),
-                normalizedWorkSetSyncMetadata(member.role),
-                normalizedWorkSetSyncMetadata(member.subrole),
-                member.lastSeenWindowID.map(String.init) ?? "",
-                member.lastSeenPID.map(String.init) ?? ""
-            ].joined(separator: ":")
-        }
-        .joined(separator: "|")
-
-        let windowSignature = visibleWindowsForWorkSetScope(workSet.scopeKey, in: snapshot)
-            .sorted { lhs, rhs in
-                if lhs.id != rhs.id { return lhs.id < rhs.id }
-                if lhs.space != rhs.space { return lhs.space < rhs.space }
-                return lhs.display < rhs.display
-            }
-            .map { window in
-                [
-                    String(window.id),
-                    String(window.space),
-                    String(window.display),
-                    window.floating ? "1" : "0",
-                    window.isRuntimeManageable ? "1" : "0"
-                ].joined(separator: ":")
-            }
-            .joined(separator: "|")
-
-        let layout = snapshot.spaces.first(where: {
-            $0.index == workSet.scopeKey.spaceIndex && $0.displayId == workSet.scopeKey.displayID
-        })?.layout?.lowercased() ?? "unknown"
-
-        return [
-            workSet.id.uuidString.lowercased(),
-            workSet.layoutMode.rawValue,
-            workSet.linkedTemplateID?.uuidString.lowercased() ?? "",
-            layout,
-            memberSignature,
-            windowSignature
-        ].joined(separator: "###")
-    }
-
-    private func normalizedWorkSetSyncMetadata(_ value: String) -> String {
-        value
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-    }
-
     private func currentDesktopWindowsForRecentWindowTiler(
         targetSpaceIndex: Int? = nil,
         targetDisplayID: Int? = nil
     ) async -> RecentWindowTilerDesktopState? {
         var snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
-        if snapshot == nil || snapshot?.source != .yabai || snapshot?.degraded == true {
+        if snapshot == nil || snapshot?.source != .live || snapshot?.degraded == true {
             await refreshLiveState()
             snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         }
 
         guard let snapshot,
-              snapshot.source == .yabai,
+              snapshot.source == .live,
               !snapshot.degraded,
               let target = recentWindowTilerTargetSpace(
                 in: snapshot,
@@ -3364,15 +3004,7 @@ extension AppModel {
             return false
         }
 
-        if window.isMinimized {
-            return window.hasAXReference || window.isRuntimeManageable
-        }
-
-        if window.isVisible || window.hasWindowServerMatch || window.isRuntimeManageable {
-            return true
-        }
-
-        return recentWindowTilerAccessibilityInfo(for: window)?.canMoveAndResize == true
+        return window.isMinimized ? window.hasAXReference : window.isVisible || window.isRuntimeManageable
     }
 
     private func restoreMinimizedRecentWindowTilerWindows(_ windows: [WindowState]) async -> (restored: Int, failed: Int) {
@@ -3422,7 +3054,7 @@ extension AppModel {
 
     private func currentDesktopVisibleWindowsForBulkLayout(template: WindowLayoutTemplate? = nil) async -> (spaceIndex: Int, display: DisplayState?, windows: [WindowState])? {
         var snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
-        if snapshot == nil || snapshot?.source != .yabai || snapshot?.degraded == true {
+        if snapshot == nil || snapshot?.source != .live || snapshot?.degraded == true {
             await refreshLiveState()
             snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         }
@@ -3435,7 +3067,7 @@ extension AppModel {
         }
 
         guard let snapshot,
-              snapshot.source == .yabai,
+              snapshot.source == .live,
               !snapshot.degraded,
               let spaceIndex = resolvedTarget?.space.index ?? activeSpaceIndex(in: snapshot) else {
             await MainActor.run {
@@ -3576,93 +3208,21 @@ extension AppModel {
         template: WindowLayoutTemplate,
         display: DisplayState
     ) async -> (updated: Int, failed: Int) {
-        guard !assignments.isEmpty else { return (0, 0) }
-
-        var updated = 0
-        var failed = 0
-
-        for assignment in assignments {
-            let window = assignment.window
-            let slot = assignment.slot
-            let normalizedFrame = fittedTemplateRect(for: slot, template: template, display: display)
-            let placement = placementFrame(for: display)
-            let absoluteFrame = CGRect(
-                x: placement.minX + (normalizedFrame.minX * placement.width),
-                y: placement.minY + (normalizedFrame.minY * placement.height),
-                width: max(80, normalizedFrame.width * placement.width),
-                height: max(60, normalizedFrame.height * placement.height)
-            ).integral
-
-            let resizeResult = await doctorService.runSupportCommand(
-                yabaiCommand(
-                    ["-m", "window", String(window.id), "--resize", "abs:\(Int(absoluteFrame.width)):\(Int(absoluteFrame.height))"],
-                    timeout: 1.5
-                )
-            )
-            await MainActor.run {
-                appendCommandLog(from: resizeResult)
-            }
-
-            let moveResult = await doctorService.runSupportCommand(
-                yabaiCommand(
-                    ["-m", "window", String(window.id), "--move", "abs:\(Int(absoluteFrame.minX)):\(Int(absoluteFrame.minY))"],
-                    timeout: 1.5
-                )
-            )
-            await MainActor.run {
-                appendCommandLog(from: moveResult)
-            }
-
-            if resizeResult.isSuccess && moveResult.isSuccess {
-                updated += 1
-            } else {
-                failed += 1
-            }
-        }
-
-        return (updated, failed)
+        await placeWindows(assignments.map {
+            ($0.window, templateWindowFrame(for: $0.slot, template: template, display: display))
+        })
     }
 
-    private func fittedTemplateRect(
+    private func templateWindowFrame(
         for slot: WindowLayoutSlot,
         template: WindowLayoutTemplate,
         display: DisplayState
     ) -> CGRect {
-        let sourceAspectRatio = max(template.displayShapeKey.aspectRatio, 0.1)
-        let placement = placementFrame(for: display)
-        let targetAspectRatio = max(placement.width, 1) / max(placement.height, 1)
-
-        var scaleX = 1.0
-        var scaleY = 1.0
-        var offsetX = 0.0
-        var offsetY = 0.0
-
-        if targetAspectRatio > sourceAspectRatio {
-            scaleX = sourceAspectRatio / targetAspectRatio
-            offsetX = (1 - scaleX) / 2
-        } else if targetAspectRatio < sourceAspectRatio {
-            scaleY = targetAspectRatio / sourceAspectRatio
-            offsetY = (1 - scaleY) / 2
-        }
-
-        let rect = slot.normalizedRect
-        let fittedRect = CGRect(
-            x: offsetX + (rect.minX * scaleX),
-            y: offsetY + (rect.minY * scaleY),
-            width: rect.width * scaleX,
-            height: rect.height * scaleY
-        )
-
-        let clampedX = min(max(0, fittedRect.minX), 1)
-        let clampedY = min(max(0, fittedRect.minY), 1)
-        let maxWidth = max(0, 1 - clampedX)
-        let maxHeight = max(0, 1 - clampedY)
-
-        return CGRect(
-            x: clampedX,
-            y: clampedY,
-            width: min(max(0, fittedRect.width), maxWidth),
-            height: min(max(0, fittedRect.height), maxHeight)
+        RecentWindowTemplatePlanner.absoluteFrame(
+            for: slot,
+            sourceAspectRatio: template.displayShapeKey.aspectRatio,
+            displayFrame: placementFrame(for: display),
+            usableFrame: recentWindowGridUsableFrame(for: display)
         )
     }
 
@@ -3712,20 +3272,9 @@ extension AppModel {
 
         for window in orderedWindows {
             guard !Task.isCancelled else { break }
-            let raised: Bool
-            if requiresBackdropClearance {
-                raised = window.isRuntimeManageable
-                    ? await focusWorkSetStackWindow(window)
-                    : raiseWindowUsingAccessibilityOnly(
-                        windowID: window.id,
-                        bypassCooldown: true
-                    )
-            } else {
-                raised = raiseWindowUsingAccessibilityOnly(
-                    windowID: window.id,
-                    bypassCooldown: true
-                )
-            }
+            let raised = requiresBackdropClearance && window.isRuntimeManageable
+                ? await focusWorkSetStackWindow(window)
+                : logged(await WindowControl.raise(windowID: window.id, pid: window.pid))
             if raised {
                 updated += 1
             } else {
@@ -3745,93 +3294,28 @@ extension AppModel {
         return (updated, failed, primaryFocused)
     }
 
+    /// Focus is what lifts a window over a backdrop. The next window is waiting, so don't wait for the app.
     private func focusWorkSetStackWindow(_ window: WindowState) async -> Bool {
-        let focus = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "window", "--focus", String(window.id)], timeout: 1.0)
-        )
-        await MainActor.run {
-            appendCommandLog(from: focus)
-        }
-        if focus.isSuccess {
-            return true
-        }
-        return raiseWindowUsingAccessibilityOnly(
-            windowID: window.id,
-            bypassCooldown: true
-        )
+        logged(await WindowControl.focus(windowID: window.id, pid: window.pid, waits: false))
     }
 
-    private func applyGridFramesWithAccessibilityFallback(
+    private func applyGridFrames(
         to windows: [WindowState],
         display: DisplayState?
     ) async -> (updated: Int, failed: Int) {
         guard !windows.isEmpty else { return (0, 0) }
 
         let grid = recentWindowGridDimensions(windowCount: windows.count, display: display)
-        let placements = RecentWindowGridPlanner.placements(
+        let cells = RecentWindowGridPlanner.placements(
             windowCount: windows.count,
             rows: grid.rows,
             cols: grid.cols
         )
-        var updated = 0
-        var failed = 0
-
-        let frameAttempts = windows.enumerated().compactMap { index, window -> Task<(WindowState, RecentWindowGridPlacement, CGRect?, Bool), Never>? in
-            guard placements.indices.contains(index) else {
-                failed += 1
-                return nil
-            }
-            let placement = placements[index]
-            let exactFrame = recentWindowGridFrame(
-                placement: placement,
-                rows: grid.rows,
-                cols: grid.cols,
-                display: display
-            )
-            return Task { @MainActor in
-                let succeeded: Bool
-                if let exactFrame {
-                    succeeded = await self.setWindowFrameUsingAccessibility(window: window, frame: exactFrame)
-                } else {
-                    succeeded = false
-                }
-                return (window, placement, exactFrame, succeeded)
-            }
+        let placements = zip(windows, cells).compactMap { window, cell in
+            recentWindowGridFrame(placement: cell, rows: grid.rows, cols: grid.cols, display: display).map { (window, $0) }
         }
-
-        for attempt in frameAttempts {
-            let (window, placement, exactFrame, axSucceeded) = await attempt.value
-            if axSucceeded {
-                updated += 1
-                continue
-            }
-
-            if window.isRuntimeManageable {
-                let result = await doctorService.runSupportCommand(
-                    yabaiCommand(
-                        ["-m", "window", String(window.id), "--grid", "\(grid.rows):\(grid.cols):\(placement.col):\(placement.row):\(placement.colSpan):\(placement.rowSpan)"],
-                        timeout: 1.5
-                    )
-                )
-                await MainActor.run {
-                    appendCommandLog(from: result)
-                }
-                guard result.isSuccess else {
-                    failed += 1
-                    continue
-                }
-                if let exactFrame,
-                   !(await runtimeWindowFrameMatches(windowID: window.id, frame: exactFrame)) {
-                    failed += 1
-                } else {
-                    updated += 1
-                }
-                continue
-            }
-            failed += 1
-        }
-
-        return (updated, failed)
+        let result = await placeWindows(placements)
+        return (result.updated, result.failed + windows.count - placements.count)
     }
 
     private func recentWindowGridDimensions(windowCount count: Int, display: DisplayState?) -> (rows: Int, cols: Int) {
@@ -3854,18 +3338,7 @@ extension AppModel {
     ) -> CGRect? {
         guard let display else { return nil }
         let bounds = recentWindowGridUsableFrame(for: display)
-        let gap = 5.0
-        let colCount = Double(max(cols, 1))
-        let rowCount = Double(max(rows, 1))
-        let cellWidth = (bounds.width - ((colCount - 1) * gap)) / colCount
-        let cellHeight = (bounds.height - ((rowCount - 1) * gap)) / rowCount
-        let frame = CGRect(
-            x: bounds.minX + (Double(placement.col) * (cellWidth + gap)),
-            y: bounds.minY + (Double(placement.row) * (cellHeight + gap)),
-            width: max(80, cellWidth * Double(max(placement.colSpan, 1))),
-            height: max(60, cellHeight * Double(max(placement.rowSpan, 1)))
-        )
-        return roundedRecentWindowGridFrame(frame)
+        return placement.windowFrame(in: bounds, rows: rows, cols: cols, gap: floatingGridGap)
     }
 
     private func recentWindowGridUsableFrame(for display: DisplayState) -> CGRect {
@@ -3944,83 +3417,11 @@ extension AppModel {
             ?? fallback
     }
 
-    private func roundedRecentWindowGridFrame(_ frame: CGRect) -> CGRect {
-        let x = frame.minX.rounded()
-        let y = frame.minY.rounded()
-        let maxX = frame.maxX.rounded()
-        let maxY = frame.maxY.rounded()
-        return CGRect(
-            x: x,
-            y: y,
-            width: max(80, maxX - x),
-            height: max(60, maxY - y)
-        )
-    }
-
-    private func applyGridFrames(
-        to windows: [WindowState],
-        display: DisplayState?
-    ) async -> (updated: Int, failed: Int) {
-        guard !windows.isEmpty else { return (0, 0) }
-
-        let grid = recentWindowGridDimensions(windowCount: windows.count, display: display)
-        let placements = RecentWindowGridPlanner.placements(
-            windowCount: windows.count,
-            rows: grid.rows,
-            cols: grid.cols
-        )
-
-        var updated = 0
-        var failed = 0
-
-        for (index, window) in windows.enumerated() {
-            guard placements.indices.contains(index) else {
-                failed += 1
-                continue
-            }
-            let placement = placements[index]
-            let exactFrame = recentWindowGridFrame(
-                placement: placement,
-                rows: grid.rows,
-                cols: grid.cols,
-                display: display
-            )
-
-            if let exactFrame,
-               await setWindowFrameUsingAccessibility(window: window, frame: exactFrame) {
-                updated += 1
-                continue
-            }
-
-            let result = await doctorService.runSupportCommand(
-                yabaiCommand(
-                    ["-m", "window", String(window.id), "--grid", "\(grid.rows):\(grid.cols):\(placement.col):\(placement.row):\(placement.colSpan):\(placement.rowSpan)"],
-                    timeout: 1.5
-                )
-            )
-            await MainActor.run {
-                appendCommandLog(from: result)
-            }
-
-            guard result.isSuccess else {
-                failed += 1
-                continue
-            }
-            if let exactFrame,
-               !(await runtimeWindowFrameMatches(windowID: window.id, frame: exactFrame)) {
-                failed += 1
-            } else {
-                updated += 1
-            }
-        }
-
-        return (updated, failed)
-    }
-
     private func rebuildBalancedTileLayout(
         spaceIndex: Int,
         windows: [WindowState],
-        preserveOrder: Bool = false
+        preserveOrder: Bool = false,
+        rememberLayout: Bool = true
     ) async -> (updated: Int, failed: Int) {
         var packable = windows.filter { $0.isRuntimeManageable }
         if !preserveOrder {
@@ -4046,13 +3447,7 @@ extension AppModel {
             }
         }
 
-        let layoutResult = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "space", String(spaceIndex), "--layout", "bsp"], timeout: 1.5)
-        )
-        await MainActor.run {
-            appendCommandLog(from: layoutResult)
-        }
-        guard layoutResult.isSuccess else { return (0, packable.count) }
+        guard await setDesktopLayout("bsp", spaceIndex: spaceIndex, remember: rememberLayout) else { return (0, packable.count) }
 
         try? await Task.sleep(for: .milliseconds(25))
 
@@ -4133,14 +3528,16 @@ extension AppModel {
     }
 
     private func setWindowFloatingSilently(window: WindowState, shouldFloat: Bool) async -> Bool {
+        // Without yabai every window floats.
+        guard RunningYabai.isRunning else { return shouldFloat }
         if let current = await queryRuntimeWindow(windowID: window.id)?.isFloating, current == shouldFloat {
             return true
         }
 
-        return await toggleWindowFloatingSilently(window: window, shouldFloat: shouldFloat)
+        return await toggleWindowFloatingSilently(window: window)
     }
 
-    private func toggleWindowFloatingSilently(window: WindowState, shouldFloat: Bool) async -> Bool {
+    private func toggleWindowFloatingSilently(window: WindowState) async -> Bool {
         let toggle = await doctorService.runSupportCommand(
             yabaiCommand(["-m", "window", String(window.id), "--toggle", "float"], timeout: 1.5)
         )
@@ -4165,7 +3562,7 @@ extension AppModel {
         }
 
         for attempt in 0..<3 {
-            _ = await toggleWindowFloatingSilently(window: window, shouldFloat: shouldFloat)
+            _ = await toggleWindowFloatingSilently(window: window)
             try? await Task.sleep(for: .milliseconds(20))
             if let current = await queryRuntimeWindow(windowID: window.id)?.isFloating, current == shouldFloat {
                 return true
@@ -4233,28 +3630,12 @@ extension AppModel {
         return try? JSONDecoder().decode([RuntimeLayoutWindow].self, from: data)
     }
 
-    private func queryRuntimeWindow(windowID: Int) async -> RuntimeLayoutWindow? {
+    func queryRuntimeWindow(windowID: Int) async -> RuntimeLayoutWindow? {
         let result = await doctorService.runSupportCommand(
             yabaiCommand(["-m", "query", "--windows", "--window", String(windowID)], timeout: 1.0)
         )
         guard result.isSuccess, let data = result.stdout.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(RuntimeLayoutWindow.self, from: data)
-    }
-
-    private func runtimeWindowFrameMatches(
-        windowID: Int,
-        frame: CGRect,
-        tolerance: CGFloat = 8
-    ) async -> Bool {
-        try? await Task.sleep(for: .milliseconds(25))
-        guard let window = await queryRuntimeWindow(windowID: windowID) else { return false }
-        let actualFrame = CGRect(
-            x: window.frameX,
-            y: window.frameY,
-            width: window.frameW,
-            height: window.frameH
-        )
-        return recentWindowFrameMatches(actualFrame, frame, tolerance: tolerance)
     }
 
     @discardableResult
@@ -4344,36 +3725,7 @@ extension AppModel {
     }
 
     func openShortcutSource(_ entry: ShortcutEntry) {
-        selectShortcut(entry)
         requestOpenFile(path: entry.sourceFile, line: entry.sourceLine)
-    }
-
-    var canRunYabaiRuntimeCommands: Bool {
-        guard let snapshot = doctorSnapshot else { return false }
-        let map = Dictionary(uniqueKeysWithValues: snapshot.capabilities.map { ($0.key, $0.status) })
-        return map["yabai-binary"] == .available && map["yabai-daemon"] == .available
-    }
-
-    var canRunScriptingAdditionDesktopActions: Bool {
-        guard let snapshot = doctorSnapshot else { return false }
-        let map = Dictionary(uniqueKeysWithValues: snapshot.capabilities.map { ($0.key, $0.status) })
-        return map["scripting-addition"] == .available
-    }
-
-    func isScriptingAdditionDesktopShortcut(_ entry: ShortcutEntry) -> Bool {
-        entry.command.lowercased().contains("yabai -m window --space")
-    }
-
-    var yabaiRuntimeControlDisabledReason: String? {
-        guard let snapshot = doctorSnapshot else { return "Open System and run Recheck first." }
-        let map = Dictionary(uniqueKeysWithValues: snapshot.capabilities.map { ($0.key, $0) })
-        if map["yabai-binary"]?.status != .available {
-            return map["yabai-binary"]?.message ?? "yabai is not installed."
-        }
-        if map["yabai-daemon"]?.status != .available {
-            return map["yabai-daemon"]?.message ?? "yabai is not running."
-        }
-        return nil
     }
 
     private struct MissionControlDesktopBinding {
@@ -4381,50 +3733,46 @@ extension AppModel {
         let flags: CGEventFlags
     }
 
-    private func focusDesktopInternal(
+    /// The desktop with the keyboard, straight from macOS.
+    var activeDesktopIndex: Int? { WindowServer.desktops()?.activeSpace?.index }
+
+    /// `preferredWindowID` is the window about to get focus, when there is one.
+    func focusDesktopInternal(
         index: Int,
         updateMessages: Bool,
-        megamapCapturePolicy: MegamapDesktopSwitchCapturePolicy
+        megamapCapturePolicy: MegamapDesktopSwitchCapturePolicy,
+        preferredWindowID: Int? = nil
     ) async -> Bool {
-        let currentSpace = await queryCurrentFocusedSpaceIndex()
-        if megamapCapturePolicy == .incremental,
-           let currentSpace,
-           currentSpace != index {
-            await captureMegamapDesktopIfNeeded(spaceIndex: currentSpace, reason: .beforeTilePilotDesktopSwitch)
+        let desktops = WindowServer.desktops()
+        guard let desktops, let target = desktops.spaces.first(where: { $0.index == index }) else {
+            if updateMessages {
+                lastActionMessage = nil
+                lastErrorMessage = desktops == nil ? "Could not switch to Desktop \(index)." : "There’s no Desktop \(index)."
+            }
+            return false
+        }
+        if megamapCapturePolicy == .incremental, !target.isActive, let current = desktops.activeSpace?.index {
+            await captureMegamapDesktopIfNeeded(spaceIndex: current, reason: .beforeTilePilotDesktopSwitch)
         }
 
-        // yabai 7.1.19+ switches desktops with SIP on by faking a swipe in the pre-macOS 27 format and
-        // reports success even when nothing moved, so skip it there and check every other attempt.
-        var yabaiCanSwitch = true
-        if #available(macOS 27, *) { yabaiCanSwitch = canRunScriptingAdditionDesktopActions }
-        var switched = false
-        if yabaiCanSwitch {
-            let result = await doctorService.runSupportCommand(
-                yabaiCommand(["-m", "space", "--focus", String(index)], timeout: 1.5)
-            )
-            appendCommandLog(from: result)
-            switched = result.isSuccess ? await desktopBecomesVisible(index) : false
-        }
-        var usedShortcut = false
+        var switched = target.isActive
         // macOS's own Switch to Desktop N shortcut, when it's on, switches the right display natively.
-        if !switched, let binding = missionControlDesktopBinding(for: index), postMissionControlShortcut(binding) {
+        if !switched, let binding = missionControlDesktopBinding(for: target, in: desktops), postMissionControlShortcut(binding) {
             switched = await desktopBecomesVisible(index, attempts: 16)
-            usedShortcut = switched
         }
-        // A window that shows on every desktop "succeeds" here without switching.
-        if !switched, await focusAnyWindowOnDesktop(index: index) {
+        // macOS follows focus to the window's desktop.
+        if !switched, await focusAnyWindowOnDesktop(index: index, preferredWindowID: preferredWindowID) {
             switched = await desktopBecomesVisible(index)
         }
-        // Last resort: the shortcut's macOS default, in case it is on but missing from preferences.
-        if !switched, let binding = missionControlDefaultBinding(for: index), postMissionControlShortcut(binding) {
-            switched = true
-            usedShortcut = true
+        // An empty desktop has no window to lead there.
+        if !switched, DesktopSwipe.post(toDesktop: index) {
+            switched = await desktopBecomesVisible(index, attempts: 16)
         }
+        // An empty desktop on another display may be in view there already.
+        switched = switched || target.isVisible
 
         if updateMessages {
-            lastActionMessage = switched
-                ? "Switched to Desktop \(index)\(usedShortcut ? " using macOS shortcut fallback" : "")."
-                : nil
+            lastActionMessage = switched ? "Switched to Desktop \(index)." : nil
             lastErrorMessage = switched ? nil : "Could not switch to Desktop \(index)."
         }
         return switched
@@ -4433,15 +3781,7 @@ extension AppModel {
     /// A desktop on another display becomes visible there without taking focus.
     private func desktopBecomesVisible(_ index: Int, attempts: Int = 8) async -> Bool {
         for _ in 0..<attempts {
-            let query = await doctorService.runSupportCommand(
-                yabaiCommand(["-m", "query", "--spaces", "--space", String(index)], timeout: 1.0)
-            )
-            if query.isSuccess,
-               let data = query.stdout.data(using: .utf8),
-               let space = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               boolFromAny(space["is-visible"]) == true {
-                return true
-            }
+            if WindowServer.desktops()?.spaces.contains(where: { $0.index == index && $0.isVisible }) == true { return true }
             try? await Task.sleep(for: .milliseconds(50))
         }
         return false
@@ -4454,43 +3794,18 @@ extension AppModel {
         return await desktopBecomesVisible(index, attempts: 20)
     }
 
-    private func focusAnyWindowOnDesktop(index: Int) async -> Bool {
-        let query = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "query", "--windows", "--space", String(index)], timeout: 1.2)
-        )
-        await MainActor.run {
-            appendCommandLog(from: query)
-        }
-        guard query.isSuccess,
-              let data = query.stdout.data(using: .utf8),
-              let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-              !rows.isEmpty else {
+    private func focusAnyWindowOnDesktop(index: Int, preferredWindowID: Int?) async -> Bool {
+        guard let desktops = WindowServer.desktops(),
+              let desktop = desktops.spaces.first(where: { $0.index == index }) else {
             return false
         }
-
-        let sorted = rows.sorted { lhs, rhs in
-            let lhsAX = boolFromAny(lhs["has-ax-reference"]) == true
-            let rhsAX = boolFromAny(rhs["has-ax-reference"]) == true
-            if lhsAX != rhsAX { return lhsAX && !rhsAX }
-            let lhsMove = boolFromAny(lhs["can-move"]) == true
-            let rhsMove = boolFromAny(rhs["can-move"]) == true
-            if lhsMove != rhsMove { return lhsMove && !rhsMove }
-            let lhsID = intFromAny(lhs["id"]) ?? Int.max
-            let rhsID = intFromAny(rhs["id"]) ?? Int.max
-            return lhsID < rhsID
+        // A window that shows on every desktop would take focus without switching.
+        let windows = WindowServer.windows(on: desktops).filter {
+            $0.spaceIDs == [desktop.id] && $0.marks.isStandardOrDialog
+                && !$0.marks.isMinimized && !$0.marks.isHiddenWithApp && $0.pid != Int(getpid())
         }
-
-        guard let targetID = sorted.compactMap({ intFromAny($0["id"]) }).first else {
-            return false
-        }
-
-        let focus = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "window", "--focus", String(targetID)], timeout: 1.2)
-        )
-        await MainActor.run {
-            appendCommandLog(from: focus)
-        }
-        return focus.isSuccess
+        guard let window = windows.first(where: { $0.id == preferredWindowID }) ?? windows.first else { return false }
+        return logged(await WindowControl.focus(windowID: window.id, pid: window.pid, waits: false))
     }
 
     private func postMissionControlShortcut(_ binding: MissionControlDesktopBinding) -> Bool {
@@ -4506,9 +3821,12 @@ extension AppModel {
         return true
     }
 
-    private func missionControlDesktopBinding(for desktopIndex: Int) -> MissionControlDesktopBinding? {
-        guard (1...16).contains(desktopIndex) else { return nil }
-        let actionID = String(117 + desktopIndex)
+    private func missionControlDesktopBinding(
+        for target: WindowServer.Space, in desktops: WindowServer.Desktops
+    ) -> MissionControlDesktopBinding? {
+        // macOS leaves full-screen apps out when it numbers desktops.
+        guard let position = desktops.spaces.filter({ !$0.isFullScreen }).firstIndex(of: target), position < 16 else { return nil }
+        let actionID = String(118 + position)
 
         guard let domain = UserDefaults.standard.persistentDomain(forName: "com.apple.symbolichotkeys"),
               let allHotKeys = domain["AppleSymbolicHotKeys"] as? [String: Any],
@@ -4522,35 +3840,15 @@ extension AppModel {
               parameters.count >= 3,
               let keyCodeInt = intFromAny(parameters[1]),
               let modifierInt = intFromAny(parameters[2]),
-              keyCodeInt >= 0 else {
+              (0..<128).contains(keyCodeInt) else {
             return nil
         }
 
-        return MissionControlDesktopBinding(
-            keyCode: CGKeyCode(keyCodeInt),
-            flags: CGEventFlags(rawValue: UInt64(modifierInt))
-        )
-    }
-
-    private func missionControlDefaultBinding(for desktopIndex: Int) -> MissionControlDesktopBinding? {
-        let keyCode: Int
-        switch desktopIndex {
-        case 1: keyCode = 18
-        case 2: keyCode = 19
-        case 3: keyCode = 20
-        case 4: keyCode = 21
-        case 5: keyCode = 23
-        case 6: keyCode = 22
-        case 7: keyCode = 26
-        case 8: keyCode = 28
-        case 9: keyCode = 25
-        case 10: keyCode = 29
-        default: return nil
-        }
-        return MissionControlDesktopBinding(
-            keyCode: CGKeyCode(keyCode),
-            flags: .maskControl
-        )
+        let flags = CGEventFlags(rawValue: UInt64(modifierInt))
+        // With the same keys in skhdrc, TilePilot would hear itself press them and start over.
+        let chord = ShortcutChord(trigger: .key(UInt16(keyCodeInt)), modifiers: KeyboardLayerModifiers(flags))
+        guard !shortcutsUse(chord) else { return nil }
+        return MissionControlDesktopBinding(keyCode: CGKeyCode(keyCodeInt), flags: flags)
     }
 
     private func boolFromAny(_ value: Any?) -> Bool? {
@@ -4565,30 +3863,13 @@ extension AppModel {
         return nil
     }
 
-    func queryCurrentFocusedSpaceIndex() async -> Int? {
-        let result = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "query", "--spaces", "--space"], timeout: 1.0)
-        )
-        await MainActor.run {
-            appendCommandLog(from: result)
-        }
-        guard result.isSuccess,
-              let data = result.stdout.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return nil
-        }
-        if let index = object["index"] as? Int { return index }
-        if let number = object["index"] as? NSNumber { return number.intValue }
-        return nil
-    }
-
     private func runtimeControllableWindow(windowID: Int) -> WindowState? {
-        guard canRunYabaiRuntimeCommands else {
-            lastErrorMessage = yabaiRuntimeControlDisabledReason ?? "Window controls are unavailable right now."
+        if let windowControlDisabledReason {
+            lastErrorMessage = windowControlDisabledReason
             lastActionMessage = nil
             return nil
         }
-        guard let window = liveStateSnapshot?.windows.first(where: { $0.id == windowID }) else {
+        guard let window = (latestLiveStateSnapshot ?? liveStateSnapshot)?.windows.first(where: { $0.id == windowID }) else {
             lastErrorMessage = "Window is no longer available."
             lastActionMessage = nil
             return nil
@@ -4602,8 +3883,8 @@ extension AppModel {
     }
 
     private func focusableWindow(windowID: Int) -> WindowState? {
-        guard canRunYabaiRuntimeCommands else {
-            lastErrorMessage = yabaiRuntimeControlDisabledReason ?? "Window controls are unavailable right now."
+        if let windowControlDisabledReason {
+            lastErrorMessage = windowControlDisabledReason
             lastActionMessage = nil
             return nil
         }
@@ -4615,143 +3896,19 @@ extension AppModel {
         return window
     }
 
+    /// Focuses a window, restoring it first when it's minimized or its app is hidden.
     func focusWindowWithRestore(windowID: Int, knownWindow: WindowState) async -> Bool {
-        let focus = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "window", "--focus", String(windowID)], timeout: 1.5)
-        )
-        await MainActor.run {
-            appendCommandLog(from: focus)
-        }
-        if focus.isSuccess {
-            return true
-        }
-
-        if await focusWindowUsingAppScriptFallback(knownWindow) {
-            return true
-        }
-
-        if focusWindowUsingAccessibilityFallback(knownWindow) {
-            return true
-        }
-
-        if await focusWindowUsingAppActivationFallback(knownWindow) {
-            return true
-        }
-
-        let latestWindow = (latestLiveStateSnapshot ?? liveStateSnapshot)?.windows.first(where: { $0.id == windowID }) ?? knownWindow
-        guard latestWindow.isMinimized else {
-            await MainActor.run {
-                self.lastErrorMessage = "Could not focus \(knownWindow.app)."
-                self.lastActionMessage = nil
-            }
-            return false
-        }
-
-        let restore = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "window", "--deminimize", String(windowID)], timeout: 1.5)
-        )
-        await MainActor.run {
-            appendCommandLog(from: restore)
-        }
-
-        guard restore.isSuccess else {
-            await MainActor.run {
-                self.lastErrorMessage = "Could not restore minimized window for \(knownWindow.app)."
-                self.lastActionMessage = nil
-            }
-            return false
-        }
-
-        let refocus = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "window", "--focus", String(windowID)], timeout: 1.5)
-        )
-        await MainActor.run {
-            appendCommandLog(from: refocus)
-        }
-
-        if refocus.isSuccess {
-            return true
-        }
-
-        if await focusWindowUsingAppScriptFallback(latestWindow) {
-            return true
-        }
-
-        if focusWindowUsingAccessibilityFallback(latestWindow) {
-            return true
-        }
-
-        if await focusWindowUsingAppActivationFallback(latestWindow) {
-            return true
-        }
-
-        await MainActor.run {
-            self.lastErrorMessage = "Could not focus restored window for \(knownWindow.app)."
-            self.lastActionMessage = nil
-        }
+        if logged(await WindowControl.focus(windowID: windowID, pid: knownWindow.pid)) { return true }
+        if await focusWindowUsingAppScriptFallback(knownWindow) { return true }
+        if await focusWindowUsingAppActivationFallback(knownWindow) { return true }
+        lastErrorMessage = "Could not focus \(knownWindow.app)."
+        lastActionMessage = nil
         return false
     }
 
     private func closeRecentWindowTilerWindow(windowID: Int, knownWindow: WindowState?) async -> Bool {
-        if let knownWindow, recentWindowTilerShouldPreferAccessibilityClose(knownWindow) {
-            if closeWindowUsingAccessibilityFallback(knownWindow) {
-                return true
-            }
-        }
-
-        let close = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "window", String(windowID), "--close"], timeout: 1.5)
-        )
-        await MainActor.run {
-            appendCommandLog(from: close)
-        }
-        if close.isSuccess {
-            return true
-        }
-
-        guard let knownWindow else {
-            return false
-        }
-
-        return closeWindowUsingAccessibilityFallback(knownWindow)
-    }
-
-    private func recentWindowTilerShouldPreferAccessibilityClose(_ window: WindowState) -> Bool {
-        !window.isRuntimeManageable || !window.isVisible || !window.hasWindowServerMatch
-    }
-
-    private func closeWindowUsingAccessibilityFallback(_ window: WindowState) -> Bool {
-        let appPID = pid_t(window.pid)
-        NSRunningApplication(processIdentifier: appPID)?.activate(options: [.activateIgnoringOtherApps])
-
-        let appElement = AXUIElementCreateApplication(appPID)
-        var windowsRef: CFTypeRef?
-        let windowsResult = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef)
-        guard windowsResult == .success,
-              let windows = windowsRef as? [AXUIElement],
-              let targetWindow = matchingAXWindow(for: window, in: windows) else {
-            return false
-        }
-
-        if window.isMinimized || axBoolValue(targetWindow, kAXMinimizedAttribute as CFString) == true {
-            _ = AXUIElementSetAttributeValue(targetWindow, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-        }
-        _ = AXUIElementPerformAction(targetWindow, kAXRaiseAction as CFString)
-        _ = AXUIElementSetAttributeValue(targetWindow, kAXMainAttribute as CFString, kCFBooleanTrue)
-        _ = AXUIElementSetAttributeValue(targetWindow, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-
-        var closeButtonRef: CFTypeRef?
-        let closeButtonResult = AXUIElementCopyAttributeValue(
-            targetWindow,
-            kAXCloseButtonAttribute as CFString,
-            &closeButtonRef
-        )
-        guard closeButtonResult == .success,
-              let closeButton = closeButtonRef as! AXUIElement? else {
-            return false
-        }
-
-        return AXUIElementPerformAction(closeButton, kAXPressAction as CFString) == .success
+        guard let pid = knownWindow?.pid ?? WindowServer.ownerPID(ofWindow: windowID) else { return false }
+        return logged(await WindowControl.close(windowID: windowID, pid: pid))
     }
 
     private func focusWindowUsingAppScriptFallback(_ window: WindowState) async -> Bool {
@@ -4828,245 +3985,8 @@ extension AppModel {
         return Int(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0) == Int(window.pid)
     }
 
-    private func focusWindowUsingAccessibilityFallback(_ window: WindowState) -> Bool {
-        let appPID = pid_t(window.pid)
-        NSRunningApplication(processIdentifier: appPID)?.activate(options: [.activateIgnoringOtherApps])
-
-        let appElement = AXUIElementCreateApplication(appPID)
-        var windowsRef: CFTypeRef?
-        let windowsResult = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef)
-        guard windowsResult == .success, let windows = windowsRef as? [AXUIElement], !windows.isEmpty else {
-            return false
-        }
-
-        guard let targetWindow = matchingAXWindow(for: window, in: windows) else {
-            return false
-        }
-
-        if window.isMinimized || axBoolValue(targetWindow, kAXMinimizedAttribute as CFString) == true {
-            _ = AXUIElementSetAttributeValue(targetWindow, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-        }
-
-        let raised = AXUIElementPerformAction(targetWindow, kAXRaiseAction as CFString) == .success
-        let mainSet = AXUIElementSetAttributeValue(targetWindow, kAXMainAttribute as CFString, kCFBooleanTrue) == .success
-        let focusedSet = AXUIElementSetAttributeValue(targetWindow, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success
-
-        let frontmostPID = Int(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
-        return raised || mainSet || focusedSet || frontmostPID == Int(appPID)
-    }
-
-    private func recentWindowTilerAccessibilityInfo(for window: WindowState) -> RecentWindowTilerAccessibilityInfo? {
-        let appPID = pid_t(window.pid)
-        let appElement = AXUIElementCreateApplication(appPID)
-        var windowsRef: CFTypeRef?
-        let windowsResult = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef)
-        guard windowsResult == .success,
-              let windows = windowsRef as? [AXUIElement],
-              let targetWindow = matchingAXWindow(for: window, in: windows, requirePickerMatch: true) else {
-            return nil
-        }
-
-        let role = axStringValue(targetWindow, kAXRoleAttribute as CFString) ?? ""
-        let subrole = axStringValue(targetWindow, kAXSubroleAttribute as CFString) ?? ""
-        guard role == "AXWindow", subrole == "AXStandardWindow" else {
-            return nil
-        }
-
-        let canMove = axAttributeIsSettable(targetWindow, kAXPositionAttribute as CFString)
-        let canResize = axAttributeIsSettable(targetWindow, kAXSizeAttribute as CFString)
-        let identifier = axStringValue(targetWindow, "AXIdentifier" as CFString) ?? ""
-        let isSupportedForPicker = window.app != "Finder" || identifier == "FinderWindow"
-        let title = axStringValue(targetWindow, kAXTitleAttribute as CFString)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-        return RecentWindowTilerAccessibilityInfo(
-            title: title,
-            canMoveAndResize: canMove && canResize,
-            isSupportedForPicker: isSupportedForPicker
-        )
-    }
-
-    func setWindowFrameUsingAccessibility(window: WindowState, frame: CGRect) async -> Bool {
-        let appPID = pid_t(window.pid)
-        let appElement = AXUIElementCreateApplication(appPID)
-        var windowsRef: CFTypeRef?
-        let windowsResult = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef)
-        guard windowsResult == .success,
-              let windows = windowsRef as? [AXUIElement],
-              let targetWindow = matchingAXWindow(for: window, in: windows),
-              axAttributeIsSettable(targetWindow, kAXPositionAttribute as CFString),
-              axAttributeIsSettable(targetWindow, kAXSizeAttribute as CFString) else {
-            return false
-        }
-        if window.app == "Finder",
-           axStringValue(targetWindow, "AXIdentifier" as CFString) != "FinderWindow" {
-            return false
-        }
-
-        var size = frame.size
-        var origin = frame.origin
-        guard let sizeValue = AXValueCreate(.cgSize, &size),
-              let positionValue = AXValueCreate(.cgPoint, &origin) else {
-            return false
-        }
-
-        let sizeSet: Bool
-        let positionSet: Bool
-        if window.app == "Finder" || !window.canResize {
-            // Finder's move animation cancels a simultaneous size write. Its
-            // yabai can-resize flag also changes between snapshots, so identify
-            // Finder directly and always let the move settle before resizing.
-            positionSet = AXUIElementSetAttributeValue(
-                targetWindow,
-                kAXPositionAttribute as CFString,
-                positionValue
-            ) == .success
-            if positionSet {
-                try? await Task.sleep(for: .milliseconds(300))
-            }
-            sizeSet = AXUIElementSetAttributeValue(
-                targetWindow,
-                kAXSizeAttribute as CFString,
-                sizeValue
-            ) == .success
-        } else {
-            sizeSet = AXUIElementSetAttributeValue(
-                targetWindow,
-                kAXSizeAttribute as CFString,
-                sizeValue
-            ) == .success
-            positionSet = AXUIElementSetAttributeValue(
-                targetWindow,
-                kAXPositionAttribute as CFString,
-                positionValue
-            ) == .success
-        }
-
-        if sizeSet || positionSet {
-            _ = AXUIElementPerformAction(targetWindow, kAXRaiseAction as CFString)
-        }
-
-        guard sizeSet && positionSet else { return false }
-
-        // Some apps, notably Finder, acknowledge AX frame writes before the new
-        // frame is observable. Poll briefly before falling back to yabai, which
-        // may report those same windows as non-resizable.
-        for attempt in 0..<12 {
-            if let actualFrame = axFrameValue(targetWindow),
-               recentWindowFrameMatches(actualFrame, frame) {
-                return true
-            }
-            if attempt < 11 {
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-        }
-        return false
-    }
-
-    private func recentWindowFrameMatches(
-        _ lhs: CGRect,
-        _ rhs: CGRect,
-        tolerance: CGFloat = 8
-    ) -> Bool {
-        abs(lhs.minX - rhs.minX) <= tolerance &&
-            abs(lhs.minY - rhs.minY) <= tolerance &&
-            abs(lhs.width - rhs.width) <= tolerance &&
-            abs(lhs.height - rhs.height) <= tolerance
-    }
-
-    private func matchingAXWindow(
-        for window: WindowState,
-        in windows: [AXUIElement],
-        requirePickerMatch: Bool = false
-    ) -> AXUIElement? {
-        if requirePickerMatch {
-            let descriptors = windows.map {
-                RecentWindowTilerInventoryPolicy.AccessibilityWindow(
-                    title: axStringValue($0, kAXTitleAttribute as CFString) ?? "",
-                    frame: axFrameValue($0)
-                )
-            }
-            let frame = CGRect(x: window.frameX, y: window.frameY, width: window.frameW, height: window.frameH)
-            guard let index = RecentWindowTilerInventoryPolicy.matchingAccessibilityWindowIndex(
-                title: window.title,
-                frame: frame,
-                windows: descriptors
-            ) else { return nil }
-            return windows[index]
-        }
-
-        let wantedTitle = window.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !wantedTitle.isEmpty,
-           let byTitle = windows.first(where: { axStringValue($0, kAXTitleAttribute as CFString) == wantedTitle }) {
-            return byTitle
-        }
-
-        let wantedFrame = CGRect(x: window.frameX, y: window.frameY, width: window.frameW, height: window.frameH)
-        if let byFrame = windows
-            .compactMap({ element -> (AXUIElement, CGFloat)? in
-                guard let frame = axFrameValue(element) else { return nil }
-                let delta =
-                    abs(frame.origin.x - wantedFrame.origin.x) +
-                    abs(frame.origin.y - wantedFrame.origin.y) +
-                    abs(frame.size.width - wantedFrame.size.width) +
-                    abs(frame.size.height - wantedFrame.size.height)
-                return (element, delta)
-            })
-            .min(by: { $0.1 < $1.1 })?
-            .0 {
-            return byFrame
-        }
-
-        if let focused = windows.first(where: { axBoolValue($0, kAXFocusedAttribute as CFString) == true }) {
-            return focused
-        }
-
-        return windows.first
-    }
-
-    private func axStringValue(_ element: AXUIElement, _ attribute: CFString) -> String? {
-        var value: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(element, attribute, &value)
-        guard result == .success else { return nil }
-        return value as? String
-    }
-
-    private func axBoolValue(_ element: AXUIElement, _ attribute: CFString) -> Bool? {
-        var value: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(element, attribute, &value)
-        guard result == .success else { return nil }
-        if let number = value as? NSNumber {
-            return number.boolValue
-        }
-        return nil
-    }
-
-    private func axAttributeIsSettable(_ element: AXUIElement, _ attribute: CFString) -> Bool {
-        var settable = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(element, attribute, &settable) == .success && settable.boolValue
-    }
-
-    private func axFrameValue(_ element: AXUIElement) -> CGRect? {
-        var positionRef: CFTypeRef?
-        var sizeRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionRef) == .success,
-              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeRef) == .success,
-              let positionValue = positionRef,
-              let sizeValue = sizeRef
-        else {
-            return nil
-        }
-
-        var point = CGPoint.zero
-        var size = CGSize.zero
-        guard CFGetTypeID(positionValue) == AXValueGetTypeID(),
-              CFGetTypeID(sizeValue) == AXValueGetTypeID(),
-              AXValueGetValue(positionValue as! AXValue, .cgPoint, &point),
-              AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
-        else {
-            return nil
-        }
-
-        return CGRect(origin: point, size: size)
+    /// Get Info panels and copy progress look like Finder windows but have no place in a layout.
+    private func isFinderPanel(_ window: WindowState) -> Bool {
+        window.app == "Finder" && WindowControl.accessibilityIdentifier(windowID: window.id, pid: window.pid) != "FinderWindow"
     }
 }

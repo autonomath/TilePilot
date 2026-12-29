@@ -38,14 +38,14 @@ enum KeyboardLayerActionCategory: String, CaseIterable, Identifiable, Sendable {
     /// The sections inside the category, in order.
     var sections: [String] {
         switch self {
-        case .windows: return ["Focus", "Snap", "Arrange", "Resize", "State", "Move To", "More"]
+        case .windows: return ["Solo", "Focus", "Snap", "Arrange", "Resize", "State", "Move To", "More"]
         case .desktops: return ["Go To"]
         case .layouts: return ["Tiling", "Templates", "Work Sets"]
         case .apps: return ["Front App", "Running", "All Apps"]
         case .macOS: return ["Overview", "Input", "Session", "Screenshots", "Media", "Sound", "Display"]
         case .open: return ["Open"]
         case .keysAndText: return ["Keys & Text"]
-        case .automation: return ["Apple Shortcuts", "Commands", "Your skhd Shortcuts"]
+        case .automation: return ["Apple Shortcuts", "Commands", "Your Own Shortcuts"]
         case .tilePilot: return ["TilePilot"]
         }
     }
@@ -127,7 +127,11 @@ extension KeyboardLayerEditorDraft {
 }
 
 enum KeyboardLayerRequirement: Equatable, Sendable {
-    case none, yabai, scriptingAddition
+    case none
+    /// Accessibility access for TilePilot.
+    case windowControl
+    /// A tiled desktop, since only tiles can be rearranged.
+    case tiling
 }
 
 enum KeyboardLayerFrontAppCommand: Equatable, Sendable {
@@ -136,8 +140,8 @@ enum KeyboardLayerFrontAppCommand: Equatable, Sendable {
 
 /// What a built-in action does.
 enum KeyboardLayerBuiltInWork: Equatable, Sendable {
-    /// yabai commands, run in order; the first failure stops the rest.
-    case yabai([[String]])
+    /// A window or desktop command in yabai's words, whichever of the two carries it out.
+    case windowCommand([String])
     /// Floats the window if it's tiled, then places it in this part of the Work Area (normalized,
     /// top-left origin). Nil keeps its size and centers it.
     case snap(CGRect?)
@@ -148,9 +152,8 @@ enum KeyboardLayerBuiltInWork: Equatable, Sendable {
     case keys([KeyboardLayerChord])
     /// A media, sound, or brightness key (NX_KEYTYPE_*).
     case systemKey(Int32)
-    /// A Mission Control view through yabai, or the Mission Control app with this argument when
-    /// yabai can't run it.
-    case overview(yabai: [String], missionControlArgument: String?)
+    /// A Mission Control view, through the Mission Control app with this argument.
+    case overview(missionControlArgument: String?)
     case openSystemApp(path: String)
     case process(path: String, arguments: [String])
     case frontApp(KeyboardLayerFrontAppCommand)
@@ -166,12 +169,18 @@ struct KeyboardLayerBuiltIn: Identifiable, Sendable {
     var keywords: [String] = []
     var requirement: KeyboardLayerRequirement = .none
     let work: KeyboardLayerBuiltInWork
+
+    var pickerIcon: KeyboardLayerPickerItem.Icon {
+        if case .snap(let slot?) = work { return .placement(slot) }
+        return .symbol(systemImage)
+    }
 }
 
 /// One row of the key window's list.
 struct KeyboardLayerPickerItem: Identifiable, Equatable {
     enum Icon: Equatable {
         case symbol(String)
+        case placement(CGRect)
         case app(path: String)
     }
 
@@ -189,6 +198,15 @@ struct KeyboardLayerPickerItem: Identifiable, Equatable {
     var note: String?
     var keywords: [String] = []
     let choice: Choice
+
+    /// The section heading already names Focus or Snap. Corner diagrams show the quarter.
+    var gridTitle: String {
+        if title.hasPrefix("Focus ") { return String(title.dropFirst("Focus ".count)) }
+        if title.hasPrefix("Snap ") {
+            return String(title.dropFirst("Snap ".count)).replacingOccurrences(of: " Quarter", with: "")
+        }
+        return title
+    }
 
     /// Whether this row is the key's current action.
     func matches(_ action: KeyboardLayerAction?) -> Bool {
@@ -219,7 +237,8 @@ enum KeyboardLayerActionCatalog {
         let group: UnifiedControlGroup
     }
 
-    struct SkhdShortcut: Sendable {
+    /// A line from skhdrc.
+    struct OwnShortcut: Sendable {
         let title: String
         let combo: String
         let command: String
@@ -240,15 +259,15 @@ enum KeyboardLayerActionCatalog {
         runningApps: [KeyboardLayerApp],
         installedApps: [KeyboardLayerApp],
         appleShortcuts: [String],
-        skhdShortcuts: [SkhdShortcut],
+        ownShortcuts: [OwnShortcut],
         appExists: (String) -> Bool,
         unmetNote: (KeyboardLayerRequirement) -> String?
     ) -> [KeyboardLayerPickerItem] {
-        var items: [KeyboardLayerPickerItem] = features.compactMap { feature in
-            guard let place = placement(featureID: feature.id, group: feature.group) else { return nil }
+        var items: [KeyboardLayerPickerItem] = features.map { feature in
+            let place = placement(featureID: feature.id, group: feature.group)
             return KeyboardLayerPickerItem(
                 id: "feature.\(feature.id)", category: place.category, section: place.section, title: feature.title,
-                icon: .symbol(feature.group.systemImage), keywords: [feature.group.title],
+                icon: featureIcon(id: feature.id, fallback: feature.group.systemImage), keywords: [feature.group.title],
                 choice: .action(.feature(id: feature.id, title: feature.title))
             )
         }
@@ -256,7 +275,7 @@ enum KeyboardLayerActionCatalog {
             if case .openSystemApp(let path) = builtIn.work, !appExists(path) { continue }
             items.append(KeyboardLayerPickerItem(
                 id: builtIn.id, category: builtIn.category, section: builtIn.section, title: builtIn.title,
-                icon: .symbol(builtIn.systemImage), note: unmetNote(builtIn.requirement), keywords: builtIn.keywords,
+                icon: builtIn.pickerIcon, note: unmetNote(builtIn.requirement), keywords: builtIn.keywords,
                 choice: .action(.builtIn(id: builtIn.id, title: builtIn.title))
             ))
         }
@@ -267,7 +286,7 @@ enum KeyboardLayerActionCatalog {
             for app in apps {
                 items.append(KeyboardLayerPickerItem(
                     id: "\(section).\(app.bundleID ?? app.path)", category: .apps, section: section, title: app.name,
-                    icon: .app(path: app.path), choice: .action(.openApp(app))
+                    icon: .app(path: app.path), keywords: ["open", "launch", "activate"], choice: .action(.openApp(app))
                 ))
             }
         }
@@ -295,11 +314,11 @@ enum KeyboardLayerActionCatalog {
                 icon: .symbol("bolt.circle"), keywords: ["shortcuts", name], choice: .action(.runAppleShortcut(name: name))
             ))
         }
-        for shortcut in skhdShortcuts {
+        for shortcut in ownShortcuts {
             items.append(KeyboardLayerPickerItem(
-                id: "skhd.\(shortcut.combo)\n\(shortcut.command)", category: .automation, section: "Your skhd Shortcuts",
+                id: "own-shortcut.\(shortcut.combo)\n\(shortcut.command)", category: .automation, section: "Your Own Shortcuts",
                 title: shortcut.title, icon: .symbol("keyboard"), note: shortcut.combo,
-                keywords: ["skhd", shortcut.combo, shortcut.command],
+                keywords: ["skhdrc", shortcut.combo, shortcut.command],
                 choice: .action(.runCommand(command: shortcut.command, title: shortcut.title))
             ))
         }
@@ -315,21 +334,56 @@ enum KeyboardLayerActionCatalog {
         }.map(\.element)
     }
 
-    /// Rows whose title, section, category, note, or keywords contain every word of the query.
+    /// Prefer the action's name to matches in category names, aliases, or shortcut commands.
+    /// Each bucket keeps catalog order, including ties between similarly named actions.
     static func search(_ items: [KeyboardLayerPickerItem], query: String) -> [KeyboardLayerPickerItem] {
-        let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        func normalized(_ text: String) -> String {
+            text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        }
+        let words = normalized(query).split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return items }
-        return items.filter { item in
-            let text = ([item.title, item.section, item.category.title, item.note ?? ""] + item.keywords)
-                .joined(separator: " ")
-                .lowercased()
-            return words.allSatisfy { text.contains($0) }
+        let phrase = words.joined(separator: " ")
+        var exact = [KeyboardLayerPickerItem]()
+        var prefixes = [KeyboardLayerPickerItem]()
+        var names = [KeyboardLayerPickerItem]()
+        var related = [KeyboardLayerPickerItem]()
+        for item in items {
+            let title = normalized(item.title)
+            if title == phrase {
+                exact.append(item)
+            } else if title.hasPrefix(phrase) {
+                prefixes.append(item)
+            } else if words.allSatisfy({ title.contains($0) }) {
+                names.append(item)
+            } else {
+                let initials = title.split { !$0.isLetter && !$0.isNumber }.compactMap(\.first)
+                let metadata = normalized(([item.section, item.category.title, item.note ?? ""] + item.keywords).joined(separator: " "))
+                if (phrase.count >= 2 && String(initials) == phrase)
+                    || words.allSatisfy({ title.contains($0) || metadata.contains($0) }) {
+                    related.append(item)
+                }
+            }
+        }
+        return exact + prefixes + names + related
+    }
+
+    static func featureIcon(id: String, fallback: String) -> KeyboardLayerPickerItem.Icon {
+        switch id {
+        case "action.focus-left": return .symbol("arrow.left")
+        case "action.solo-window": return .symbol("rectangle.center.inset.filled")
+        case "action.focus-right": return .symbol("arrow.right")
+        case "action.focus-up": return .symbol("arrow.up")
+        case "action.focus-down": return .symbol("arrow.down")
+        case "screen.fill-work-area": return .placement(CGRect(x: 0, y: 0, width: 1, height: 1))
+        default: return .symbol(fallback)
         }
     }
 
-    /// Where a TilePilot feature sits in the key window. Experimental features stay out.
-    static func placement(featureID: String, group: UnifiedControlGroup) -> (category: KeyboardLayerActionCategory, section: String)? {
+    /// Where a TilePilot feature sits in the key window.
+    static func placement(featureID: String, group: UnifiedControlGroup) -> (category: KeyboardLayerActionCategory, section: String) {
         switch featureID {
+        case "action.solo-window":
+            return (.windows, "Solo")
         case "action.focus-left", "action.focus-right", "action.focus-up", "action.focus-down":
             return (.windows, "Focus")
         case "screen.fill-work-area":
@@ -345,9 +399,8 @@ enum KeyboardLayerActionCatalog {
         case .tilingLayout: return (.layouts, "Tiling")
         case .templates: return (.layouts, "Templates")
         case .workSets: return (.layouts, "Work Sets")
-        case .focus, .windowPlacement, .windowSize: return (.windows, "More")
-        case .experimental: return nil
-        case .desktops, .helpersScripts, .apps, .displays, .automation, .other: return (.tilePilot, "TilePilot")
+        case .soloWindow, .focusedWindow, .keyboardTiling: return (.windows, "More")
+        case .desktops, .tilePilot, .custom: return (.tilePilot, "TilePilot")
         }
     }
 
@@ -393,7 +446,7 @@ enum KeyboardLayerActionCatalog {
 
     private static func window(
         _ id: String, _ section: String, _ title: String, _ symbol: String,
-        _ keywords: [String], _ work: KeyboardLayerBuiltInWork, requirement: KeyboardLayerRequirement = .yabai
+        _ keywords: [String], _ work: KeyboardLayerBuiltInWork, requirement: KeyboardLayerRequirement = .windowControl
     ) -> KeyboardLayerBuiltIn {
         KeyboardLayerBuiltIn(
             id: "window.\(id)", category: .windows, section: section, title: title, systemImage: symbol,
@@ -422,11 +475,11 @@ enum KeyboardLayerActionCatalog {
         var items = slots.map { window("snap.\($0.id)", "Snap", $0.title, $0.symbol, ["snap", "move", "place"], .snap($0.slot)) }
         for direction in directions {
             items.append(window("swap.\(direction.name.lowercased())", "Arrange", "Swap \(direction.name)", "arrow.left.arrow.right",
-                                ["swap", "tiled"], .yabai([["-m", "window", "--swap", direction.yabai]])))
+                                ["swap", "tiled"], .windowCommand(["window", "--swap", direction.yabai]), requirement: .tiling))
         }
         for direction in directions {
             items.append(window("warp.\(direction.name.lowercased())", "Arrange", "Warp \(direction.name)", "arrow.turn.up.right",
-                                ["warp", "move", "tiled"], .yabai([["-m", "window", "--warp", direction.yabai]])))
+                                ["warp", "move", "tiled"], .windowCommand(["window", "--warp", direction.yabai]), requirement: .tiling))
         }
         // 80 pt per press, matching the resize step in the default skhdrc.
         let edges: [(name: String, grow: String, shrink: String)] = [
@@ -435,31 +488,31 @@ enum KeyboardLayerActionCatalog {
         ]
         for edge in edges {
             items.append(window("grow.\(edge.name.lowercased())", "Resize", "Grow \(edge.name)", "arrow.up.left.and.arrow.down.right",
-                                ["resize", "bigger", "larger"], .yabai([["-m", "window", "--resize", edge.grow]])))
+                                ["resize", "bigger", "larger"], .windowCommand(["window", "--resize", edge.grow])))
         }
         for edge in edges {
             items.append(window("shrink.\(edge.name.lowercased())", "Resize", "Shrink \(edge.name)", "arrow.down.right.and.arrow.up.left",
-                                ["resize", "smaller"], .yabai([["-m", "window", "--resize", edge.shrink]])))
+                                ["resize", "smaller"], .windowCommand(["window", "--resize", edge.shrink])))
         }
         items += [
             window("zoom", "State", "Toggle Zoom", "plus.magnifyingglass", ["zoom", "fullscreen", "maximize"],
-                   .yabai([["-m", "window", "--toggle", "zoom-fullscreen"]])),
-            window("minimize", "State", "Minimize", "minus.square", ["minimize", "dock"], .yabai([["-m", "window", "--minimize"]])),
-            window("close", "State", "Close Window", "xmark.square", ["close"], .yabai([["-m", "window", "--close"]])),
+                   .windowCommand(["window", "--toggle", "zoom-fullscreen"])),
+            window("minimize", "State", "Minimize", "minus.square", ["minimize", "dock"], .windowCommand(["window", "--minimize"])),
+            window("close", "State", "Close Window", "xmark.square", ["close"], .windowCommand(["window", "--close"])),
             window("display.next", "Move To", "Move to Next Display", "display.2", ["monitor", "screen"],
-                   .yabai([["-m", "window", "--display", "next"]])),
+                   .windowCommand(["window", "--display", "next"])),
             window("display.previous", "Move To", "Move to Previous Display", "display.2", ["monitor", "screen"],
-                   .yabai([["-m", "window", "--display", "prev"]])),
+                   .windowCommand(["window", "--display", "prev"])),
         ]
         for index in 1...9 {
             items.append(window("desktop.\(index)", "Move To", "Move to Desktop \(index)", "\(index).square",
-                                ["space", "send"], .moveToDesktop(String(index)), requirement: .scriptingAddition))
+                                ["space", "send"], .moveToDesktop(String(index))))
         }
         items += [
             window("desktop.next", "Move To", "Move to Next Desktop", "arrow.right.square", ["space", "send"],
-                   .moveToDesktop("next"), requirement: .scriptingAddition),
+                   .moveToDesktop("next")),
             window("desktop.previous", "Move To", "Move to Previous Desktop", "arrow.left.square", ["space", "send"],
-                   .moveToDesktop("prev"), requirement: .scriptingAddition),
+                   .moveToDesktop("prev")),
         ]
         return items
     }()
@@ -467,7 +520,7 @@ enum KeyboardLayerActionCatalog {
     private static let desktopBuiltIns: [KeyboardLayerBuiltIn] = (1...9).map { index in
         KeyboardLayerBuiltIn(
             id: "desktop.go.\(index)", category: .desktops, section: "Go To", title: "Go to Desktop \(index)",
-            systemImage: "\(index).square", keywords: ["space", "switch"], requirement: .yabai, work: .goToDesktop(index)
+            systemImage: "\(index).square", keywords: ["space", "switch"], requirement: .windowControl, work: .goToDesktop(index)
         )
     } + [
         KeyboardLayerBuiltIn(id: "desktop.next", category: .desktops, section: "Go To", title: "Next Desktop",
@@ -478,11 +531,11 @@ enum KeyboardLayerActionCatalog {
 
     private static let layoutBuiltIns: [KeyboardLayerBuiltIn] = [
         KeyboardLayerBuiltIn(id: "layout.mirror.horizontal", category: .layouts, section: "Tiling", title: "Mirror Horizontally",
-                             systemImage: "arrow.left.and.right", keywords: ["flip", "tiled"], requirement: .yabai,
-                             work: .yabai([["-m", "space", "--mirror", "y-axis"]])),
+                             systemImage: "arrow.left.and.right", keywords: ["flip", "tiled"], requirement: .tiling,
+                             work: .windowCommand(["space", "--mirror", "y-axis"])),
         KeyboardLayerBuiltIn(id: "layout.mirror.vertical", category: .layouts, section: "Tiling", title: "Mirror Vertically",
-                             systemImage: "arrow.up.and.down", keywords: ["flip", "tiled"], requirement: .yabai,
-                             work: .yabai([["-m", "space", "--mirror", "x-axis"]])),
+                             systemImage: "arrow.up.and.down", keywords: ["flip", "tiled"], requirement: .tiling,
+                             work: .windowCommand(["space", "--mirror", "x-axis"])),
     ]
 
     private static let appBuiltIns: [KeyboardLayerBuiltIn] = [
@@ -503,11 +556,11 @@ enum KeyboardLayerActionCatalog {
 
     private static let macOSBuiltIns: [KeyboardLayerBuiltIn] = [
         macOS("mission-control", "Overview", "Mission Control", "square.grid.3x2", ["expose", "spaces", "overview"],
-              .overview(yabai: ["-m", "space", "--toggle", "mission-control"], missionControlArgument: nil)),
+              .overview(missionControlArgument: nil)),
         macOS("app-expose", "Overview", "App Exposé", "rectangle.stack", ["expose", "windows", "app windows"],
-              .overview(yabai: ["-m", "window", "--toggle", "expose"], missionControlArgument: "2")),
+              .overview(missionControlArgument: "2")),
         macOS("show-desktop", "Overview", "Show Desktop", "menubar.dock.rectangle", ["desktop", "hide windows"],
-              .overview(yabai: ["-m", "space", "--toggle", "show-desktop"], missionControlArgument: "1")),
+              .overview(missionControlArgument: "1")),
         macOS("apps", "Overview", "Apps", "square.grid.3x3.fill", ["launchpad", "launcher"],
               .openSystemApp(path: "/System/Applications/Apps.app")),
         macOS("launchpad", "Overview", "Launchpad", "square.grid.3x3.fill", ["apps", "launcher"],

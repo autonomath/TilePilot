@@ -1,7 +1,7 @@
 import Foundation
 
 final class ReleaseDefaultsService: @unchecked Sendable {
-    static let currentProfileVersion = "v0.4.31-defaults.1"
+    static let currentProfileVersion = "v0.4.31-defaults.4"
 
     private let fileManager = FileManager.default
 
@@ -26,6 +26,7 @@ final class ReleaseDefaultsService: @unchecked Sendable {
                     "directional.focusWindow",
                 ],
                 windowLayoutTemplates: defaultWindowLayoutTemplates(),
+                floatingGridGap: 0,
                 workSets: [],
                 activeWorkSetIDsByScope: [:],
                 showWindowBadgeOverlay: true,
@@ -44,7 +45,7 @@ final class ReleaseDefaultsService: @unchecked Sendable {
                 performanceSettings: .responsive
             ),
             configState: ReleaseDefaultsConfigState(
-                managedSkhdSectionBody: defaultManagedSkhdSectionBody(),
+                managedShortcuts: DefaultShortcutProfile.managedSectionBody(),
                 windowBehaviorPolicy: ManagedWindowBehaviorPolicy(
                     manualTilingModeEnabled: true,
                     hoverFocusMode: .off,
@@ -80,6 +81,7 @@ final class ReleaseDefaultsService: @unchecked Sendable {
     func hasLegacyUserDefaultsFootprint(_ defaults: UserDefaults = .standard) -> Bool {
         let keys = [
             "TilePilot.windowLayoutTemplates",
+            "TilePilot.floatingGridGap",
             "TilePilot.workSets",
             "TilePilot.activeWorkSetIDsByScope",
             "TilePilot.pinnedShortcutKeys",
@@ -97,6 +99,7 @@ final class ReleaseDefaultsService: @unchecked Sendable {
             "TilePilot.desktopScrubSensitivity",
             "TilePilot.desktopScrubInvertDirection",
             "TilePilot.holdToMove",
+            SoloWindowSettings.defaultsKey,
             "TilePilot.raiseOnFloatToggle",
             "TilePilot.appForegroundPolicyByName",
             "TilePilot.desktopTilingPreferencesBySpaceIndex",
@@ -104,10 +107,6 @@ final class ReleaseDefaultsService: @unchecked Sendable {
             "TilePilot.workAreas",
         ]
         return keys.contains { defaults.object(forKey: $0) != nil }
-    }
-
-    private func defaultManagedSkhdSectionBody() -> String {
-        DefaultShortcutProfile.managedSkhdSectionBody()
     }
 
     private func defaultsDirectoryURL() -> URL {
@@ -119,7 +118,7 @@ final class ReleaseDefaultsService: @unchecked Sendable {
 enum DefaultShortcutProfile {
     // One modifier per scope: ⌥ goes, ⇧⌥ moves the window, ⌃⌥ sizes it, ⌃⇧⌥ changes the
     // whole desktop, ⌃⌥⇧⌘ (Hyper) is TilePilot. Hyper + a digit stays free for templates and Work Sets.
-    static func managedSkhdSectionBody() -> String {
+    static func managedSectionBody() -> String {
         """
         # Managed by TilePilot. Unknown lines outside this block are preserved.
         # Release default shortcuts. J K I L = left, down, up, right.
@@ -155,6 +154,8 @@ enum DefaultShortcutProfile {
         shift + alt - space : yabai -m window --toggle float
         # TILEPILOT_FEATURE screen.fill-work-area
         ctrl + alt - return : \(featureCommand("screen.fill-work-area"))
+        # TILEPILOT_FEATURE action.solo-window
+        ctrl + alt - f : \(featureCommand("action.solo-window"))
 
         # Desktops
         alt - 1 : /usr/bin/open -g "tilepilot://desktop/1"

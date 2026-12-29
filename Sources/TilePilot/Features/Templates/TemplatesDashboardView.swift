@@ -560,7 +560,7 @@ struct TemplatesDashboardView: View {
                     )
 
                     Button("Test") {
-                        model.runFeatureControl(featureID, source: .shortcutsUI)
+                        model.runFeatureControl(featureID)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

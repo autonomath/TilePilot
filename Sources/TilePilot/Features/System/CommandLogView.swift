@@ -90,11 +90,11 @@ struct CommandLogView: View {
         }
 
         if command.contains("yabai"), stderr.contains("no such file or directory") {
-            return "yabai is not installed yet. Use Guided Setup so TilePilot can prepare its local yabai/skhd components."
+            return "yabai is not installed yet. Use Guided Setup so TilePilot can prepare its copy of yabai."
         }
 
         if command.contains("yabai"), stderr.contains("could not connect") {
-            return "yabai is installed but not running. Start Window Control from Guided Setup."
+            return "yabai is off. It runs only while a desktop is tiled."
         }
 
         return nil

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The yabai or skhd binary TilePilot runs, as found by the setup check.
+/// The yabai binary TilePilot runs, as found by the setup check.
 struct HelperBinaryUsage: Equatable, Sendable {
     let helper: ManagedHelperKind
     let path: String
@@ -35,7 +35,7 @@ struct ExternalHelperNote: Equatable, Sendable {
 }
 
 enum HelperVersion {
-    /// The first dotted version in text such as `yabai-v7.1.17` or `0.3.9`.
+    /// The first dotted version in text such as `yabai-v7.1.17` or `7.1.25`.
     static func numbers(in text: String) -> [Int]? {
         let runs = text.split { !(($0.isASCII && $0.isNumber) || $0 == ".") }
         for run in runs {

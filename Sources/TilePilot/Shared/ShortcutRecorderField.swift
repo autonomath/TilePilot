@@ -12,6 +12,8 @@ struct ShortcutRecorderField: View {
     var onClear: (() -> Void)? = nil   // nil hides the clear button
     var width: CGFloat = 196
     var placeholder = "Record Shortcut"
+    /// For rows with several keys: no room for buttons inside, so a second click cancels.
+    var isCompact = false
 
     @State private var isHovering = false
 
@@ -32,7 +34,7 @@ struct ShortcutRecorderField: View {
     }
 
     private var showsAccessory: Bool {
-        isRecording || showsClearButton
+        !isCompact && (isRecording || showsClearButton)
     }
 
     var body: some View {
@@ -57,11 +59,13 @@ struct ShortcutRecorderField: View {
         Button {
             if !isRecording {
                 onRecord()
+            } else if isCompact {
+                onCancelRecording()
             }
         } label: {
             fieldLabel
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, showsAccessory ? accessoryInset : 8)
+                .padding(.horizontal, showsAccessory ? accessoryInset : isCompact ? 4 : 8)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -73,7 +77,7 @@ struct ShortcutRecorderField: View {
     @ViewBuilder
     private var fieldLabel: some View {
         if isRecording {
-            Text("Type shortcut…")
+            Text(isCompact ? "Type…" : "Type shortcut…")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Color.accentColor)
                 .lineLimit(1)
@@ -94,7 +98,9 @@ struct ShortcutRecorderField: View {
 
     @ViewBuilder
     private var accessoryButton: some View {
-        if isRecording {
+        if !showsAccessory {
+            EmptyView()
+        } else if isRecording {
             Button(action: onCancelRecording) {
                 Image(systemName: "xmark")
                     .font(.system(size: 9, weight: .bold))

@@ -2,18 +2,21 @@ import Foundation
 
 @MainActor
 extension AppModel {
+    static let soloWindowFeatureID: FeatureControlID = "action.solo-window"
+
     struct FeatureDefinition: Sendable {
         let id: FeatureControlID
         let group: UnifiedControlGroup
         let title: String
         let description: String
-        let backend: FeatureExecutionBackend
         let capabilityGate: FeatureCapabilityGate
         let commandMatchers: [String]
         let matchAllCommandMatchers: Bool
         let preferredCommand: String?
         let actionID: TilePilotActionID?
         let isExperimental: Bool
+        /// The title inside its own category, where the heading already says Templates or Work Sets.
+        var shortTitle: String? = nil
     }
 
     func tilePilotFeatureURL(_ featureID: FeatureControlID) -> String {
@@ -29,10 +32,9 @@ extension AppModel {
             FeatureDefinition(
                 id: "screen.set-floating-all-visible",
                 group: .tilingLayout,
-                title: "Float All Windows on This Desktop",
-                description: "Stops tiling the windows on this desktop so you can move and overlap them freely.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                title: "Float All Windows",
+                description: "Turns tiling off for this desktop so you can move and overlap its windows freely.",
+                capabilityGate: .windowControl,
                 commandMatchers: [
                     tilePilotFeatureURL("screen.set-floating-all-visible"),
                     "tilepilot:/feature/screen.set-floating-all-visible",
@@ -46,10 +48,9 @@ extension AppModel {
             FeatureDefinition(
                 id: "screen.set-tiled-all-visible",
                 group: .tilingLayout,
-                title: "Tile All Windows on This Desktop",
+                title: "Tile All Windows",
                 description: "Puts eligible windows on this desktop back into tiles and leaves Never Auto-Tile apps floating.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: [
                     tilePilotFeatureURL("screen.set-tiled-all-visible"),
                     "tilepilot:/feature/screen.set-tiled-all-visible",
@@ -63,10 +64,9 @@ extension AppModel {
             FeatureDefinition(
                 id: "screen.bring-floating-front",
                 group: .tilingLayout,
-                title: "Bring Floating Windows to Front",
+                title: "Bring Floating to Front",
                 description: "Raises floating windows above the other windows on this desktop.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: [
                     tilePilotFeatureURL("screen.bring-floating-front"),
                     "tilepilot:/feature/screen.bring-floating-front",
@@ -81,8 +81,7 @@ extension AppModel {
                 group: .tilingLayout,
                 title: "Desktop Tiling On",
                 description: "Turns tiling on for the current desktop.",
-                backend: .shortcutCommand,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: ["yabai -m space --layout bsp"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m space --layout bsp",
@@ -94,8 +93,7 @@ extension AppModel {
                 group: .tilingLayout,
                 title: "Desktop Tiling Off",
                 description: "Turns tiling off for the current desktop (floating layout).",
-                backend: .shortcutCommand,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: ["yabai -m space --layout float"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m space --layout float",
@@ -105,10 +103,9 @@ extension AppModel {
             FeatureDefinition(
                 id: "screen.grid-floating",
                 group: .tilingLayout,
-                title: "Arrange Windows into a Floating Grid",
+                title: "Floating Grid",
                 description: "Places the windows on this desktop into a simple grid and leaves them floating.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: [
                     tilePilotFeatureURL("screen.grid-floating"),
                     "tilepilot:/feature/screen.grid-floating",
@@ -125,10 +122,9 @@ extension AppModel {
             FeatureDefinition(
                 id: "screen.grid-auto-tiled",
                 group: .tilingLayout,
-                title: "Retile Windows into a Balanced Tiled Layout",
+                title: "Retile & Balance",
                 description: "Retiles eligible windows on this desktop into a balanced layout and leaves Never Auto-Tile apps floating.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: [
                     tilePilotFeatureURL("screen.grid-auto-tiled"),
                     "tilepilot:/feature/screen.grid-auto-tiled",
@@ -145,8 +141,7 @@ extension AppModel {
                 group: .tilingLayout,
                 title: "Pick Windows to Tile…",
                 description: "Choose frontmost windows on this desktop, then tile only those windows.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: [tilePilotFeatureURL("screen.pick-windows-to-tile")],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("screen.pick-windows-to-tile"),
@@ -156,10 +151,9 @@ extension AppModel {
             FeatureDefinition(
                 id: "screen.layout-bsp-balance",
                 group: .tilingLayout,
-                title: "Set This Desktop to Tiled Layout and Rebalance",
+                title: "Desktop Tiling On & Rebalance",
                 description: "Turns on tiled layout for this desktop and rebalances existing tiles. Floating windows stay floating.",
-                backend: .shortcutCommand,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: ["yabai -m space --layout bsp", "yabai -m space --balance"],
                 matchAllCommandMatchers: true,
                 preferredCommand: "yabai -m space --layout bsp; yabai -m space --balance",
@@ -169,10 +163,9 @@ extension AppModel {
             FeatureDefinition(
                 id: "screen.balance-current-desktop",
                 group: .tilingLayout,
-                title: "Rebalance Tiled Window Sizes",
+                title: "Rebalance Tile Sizes",
                 description: "Redistributes space so tiled windows on this desktop are closer in size.",
-                backend: .shortcutCommand,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: ["yabai -m space --balance"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m space --balance",
@@ -184,8 +177,7 @@ extension AppModel {
                 group: .tilingLayout,
                 title: "Stack Layout",
                 description: "Sets stack layout on the current desktop.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: ["yabai -m space --layout stack"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m space --layout stack",
@@ -197,8 +189,7 @@ extension AppModel {
                 group: .tilingLayout,
                 title: "Rotate Layout",
                 description: "Rotates layout by 90 degrees on the current desktop.",
-                backend: .shortcutCommand,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: [
                     tilePilotFeatureURL("screen.rotate-layout"),
                     "tilepilot:/feature/screen.rotate-layout",
@@ -211,11 +202,10 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: "action.toggle-float",
-                group: .tilingLayout,
+                group: .focusedWindow,
                 title: "Toggle Floating/Tiled",
                 description: "Toggles the focused window between floating and tiled.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: ["yabai -m window --toggle float"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m window --toggle float",
@@ -224,10 +214,9 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: "app.open-tilepilot",
-                group: .apps,
+                group: .tilePilot,
                 title: "Open TilePilot",
                 description: "Brings TilePilot to the front so you can access the mini-map fast.",
-                backend: .shortcutCommand,
                 capabilityGate: .none,
                 commandMatchers: [
                     "open -a tilepilot",
@@ -244,7 +233,6 @@ extension AppModel {
                 group: .desktops,
                 title: "Open MegaMap",
                 description: "Opens the large screenshot-based view of all desktops.",
-                backend: .tilePilotAction,
                 capabilityGate: .none,
                 commandMatchers: [tilePilotFeatureURL("app.open-megamap")],
                 matchAllCommandMatchers: false,
@@ -254,11 +242,10 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: Self.workAreaFillFeatureID,
-                group: .windowPlacement,
+                group: .focusedWindow,
                 title: "Fill Work Area",
                 description: "Resizes the focused floating window to fill the Work Area on its display.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: [tilePilotFeatureURL(Self.workAreaFillFeatureID)],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand(Self.workAreaFillFeatureID),
@@ -267,10 +254,9 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: Self.workAreaToggleFeatureID,
-                group: .displays,
-                title: "Turn Work Area On or Off",
+                group: .desktops,
+                title: "Work Area On/Off",
                 description: "Turns every saved Work Area off, or back on when they are all off.",
-                backend: .tilePilotAction,
                 capabilityGate: .none,
                 commandMatchers: [tilePilotFeatureURL(Self.workAreaToggleFeatureID)],
                 matchAllCommandMatchers: false,
@@ -280,10 +266,9 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: "app.run-guided-setup",
-                group: .apps,
+                group: .tilePilot,
                 title: "Run Guided Setup",
                 description: "Opens the step-by-step setup assistant for window control, shortcuts, and optional permissions.",
-                backend: .tilePilotAction,
                 capabilityGate: .none,
                 commandMatchers: [tilePilotFeatureURL("app.run-guided-setup")],
                 matchAllCommandMatchers: false,
@@ -293,10 +278,9 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: Self.holdToMoveToggleFeatureID,
-                group: .apps,
-                title: "Turn Hold to Move & Resize On or Off",
+                group: .tilePilot,
+                title: "Hold to Move & Resize On/Off",
                 description: "Turns moving and resizing the window under the pointer by holding keys on or off.",
-                backend: .tilePilotAction,
                 capabilityGate: .none,
                 commandMatchers: [tilePilotFeatureURL(Self.holdToMoveToggleFeatureID)],
                 matchAllCommandMatchers: false,
@@ -306,10 +290,9 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: Self.changeShortcutFeatureID,
-                group: .apps,
+                group: .tilePilot,
                 title: "Change a Shortcut…",
                 description: "Opens a small window. Press any shortcut or layer key there to change it; it doesn't run.",
-                backend: .tilePilotAction,
                 capabilityGate: .none,
                 commandMatchers: [tilePilotFeatureURL(Self.changeShortcutFeatureID)],
                 matchAllCommandMatchers: false,
@@ -322,7 +305,6 @@ extension AppModel {
                 group: .desktops,
                 title: "Refresh MegaMap",
                 description: "Visibly sweeps desktops and captures fresh MegaMap screenshots.",
-                backend: .tilePilotAction,
                 capabilityGate: .none,
                 commandMatchers: [tilePilotFeatureURL("app.refresh-megamap")],
                 matchAllCommandMatchers: false,
@@ -332,11 +314,10 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: "app.keep-on-top-when-floating",
-                group: .apps,
+                group: .focusedWindow,
                 title: "Keep App on Top",
                 description: "Toggles keep-on-top for the focused app (or the badge app from a window badge).",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: [tilePilotFeatureURL("app.keep-on-top-when-floating")],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand("app.keep-on-top-when-floating"),
@@ -345,10 +326,9 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: "app.never-auto-tile",
-                group: .apps,
+                group: .focusedWindow,
                 title: "Never Auto-Tile App",
                 description: "Keeps the focused app (or the badge app from a window menu) out of tiled layouts.",
-                backend: .tilePilotAction,
                 capabilityGate: .none,
                 commandMatchers: [tilePilotFeatureURL("app.never-auto-tile")],
                 matchAllCommandMatchers: false,
@@ -357,12 +337,23 @@ extension AppModel {
                 isExperimental: false
             ),
             FeatureDefinition(
+                id: Self.soloWindowFeatureID,
+                group: .soloWindow,
+                title: "Solo Window",
+                description: "Center the focused window at its current size and cover the others. Run again to return.",
+                capabilityGate: .none,
+                commandMatchers: [tilePilotFeatureURL(Self.soloWindowFeatureID)],
+                matchAllCommandMatchers: false,
+                preferredCommand: tilePilotFeatureCommand(Self.soloWindowFeatureID),
+                actionID: nil,
+                isExperimental: false
+            ),
+            FeatureDefinition(
                 id: "action.focus-left",
-                group: .focus,
+                group: .keyboardTiling,
                 title: "Focus Left",
                 description: "Moves focus to the window on the left.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: ["yabai -m window --focus west"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m window --focus west || " + tilePilotFeatureCommand("action.focus-left"),
@@ -371,11 +362,10 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: "action.focus-right",
-                group: .focus,
+                group: .keyboardTiling,
                 title: "Focus Right",
                 description: "Moves focus to the window on the right.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: ["yabai -m window --focus east"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m window --focus east || " + tilePilotFeatureCommand("action.focus-right"),
@@ -384,11 +374,10 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: "action.focus-up",
-                group: .focus,
+                group: .keyboardTiling,
                 title: "Focus Up",
                 description: "Moves focus to the window above.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: ["yabai -m window --focus north"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m window --focus north || " + tilePilotFeatureCommand("action.focus-up"),
@@ -397,11 +386,10 @@ extension AppModel {
             ),
             FeatureDefinition(
                 id: "action.focus-down",
-                group: .focus,
+                group: .keyboardTiling,
                 title: "Focus Down",
                 description: "Moves focus to the window below.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: ["yabai -m window --focus south"],
                 matchAllCommandMatchers: false,
                 preferredCommand: "yabai -m window --focus south || " + tilePilotFeatureCommand("action.focus-down"),
@@ -413,10 +401,9 @@ extension AppModel {
             FeatureDefinition(
                 id: Self.cycleWorkSetsFeatureID,
                 group: .workSets,
-                title: "Cycle Work Sets on This Desktop",
+                title: "Cycle Work Sets",
                 description: "Activates the next Work Set on the current desktop and wraps back to the first one.",
-                backend: .tilePilotAction,
-                capabilityGate: .yabaiRuntime,
+                capabilityGate: .windowControl,
                 commandMatchers: [tilePilotFeatureURL(Self.cycleWorkSetsFeatureID)],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand(Self.cycleWorkSetsFeatureID),
@@ -437,13 +424,13 @@ extension AppModel {
             group: .templates,
             title: "Apply Template: \(template.name)",
             description: "Applies this floating window template to the current desktop. On a display of another shape, the layout shrinks to keep its shape.",
-            backend: .tilePilotAction,
-            capabilityGate: .yabaiRuntime,
+            capabilityGate: .windowControl,
             commandMatchers: [tilePilotFeatureURL(featureID)],
             matchAllCommandMatchers: false,
             preferredCommand: tilePilotFeatureCommand(featureID),
             actionID: nil,
-            isExperimental: false
+            isExperimental: false,
+            shortTitle: template.name
         )
     }
 
@@ -463,13 +450,13 @@ extension AppModel {
             group: .workSets,
             title: "Activate Work Set: \(workSet.name)",
             description: description,
-            backend: .tilePilotAction,
-            capabilityGate: .yabaiRuntime,
+            capabilityGate: .windowControl,
             commandMatchers: [tilePilotFeatureURL(featureID)],
             matchAllCommandMatchers: false,
             preferredCommand: tilePilotFeatureCommand(featureID),
             actionID: nil,
-            isExperimental: false
+            isExperimental: false,
+            shortTitle: "Activate \(workSet.name)"
         )
     }
 
@@ -478,15 +465,15 @@ extension AppModel {
         return FeatureDefinition(
             id: featureID,
             group: .workSets,
-            title: "Assign Focused Window to Work Set: \(workSet.name)",
+            title: "Add Window to Work Set: \(workSet.name)",
             description: "Adds the focused window to this Work Set. From a window badge, it adds the clicked window instead.",
-            backend: .tilePilotAction,
             capabilityGate: .none,
             commandMatchers: [tilePilotFeatureURL(featureID)],
             matchAllCommandMatchers: false,
             preferredCommand: tilePilotFeatureCommand(featureID),
             actionID: nil,
-            isExperimental: false
+            isExperimental: false,
+            shortTitle: "Add Window to \(workSet.name)"
         )
     }
 

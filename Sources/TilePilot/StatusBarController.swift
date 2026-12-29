@@ -294,6 +294,11 @@ final class StatusBarController: NSObject {
         menu.autoenablesItems = false
         menu.addItem(openTilePilotMenuItem())
         menu.addItem(openMegamapMenuItem())
+        let solo = item(model.soloWindowID == nil ? "Solo Window" : "Exit Solo Window", action: #selector(toggleSoloWindow))
+        if let row = model.featureControlRow(forID: AppModel.soloWindowFeatureID) {
+            applyMenuShortcut(to: solo, comboRaw: row.shortcutEntry?.combo ?? row.assignedCombo)
+        }
+        menu.addItem(solo)
         menu.addItem(.separator())
 
         _ = addPinnedContextItems(to: menu)
@@ -305,8 +310,8 @@ final class StatusBarController: NSObject {
         }
         menu.addItem(checkForUpdatesMenuItem())
         menu.addItem(.separator())
-        let runtimeEnabled = model.canRunYabaiRuntimeCommands
-        let runtimeReason = model.yabaiRuntimeControlDisabledReason ?? "Unavailable"
+        let runtimeEnabled = model.canControlWindows
+        let runtimeReason = model.windowControlDisabledReason ?? "Unavailable"
         let hoverEnabled = model.windowBehaviorPolicyDraft.hoverFocusMode != .off
         let cursorFollowsFocus = model.windowBehaviorPolicyDraft.mouseFollowsFocusEnabled
 
@@ -441,7 +446,7 @@ final class StatusBarController: NSObject {
         for item in pinnedItems {
             switch item {
             case .feature(let row):
-                guard let featureID = row.featureID else { continue }
+                guard let featureID = row.featureID, featureID != AppModel.soloWindowFeatureID else { continue }
                 let disabledReason = pinnedFeatureDisabledReason(row)
                 let leftLabel = disabledReason == nil ? row.title : "\(row.title) (\(disabledReason!))"
                 let menuItem = self.item(
@@ -549,7 +554,8 @@ final class StatusBarController: NSObject {
     }
 
     private func parseMenuShortcut(_ comboRaw: String?) -> ParsedMenuShortcut? {
-        guard let comboRaw, !comboRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        // A menu can't show several presses in a row.
+        guard let comboRaw, !comboRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !comboRaw.contains(",") else { return nil }
         let normalized = comboRaw.replacingOccurrences(of: "—", with: "-")
         guard let splitIndex = normalized.lastIndex(of: "-") else { return nil }
 
@@ -619,16 +625,6 @@ final class StatusBarController: NSObject {
         model.presentMegamap()
     }
 
-    @objc private func runDoctor() {
-        model.acknowledgeInitialStatusIfNeeded()
-        Task { await model.refreshDoctor() }
-    }
-
-    @objc private func disableHoverFocus() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.disableHoverFocus()
-    }
-
     @objc private func toggleHoverFocus() {
         model.acknowledgeInitialStatusIfNeeded()
         if model.windowBehaviorPolicyDraft.hoverFocusMode == .off {
@@ -636,11 +632,6 @@ final class StatusBarController: NSObject {
         } else {
             model.setHoverFocusMode(.off)
         }
-    }
-
-    @objc private func disableMouseFollowsFocus() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.disableMouseFollowsFocus()
     }
 
     @objc private func toggleMouseFollowsFocus() {
@@ -653,14 +644,8 @@ final class StatusBarController: NSObject {
         model.setHoldToMoveEnabled(!model.holdToMoveSettings.enabled)
     }
 
-    @objc private func enableManualTilingMode() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.enableManualTilingMode()
-    }
-
-    @objc private func disableManualTilingMode() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.disableManualTilingMode()
+    @objc private func toggleSoloWindow() {
+        model.soloWindow.toggle()
     }
 
     @objc private func toggleWindowBadgeOverlay() {
@@ -694,19 +679,9 @@ final class StatusBarController: NSObject {
         onOpenTilePilot()
     }
 
-    @objc private func toggleFocusedWindowTiling() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.toggleFocusedWindowTiling()
-    }
-
-    @objc private func openWindowBehaviorSettings() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.openWindowBehaviorSettings()
-        onOpenTilePilot()
-    }
-
     @objc private func openShortcuts() {
         model.acknowledgeInitialStatusIfNeeded()
+        ExpandedShortcutSections.open(ExpandedShortcutSections.rightClickMenuID)
         model.requestOpenTilePilotTab(.shortcuts)
         onOpenTilePilot()
     }
@@ -732,42 +707,7 @@ final class StatusBarController: NSObject {
     @objc private func runPinnedFeature(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String else { return }
         model.acknowledgeInitialStatusIfNeeded()
-        model.runFeatureControl(FeatureControlID(rawValue: raw), source: .statusMenu)
-    }
-
-    @objc private func exportDiagnostics() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.exportDiagnostics()
-    }
-
-    @objc private func openAccessibilitySettings() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.openAccessibilitySettings()
-    }
-
-    @objc private func requestAccessibilityAccess() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.requestAccessibilityAccessPrompt()
-    }
-
-    @objc private func openMissionControlSettings() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.openMissionControlSettings()
-    }
-
-    @objc private func openSystemSettings() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.openSystemSettings()
-    }
-
-    @objc private func restartYabai() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.restartYabaiBestEffort()
-    }
-
-    @objc private func restartSkhd() {
-        model.acknowledgeInitialStatusIfNeeded()
-        model.restartSkhdBestEffort()
+        model.runFeatureControl(FeatureControlID(rawValue: raw))
     }
 
     @objc private func quitApp() {
@@ -784,6 +724,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBarController: StatusBarController?
     private var windowBadgeOverlayController: WindowBadgeOverlayController?
     private var workSetBackdropController: WorkSetBackdropController?
+    private var workAreaBackgroundController: WorkAreaBackgroundController?
     private var recentWindowTilerWindowController: RecentWindowTilerWindowController?
     private var keyboardLayerEditorWindowController: KeyboardLayerEditorWindowController?
     private var shortcutChangeWindowController: ShortcutChangeWindowController?
@@ -812,6 +753,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         windowBadgeOverlayController = WindowBadgeOverlayController(model: model)
         workSetBackdropController = WorkSetBackdropController(model: model)
+        workAreaBackgroundController = WorkAreaBackgroundController(model: model)
         recentWindowTilerWindowController = RecentWindowTilerWindowController(model: model)
         keyboardLayerEditorWindowController = KeyboardLayerEditorWindowController(model: model)
         shortcutChangeWindowController = ShortcutChangeWindowController(model: model)
@@ -831,6 +773,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil
         )
 
+        model.openLink = { [weak self] in self?.handleDeepLink($0) }
         model.startIfNeeded()
 
         if !isLoginLaunch {
@@ -882,6 +825,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleDeepLink(_ url: URL) {
         guard url.scheme?.lowercased() == "tilepilot" else { return }
+        if let arguments = YabaiCommandScript.arguments(in: url) {
+            model.queueWindowCommand(arguments)
+            return
+        }
         let host = url.host?.lowercased() ?? ""
         let trimmedPath = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
 
@@ -900,7 +847,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         switch routeKind {
         case "desktop":
-            // skhd's ⌥1–9 come here because yabai alone can't switch desktops with SIP on (macOS 27).
+            // ⌥1–9 come here because yabai alone can't switch desktops with SIP on (macOS 27).
             guard let index = Int(routeRaw), (1...16).contains(index) else { return }
             model.focusDesktop(index: index)
         case "feature":
@@ -910,14 +857,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.acknowledgeInitialStatusIfNeeded()
             // Opening a window must not wait for helper queries. MegaMap refreshes
             // its content after presenting and can explain unavailable desktop data.
-            if featureRaw == "app.open-megamap" || featureRaw == AppModel.changeShortcutFeatureID.rawValue {
-                model.runFeatureControl(FeatureControlID(rawValue: featureRaw), source: .shortcutsUI)
+            if featureRaw == "app.open-megamap" || featureRaw == AppModel.changeShortcutFeatureID.rawValue
+                || featureRaw == AppModel.soloWindowFeatureID.rawValue {
+                model.runFeatureControl(FeatureControlID(rawValue: featureRaw))
                 return
             }
             Task { [weak self] in
                 guard let self else { return }
                 await self.model.refreshLiveState()
-                self.model.runFeatureControl(FeatureControlID(rawValue: featureRaw), source: .shortcutsUI)
+                self.model.runFeatureControl(FeatureControlID(rawValue: featureRaw))
             }
         case "internal":
             let actionRaw = routeRaw
@@ -990,6 +938,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         default:
             return nil
         }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        model.soloWindow.prepareToQuit() ? .terminateLater : .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) {

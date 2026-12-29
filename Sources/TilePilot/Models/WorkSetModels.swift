@@ -91,28 +91,6 @@ struct WorkSetMember: Identifiable, Codable, Hashable, Sendable {
         )
     }
 
-    func with(
-        appName: String? = nil,
-        windowTitle: String? = nil,
-        role: String? = nil,
-        subrole: String? = nil,
-        lastSeenWindowID: Int?? = nil,
-        lastSeenPID: Int?? = nil,
-        bundleIdentifier: String?? = nil,
-        bundleURLPath: String?? = nil
-    ) -> WorkSetMember {
-        WorkSetMember(
-            id: id,
-            appName: appName ?? self.appName,
-            windowTitle: windowTitle ?? self.windowTitle,
-            role: role ?? self.role,
-            subrole: subrole ?? self.subrole,
-            lastSeenWindowID: lastSeenWindowID ?? self.lastSeenWindowID,
-            lastSeenPID: lastSeenPID ?? self.lastSeenPID,
-            bundleIdentifier: bundleIdentifier ?? self.bundleIdentifier,
-            bundleURLPath: bundleURLPath ?? self.bundleURLPath
-        )
-    }
 }
 
 enum WorkSetLayoutMode: String, Codable, CaseIterable, Hashable, Sendable {

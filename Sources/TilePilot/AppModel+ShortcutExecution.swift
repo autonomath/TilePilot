@@ -2,7 +2,13 @@ import Foundation
 
 @MainActor
 extension AppModel {
-func runFeatureControl(_ featureID: FeatureControlID, source: FeatureRunSource, appContext: String? = nil) {
+func runFeatureControl(_ featureID: FeatureControlID, appContext: String? = nil) {
+    // Most actions go on after this returns, and in the background App Nap would slow every step.
+    let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Action")
+    Task {
+        try? await Task.sleep(for: .seconds(10))
+        ProcessInfo.processInfo.endActivity(activity)
+    }
     let row = featureControlRow(forID: featureID)
     let definition = featureDefinitions.first(where: { $0.id == featureID })
 
@@ -21,6 +27,10 @@ func runFeatureControl(_ featureID: FeatureControlID, source: FeatureRunSource, 
     if let disabledReason {
         lastErrorMessage = disabledReason
         lastActionMessage = nil
+        return
+    }
+    if featureID == Self.soloWindowFeatureID {
+        soloWindow.toggle()
         return
     }
     if featureID.rawValue == "app.keep-on-top-when-floating" {
@@ -161,11 +171,16 @@ func assignShortcut(combo: String, to featureID: FeatureControlID) {
         lastActionMessage = nil
         return
     }
+    guard !keySenderUses(combo) else { return }
 
-    Task {
-        await reloadManagedConfigDraft()
-        upsertManagedFeatureShortcut(featureID: featureID, combo: combo, command: preferredCommand)
-        saveManagedConfigSection()
+    let marker = ManagedShortcuts.featureMarker(featureID.rawValue)
+    changeManagedShortcuts { body in
+        // New keys keep the rest: pressed twice, and the apps it works in.
+        var statement = ManagedShortcuts.statement(below: marker, in: body).flatMap { try? ShortcutStatement($0) }
+            ?? ShortcutStatement(presses: [combo], elsewhere: .run(preferredCommand))
+        statement.record(combo)
+        statement.setMainAction(.run(preferredCommand))
+        return ManagedShortcuts.setting(statement.text, below: marker, in: body)
     }
 }
 
@@ -188,38 +203,48 @@ func assignShortcut(combo: String, to entry: ShortcutEntry) {
         return
     }
 
+    guard !keySenderUses(combo) else { return }
+
     Task { await saveShortcutCombo(combo, for: entry) }
 }
 
-/// Rewrites the entry's own line with new keys and reloads skhd. Returns whether it was saved.
+/// Gives the entry's own line in skhdrc new keys and listens for them. Returns whether it was saved.
 @discardableResult
 func saveShortcutCombo(_ combo: String, for entry: ShortcutEntry) async -> Bool {
-    let expandedPath = NSString(string: entry.sourceFile).expandingTildeInPath
+    await changeShortcut(
+        at: entry.sourceLine, keys: entry.combo, in: entry.sourceFile, saying: "Shortcut updated for \(shortcutTitle(entry))."
+    ) { statement in
+        var statement = statement
+        statement.record(combo)
+        return statement
+    }
+}
+
+/// Changes one shortcut where it stands in skhdrc, or takes it out when "change" returns nil, then
+/// listens for the result. Returns whether it was saved.
+@discardableResult
+func changeShortcut(
+    at line: Int,
+    keys: String,
+    in file: String = ShortcutFile.path,
+    saying message: String,
+    _ change: (ShortcutStatement) -> ShortcutStatement?
+) async -> Bool {
+    let path = NSString(string: file).expandingTildeInPath
     do {
-        let document = try await configFilesService.loadDocument(path: expandedPath)
-        var lines = document.content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
-        let lineIndex = max(0, entry.sourceLine - 1)
+        let document = try await configFilesService.loadDocument(path: path)
         // The file may have changed since it was read; never rewrite some other line.
-        guard lineIndex < lines.count,
-              let colonIndex = lines[lineIndex].firstIndex(of: ":"),
-              normalizedShortcutCombo(String(lines[lineIndex][..<colonIndex])) == normalizedShortcutCombo(entry.combo) else {
-            lastErrorMessage = "Could not update shortcut: line \(entry.sourceLine) of skhdrc has changed. Try again."
+        guard let rewritten = ShortcutFile.changing(shortcutAt: line, keys: keys, in: document.content, change) else {
+            lastErrorMessage = "Could not update shortcut: line \(line) of skhdrc has changed. Try again."
             lastActionMessage = nil
             await refreshShortcuts()
             return false
         }
-
-        let commandPart = shortcutCommandSegment(from: lines[lineIndex], fallback: entry.command)
-        lines[lineIndex] = "\(combo) : \(commandPart)"
-        // The split keeps the empty piece after a final newline, so joining restores it.
-        let rewritten = lines.joined(separator: "\n")
-        _ = try await configFilesService.saveFile(path: expandedPath, content: rewritten)
-        lastActionMessage = "Shortcut updated for \(shortcutTitle(entry))."
-        lastErrorMessage = nil
+        _ = try await configFilesService.saveFile(path: path, content: rewritten)
         await refreshShortcuts()
         // A later save from the Config tab starts from this file, not from an older draft.
         if !isManagedConfigDraftDirty { await reloadManagedConfigDraft() }
-        await runBestEffortSkhdRestart(afterConfigChange: true)
+        await applySavedShortcuts(saying: message)
         return true
     } catch {
         lastErrorMessage = "Failed to update shortcut: \(error.localizedDescription)"
@@ -229,11 +254,7 @@ func saveShortcutCombo(_ combo: String, for entry: ShortcutEntry) async -> Bool 
 }
 
 func removeShortcut(for featureID: FeatureControlID) {
-    Task {
-        await reloadManagedConfigDraft()
-        removeManagedFeatureShortcut(featureID: featureID)
-        saveManagedConfigSection()
-    }
+    changeManagedShortcuts { ManagedShortcuts.setting(nil, below: ManagedShortcuts.featureMarker(featureID.rawValue), in: $0) }
 }
 
 func suggestShortcutAlternatives(for combo: String) -> [String] {
@@ -254,10 +275,8 @@ func featureDisabledReason(for gate: FeatureCapabilityGate) -> String? {
     switch gate {
     case .none:
         return nil
-    case .yabaiRuntime:
-        return canRunYabaiRuntimeCommands ? nil : (yabaiRuntimeControlDisabledReason ?? "yabai runtime controls are unavailable.")
-    case .scriptingAddition:
-        return "Not supported by TilePilot."
+    case .windowControl:
+        return windowControlDisabledReason
     }
 }
 
@@ -288,54 +307,5 @@ func featureDisabledReason(for definition: FeatureDefinition) -> String? {
 
 func normalizedShortcutCombo(_ combo: String) -> String {
     ShortcutComboIdentity.normalized(combo)
-}
-
-private func shortcutCommandSegment(from line: String, fallback: String) -> String {
-    guard let colonIndex = line.firstIndex(of: ":") else { return fallback }
-    let raw = line[line.index(after: colonIndex)...].trimmingCharacters(in: .whitespaces)
-    return raw.isEmpty ? fallback : raw
-}
-
-private func upsertManagedFeatureShortcut(featureID: FeatureControlID, combo: String, command: String) {
-    let marker = ShortcutEntry.managedFeatureMarkerPrefix + featureID.rawValue
-    let shortcutLine = "\(combo) : \(command)"
-    var lines = managedConfigDraft.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
-
-    if let markerIndex = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == marker }) {
-        if markerIndex + 1 < lines.count, lines[markerIndex + 1].contains(":") {
-            lines[markerIndex + 1] = shortcutLine
-        } else {
-            lines.insert(shortcutLine, at: markerIndex + 1)
-        }
-    } else {
-        if !lines.isEmpty, !lines.last!.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            lines.append("")
-        }
-        lines.append(marker)
-        lines.append(shortcutLine)
-    }
-    managedConfigDraft = lines.joined(separator: "\n")
-    recomputeConfigDiffPreview()
-}
-
-private func removeManagedFeatureShortcut(featureID: FeatureControlID) {
-    let marker = ShortcutEntry.managedFeatureMarkerPrefix + featureID.rawValue
-    var lines = managedConfigDraft.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
-    var index = 0
-    while index < lines.count {
-        if lines[index].trimmingCharacters(in: .whitespaces) == marker {
-            lines.remove(at: index)
-            if index < lines.count, lines[index].contains(":") {
-                lines.remove(at: index)
-            }
-            if index < lines.count, lines[index].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                lines.remove(at: index)
-            }
-            continue
-        }
-        index += 1
-    }
-    managedConfigDraft = lines.joined(separator: "\n")
-    recomputeConfigDiffPreview()
 }
 }

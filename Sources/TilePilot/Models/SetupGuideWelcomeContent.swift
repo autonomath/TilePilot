@@ -46,15 +46,15 @@ enum SetupGuideWelcomeContent {
             id: "window-control",
             symbolName: "macwindow",
             title: "Window Control",
-            subtitle: "TilePilot bundles two small helpers that run under your user account: yabai arranges windows and desktops, skhd listens for your keyboard shortcuts.",
+            subtitle: "TilePilot moves windows itself. When you want tiled desktops, a small bundled helper called yabai arranges them.",
             highlights: [
                 .init(id: "auto-tiling", symbolName: "square.grid.2x2", title: "Automatic tiling", detail: "Pick which desktops tile automatically and which stay free-form."),
                 .init(id: "behaviors", symbolName: "hand.raised.square", title: "Per-app behaviors", detail: "Keep chosen apps floating so dialogs and utilities are never squeezed into the grid."),
                 .init(id: "worksets", symbolName: "square.stack.3d.up", title: "Work Sets", detail: "Group the exact windows for a task and bring them back in order."),
-                .init(id: "local", symbolName: "lock.shield", title: "Runs locally", detail: "Both helpers are installed inside your user account. Nothing phones home."),
+                .init(id: "local", symbolName: "lock.shield", title: "Runs locally", detail: "Everything runs inside your user account. Nothing phones home."),
             ],
-            permission: .required(name: "Accessibility access for yabai and skhd"),
-            permissionExplanation: "When you click Start Window Control in the next part, macOS shows two Accessibility prompts in a row, one for yabai and one for skhd. Both lead to the same Settings list: turn on yabai and skhd there, then click Start Window Control again. TilePilot never starts them before you do."
+            permission: .required(name: "Accessibility access for TilePilot"),
+            permissionExplanation: "The next part asks for Accessibility access, so TilePilot can move your windows. If you turn on tiling later, yabai asks for it too. Nothing starts before you say so."
         ),
         SetupGuideWelcomePage(
             id: "shortcuts",
@@ -68,7 +68,7 @@ enum SetupGuideWelcomeContent {
                 .init(id: "custom", symbolName: "command", title: "Yours to change", detail: "Record different key combos any time; TilePilot keeps the config file tidy."),
             ],
             permission: .none,
-            permissionExplanation: "Shortcuts use the same skhd helper from the previous screen. No additional permission is needed."
+            permissionExplanation: "TilePilot listens for shortcuts itself, which needs no permission of its own."
         ),
         SetupGuideWelcomePage(
             id: "maps",
@@ -88,7 +88,7 @@ enum SetupGuideWelcomeContent {
             id: "finish",
             symbolName: "checkmark.seal",
             title: "A Few Quick Checks",
-            subtitle: "Next is a short checklist that starts window control and confirms this Mac is ready. The required part takes under a minute.",
+            subtitle: "Next is a short checklist that confirms this Mac is ready. The required part takes under a minute.",
             highlights: [
                 .init(id: "login", symbolName: "power", title: "Start at login", detail: "Recommended so tiling is ready right after you sign in."),
                 .init(id: "screen-recording", symbolName: "photo", title: "MegaMap screenshots", detail: "Optional Screen Recording so MegaMap shows real screenshots of your desktops."),

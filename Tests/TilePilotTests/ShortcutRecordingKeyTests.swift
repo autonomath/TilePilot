@@ -4,7 +4,7 @@ import XCTest
 @testable import TilePilot
 
 final class ShortcutRecordingKeyTests: XCTestCase {
-    func testFunctionKeysRecordAsSupportedSkhdLiterals() {
+    func testFunctionKeysRecordByName() {
         XCTAssertEqual(combo(122, [.control, .function]), "ctrl - f1")
         XCTAssertEqual(combo(111, [.shift, .function]), "shift - f12")
         XCTAssertEqual(combo(90, [.function]), "f20")
@@ -35,7 +35,7 @@ final class ShortcutRecordingKeyTests: XCTestCase {
         XCTAssertEqual(combo(50, [.control], nil), "ctrl - 0x32")
     }
 
-    func testPunctuationUsesUppercaseHexRequiredBySkhdGrammar() {
+    func testPunctuationIsWrittenAsUppercaseKeyCodes() {
         XCTAssertEqual(combo(24, [.control], "="), "ctrl - 0x18")
         XCTAssertEqual(combo(27, [.control], "-"), "ctrl - 0x1B")
         XCTAssertEqual(combo(30, [.control], "]"), "ctrl - 0x1E")

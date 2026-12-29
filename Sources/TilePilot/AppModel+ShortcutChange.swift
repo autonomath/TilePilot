@@ -51,14 +51,16 @@ extension AppModel {
         if state.phase != .saved { stopShortcutRecording() }
     }
 
-    /// Called once the window is key: catches keys ahead of skhd, without running them.
+    /// Called once the window is key: catches keys without running them.
     func beginShortcutChangeCapture(in window: NSWindow) {
         guard shortcutChangeState?.phase == .choosing else { return }
+        shortcutListener.setSuspended(true)
         let session = ShortcutRecordingSession()
         shortcutRecordingSession = session
         let capturesGlobalShortcuts = session.start(
             window: window,
             requiresActiveApp: false,
+            takesMouseButtons: true,
             passesKey: { [weak self] event in self?.shortcutChangeLeavesKeyToLayers(event) ?? false },
             onRecord: { [weak self] event in self?.handleShortcutChangeKey(event) },
             onCancel: { [weak self] in self?.dismissShortcutChange() }
@@ -82,22 +84,18 @@ extension AppModel {
 
     private func handleShortcutChangeKey(_ event: NSEvent) {
         guard let state = shortcutChangeState, state.isWaitingForKeys else { return }
-        if ShortcutRecordingKey.cancelsRecording(keyCode: event.keyCode, modifiers: event.modifierFlags) {
+        if ShortcutRecordingKey.cancelsRecording(event) {
             dismissShortcutChange()
             return
         }
-        guard let combo = ShortcutRecordingKey.combo(
-            keyCode: event.keyCode,
-            modifiers: event.modifierFlags,
-            unmodifiedCharacters: event.characters(byApplyingModifiers: [])
-        ) else {
+        guard let combo = ShortcutRecordingKey.combo(for: event) else {
             shortcutChangeState?.note = "That key can't be a shortcut. Press another."
             return
         }
         if state.phase == .choosing {
             chooseShortcutToChange(combo)
         } else if let entry = state.entry {
-            if ShortcutRecordingKey.blocksTyping(keyCode: event.keyCode, modifiers: event.modifierFlags) {
+            if ShortcutRecordingKey.blocksTyping(event) {
                 shortcutChangeState?.note = "Add Control, Option, or Command. On its own, that key would stop typing in every app."
                 return
             }
@@ -107,7 +105,10 @@ extension AppModel {
 
     private func chooseShortcutToChange(_ combo: String) {
         guard let entry = ShortcutChangePlanner.entry(pressed: combo, in: shortcutEntries) else {
-            shortcutChangeState?.note = "Nothing uses \(displayShortcutComboSymbols(from: combo)). Press the shortcut you want to change."
+            let symbols = displayShortcutComboSymbols(from: combo)
+            shortcutChangeState?.note = keySender(using: combo) == nil
+                ? "Nothing uses \(symbols). Press the shortcut you want to change."
+                : "\(symbols) presses other keys. Change it in Actions & Shortcuts, under Shortcut Settings."
             return
         }
         shortcutChangeState?.entry = entry
@@ -120,7 +121,14 @@ extension AppModel {
     }
 
     private func changeShortcut(_ entry: ShortcutEntry, to combo: String) {
-        switch ShortcutChangePlanner.verdict(newCombo: combo, for: entry, in: shortcutEntries) {
+        var statement = entry.statement
+        statement?.record(combo)
+        let newKeys = statement?.keys ?? combo
+        if keySender(using: newKeys) != nil {
+            shortcutChangeState?.note = "\(displayShortcutComboSymbols(from: newKeys)) already presses other keys. Press another shortcut."
+            return
+        }
+        switch ShortcutChangePlanner.verdict(newCombo: newKeys, for: entry, in: shortcutEntries) {
         case .unchanged:
             dismissShortcutChange()
         case .taken(let other):
@@ -128,7 +136,7 @@ extension AppModel {
             shortcutChangeState?.note = "\(displayShortcutComboSymbols(from: combo)) already runs \(otherTitle). Press another shortcut."
         case .free:
             shortcutChangeState?.note = nil
-            shortcutChangeState?.newCombo = combo
+            shortcutChangeState?.newCombo = newKeys
             shortcutChangeState?.phase = .saving
             let session = shortcutRecordingSession
             Task { [weak self] in
@@ -182,12 +190,13 @@ enum ShortcutChangePlanner {
         }
     }
 
-    /// The skhd line these keys run; the first in the file when several lines use them.
+    /// The skhdrc line these keys run; the first in the file when several lines use them. Of a shortcut
+    /// with several presses in a row, the first is enough.
     static func entry(pressed combo: String, in entries: [ShortcutEntry]) -> ShortcutEntry? {
         let pressed = ShortcutComboIdentity.normalized(combo)
-        return entries
-            .filter { ShortcutComboIdentity.normalized($0.combo) == pressed }
-            .min { $0.sourceLine < $1.sourceLine }
+        let inOrder = entries.sorted { $0.sourceLine < $1.sourceLine }
+        return inOrder.first { ShortcutComboIdentity.normalized($0.combo) == pressed }
+            ?? inOrder.first { ShortcutComboIdentity.normalized($0.combo).hasPrefix(pressed + ", ") }
     }
 
     static func verdict(newCombo: String, for entry: ShortcutEntry, in entries: [ShortcutEntry]) -> Verdict {

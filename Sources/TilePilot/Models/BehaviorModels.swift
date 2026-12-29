@@ -113,20 +113,6 @@ struct YabaiConfigDocumentState: Sendable {
     let policy: ManagedWindowBehaviorPolicy
 }
 
-struct YabaiConfigSaveResult: Sendable {
-    let filePath: String
-    let backups: [ConfigBackupInfo]
-    let previousBackup: ConfigBackupInfo?
-    let wasInsert: Bool
-}
-
-struct YabaiConfigRestoreResult: Sendable {
-    let filePath: String
-    let backups: [ConfigBackupInfo]
-    let restoredBackup: ConfigBackupInfo
-    let preRestoreBackup: ConfigBackupInfo?
-}
-
 enum AppTilingBehavior: String, Codable, CaseIterable, Sendable {
     case useDefault
     case neverTile
@@ -145,10 +131,4 @@ enum AppForegroundPolicy: String, Codable, CaseIterable, Sendable {
     case useDefault
     case keepFrontWhenFloating
 
-    var displayName: String {
-        switch self {
-        case .useDefault: return "Default"
-        case .keepFrontWhenFloating: return "Keep on Top"
-        }
-    }
 }

@@ -2,7 +2,7 @@ import Foundation
 
 @MainActor
 extension AppModel {
-    func shortcutExplanation(combo: String, command: String, category: String) -> String {
+    func shortcutExplanation(command: String) -> String {
         let c = FeatureCommandNormalizer.desktopEquivalent(command).lowercased()
         let normalized = normalizedFeatureMatchCommand(c)
 
@@ -122,23 +122,9 @@ extension AppModel {
             return scriptDescription
         }
 
-        switch category {
-        case "Windows":
-            return "Runs a window shortcut from your skhd config."
-        case "Spaces":
-            return "Runs a desktop shortcut from your skhd config."
-        case "Displays":
-            return "Runs a display shortcut from your skhd config."
-        case "Apps":
-            return "Opens an app or file."
-        case "Macros":
-            return "Runs a helper macro from your skhd config."
-        default:
-            let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty { return "No command is configured on this line." }
-            let snippet = trimmed.count > 72 ? String(trimmed.prefix(69)) + "..." : trimmed
-            return "Runs: \(snippet)"
-        }
+        let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "No command is configured on this line." }
+        return "Runs \(KeyboardLayerActionCatalog.preview(trimmed, limit: 72))"
     }
 
     func firstInteger(after flag: String, in text: String) -> Int? {
@@ -151,10 +137,10 @@ extension AppModel {
         return nil
     }
 
-    /// Shortcuts written for a template or Work Set keep their skhd line after the template or set
+    /// Shortcuts written for a template or Work Set keep their skhdrc line after the template or set
     /// is deleted. Without a matching feature they would otherwise be titled with the raw command.
     private func deletedFeatureTargetCopy(normalizedCommand: String) -> (title: String, explanation: String)? {
-        let explanationSuffix = "Use Edit to change or remove it in skhdrc."
+        let explanationSuffix = "Clear the shortcut or remove its line from skhdrc."
         let title: String
         let explanation: String
         if normalizedCommand.contains("tilepilot://feature/template.apply.") {
@@ -164,7 +150,7 @@ extension AppModel {
             title = "Activate a Deleted Work Set"
             explanation = "Points to a Work Set that no longer exists. \(explanationSuffix)"
         } else if normalizedCommand.contains("tilepilot://feature/workset.assign-window.") {
-            title = "Assign to a Deleted Work Set"
+            title = "Add to a Deleted Work Set"
             explanation = "Points to a Work Set that no longer exists. \(explanationSuffix)"
         } else {
             return nil
@@ -181,100 +167,57 @@ extension AppModel {
         return matchesLiveFeature ? nil : (title, explanation)
     }
 
+    /// A short name for a skhdrc line. TilePilot's own actions are named in the registry.
     func shortcutTitle(for entry: ShortcutEntry) -> String {
         if let feature = featureDefinition(for: entry) {
             return feature.title
         }
         let c = FeatureCommandNormalizer.desktopEquivalent(entry.command).lowercased()
-        let normalized = normalizedFeatureMatchCommand(c)
 
-        if let orphan = deletedFeatureTargetCopy(normalizedCommand: normalized) {
+        if let orphan = deletedFeatureTargetCopy(normalizedCommand: normalizedFeatureMatchCommand(c)) {
             return orphan.title
         }
-        if normalized.contains("tilepilot://feature/screen.bring-floating-front") {
-            return "Bring Floating Windows to Front"
-        }
-        if normalized.contains("tilepilot://feature/screen.set-floating-all-visible") {
-            return "Float All Windows on This Desktop"
-        }
-        if normalized.contains("tilepilot://feature/screen.set-tiled-all-visible") {
-            return "Tile All Windows on This Desktop"
-        }
-        if normalized.contains("tilepilot://feature/screen.grid-floating") {
-            return "Arrange Windows into a Floating Grid"
-        }
-        if normalized.contains("tilepilot://feature/screen.grid-auto-tiled") {
-            return "Retile Windows into a Balanced Tiled Layout"
-        }
-        if normalized.contains("tilepilot://feature/app.keep-on-top-when-floating") {
-            return "Keep App on Top"
-        }
-        if normalized.contains("tilepilot://feature/app.never-auto-tile") {
-            return "Never Auto-Tile App"
-        }
-        if normalized.contains("tilepilot://feature/app.open-megamap") {
-            return "Open MegaMap"
-        }
-        if normalized.contains("tilepilot://feature/app.run-guided-setup") {
-            return "Run Guided Setup"
-        }
-        if normalized.contains("tilepilot://feature/app.change-shortcut") {
-            return "Change a Shortcut…"
-        }
-        if normalized.contains("tilepilot://feature/app.refresh-megamap") {
-            return "Refresh MegaMap"
-        }
-        if normalized.contains("open -a \"tilepilot\"") || normalized.contains("open -a tilepilot") {
-            return "Open TilePilot"
-        }
 
-        if c.contains("grid-tiling-floating.sh") {
-            return "Arrange Windows into a Floating Grid"
+        // Older helper scripts kept somewhere other than ~/.config/yabai/scripts.
+        if c.contains("grid-tiling-floating.sh") || c.contains("auto-layout-current-desktop.sh") || c.contains("readable-current-space.sh") {
+            return "Floating Grid"
         }
-        if c.contains("rebuild-balanced-tile-layout.sh") {
-            return "Retile Windows into a Balanced Tiled Layout"
-        }
-        if c.contains("grid-tiling-auto-tiled.sh") {
-            return "Retile Windows into a Balanced Tiled Layout"
+        if c.contains("rebuild-balanced-tile-layout.sh") || c.contains("grid-tiling-auto-tiled.sh") {
+            return "Retile & Balance"
         }
         if c.contains("grid-pack-toggle.sh") {
-            return "Arrange Windows into a Floating Grid (Legacy)"
-        }
-        if c.contains("auto-layout-current-desktop.sh") || c.contains("readable-current-space.sh") {
-            return "Arrange Windows into a Floating Grid"
+            return "Floating Grid (Legacy)"
         }
 
-        if c.contains("yabai -m window --space"), c.contains("yabai -m space --focus"),
-           let target = firstInteger(after: "--space", in: c) ?? firstInteger(after: "--focus", in: c) {
-            return "Move Window to Desktop \(target)"
+        if c.contains("yabai -m window --space") {
+            return firstInteger(after: "--space", in: c).map { "Move Window to Desktop \($0)" } ?? "Move Window to Another Desktop"
         }
-        if c.contains("yabai -m space --focus"),
-           let target = firstInteger(after: "--focus", in: c) {
-            return "Jump to Desktop \(target)"
+        if c.contains("yabai -m space --focus prev") { return "Previous Desktop" }
+        if c.contains("yabai -m space --focus next") { return "Next Desktop" }
+        if c.contains("yabai -m space --focus") {
+            return firstInteger(after: "--focus", in: c).map { "Go to Desktop \($0)" } ?? "Switch Desktop"
         }
-        if c.contains("yabai -m window --focus west") { return "Focus Left" }
-        if c.contains("yabai -m window --focus east") { return "Focus Right" }
-        if c.contains("yabai -m window --focus north") { return "Focus Up" }
-        if c.contains("yabai -m window --focus south") { return "Focus Down" }
-        if c.contains("yabai -m window --warp west") { return "Move Window Left" }
-        if c.contains("yabai -m window --warp east") { return "Move Window Right" }
-        if c.contains("yabai -m window --warp north") { return "Move Window Up" }
-        if c.contains("yabai -m window --warp south") { return "Move Window Down" }
-        if c.contains("yabai -m window --resize left:") { return "Resize Left" }
-        if c.contains("yabai -m window --resize right:") { return "Resize Right" }
-        if c.contains("yabai -m window --resize top:") { return "Resize Up" }
-        if c.contains("yabai -m window --resize bottom:") { return "Resize Down" }
-        if c.contains("yabai -m window --toggle float") { return "Toggle Float/Tile" }
-        if c.contains("yabai -m space --layout bsp"), c.contains("yabai -m space --balance") { return "Set This Desktop to Tiled Layout and Rebalance" }
-        if c.contains("yabai -m space --layout stack") { return "Stack Layout" }
-        if c.contains("yabai -m space --balance") { return "Rebalance Tiled Window Sizes" }
-        if c.contains("yabai -m space --rotate") { return "Rotate Layout" }
+        if c.contains("yabai -m display --focus") { return "Focus Another Display" }
+        if c.contains("yabai -m window --display") { return "Move Window to Another Display" }
+        if let binding = directionalShortcutBinding(for: entry) {
+            return "\(binding.group.title) \(binding.direction.label)"
+        }
 
+        if let name = openedItemName(in: entry.command) {
+            return "Open \(name)"
+        }
         if let scriptPath = scriptPath(from: entry.command) {
             return scriptDisplayTitle(from: scriptPath)
         }
+        return KeyboardLayerActionCatalog.preview(entry.command, limit: 48)
+    }
 
-        return shortcutExplanation(entry)
+    /// "Safari" for `open -a Safari`, "Downloads" for `open ~/Downloads`.
+    private func openedItemName(in command: String) -> String? {
+        guard let match = command.firstMatch(of: /^\s*(?:\/usr\/bin\/)?open\s+(?:-\w+\s+)*(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))/) else { return nil }
+        let target = String(match.1 ?? match.2 ?? match.3 ?? "")
+        let name = (target as NSString).lastPathComponent
+        return name.isEmpty ? nil : (name.hasSuffix(".app") ? String(name.dropLast(4)) : name)
     }
 
     func normalizedShortcutCopy(_ text: String) -> String {
@@ -285,24 +228,9 @@ extension AppModel {
     }
 
     func scriptPath(from command: String) -> String? {
-        guard let firstTokenRaw = command.split(whereSeparator: \.isWhitespace).first else { return nil }
-        let firstToken = String(firstTokenRaw).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-        let loweredToken = firstToken.lowercased()
-        if loweredToken == "env" || loweredToken.hasSuffix("/env") || loweredToken == "open" || loweredToken.hasSuffix("/open") {
-            return nil
+        ShortcutFile.programPath(in: command).flatMap { path in
+            ["open", "env"].contains((path as NSString).lastPathComponent.lowercased()) ? nil : path
         }
-        guard firstToken.hasPrefix("/") || firstToken.hasPrefix("~/") || firstToken.hasPrefix("./") else { return nil }
-
-        if firstToken.hasPrefix("./") {
-            let baseURL = FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent(".config")
-                .appendingPathComponent("skhd", isDirectory: true)
-            return URL(fileURLWithPath: firstToken, relativeTo: baseURL)
-                .standardizedFileURL
-                .path
-        }
-
-        return NSString(string: firstToken).expandingTildeInPath
     }
 
     func scriptDisplayTitle(from path: String) -> String {
@@ -311,7 +239,7 @@ extension AppModel {
         case "bootstrap":
             return "Legacy: Reset Desktop and Display Setup"
         case "auto-layout-current-desktop", "readable-current-space":
-            return "Arrange Windows into a Floating Grid"
+            return "Floating Grid"
         default:
             break
         }

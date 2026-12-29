@@ -1,8 +1,11 @@
 import Foundation
 
-/// An identity for conflict checks, without changing the user's skhd spelling.
+/// An identity for conflict checks, without changing how the user wrote the keys.
 enum ShortcutComboIdentity {
     static func normalized(_ combo: String) -> String {
+        // Several presses in a row are one shortcut.
+        let presses = combo.split(separator: ",", omittingEmptySubsequences: false)
+        guard presses.count == 1 else { return presses.map { normalized(String($0)) }.joined(separator: ", ") }
         let text = combo
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
@@ -24,8 +27,7 @@ enum ShortcutComboIdentity {
         guard !modifiers.isEmpty, modifiers.allSatisfy({ modifierExpansion[$0] != nil }) else { return text }
 
         var expanded = Set(modifiers.flatMap { modifierExpansion[$0] ?? [] })
-        // These skhd literals already add Fn during parsing. An explicit Fn
-        // modifier does not create a different binding for the same literal.
+        // These keys already carry Fn. Writing it out does not make another shortcut.
         if implicitFunctionKeys.contains(key) { expanded.remove("fn") }
         let ordered = modifierOrder.filter { expanded.contains($0) }
         if ordered.isEmpty { return mode + key }

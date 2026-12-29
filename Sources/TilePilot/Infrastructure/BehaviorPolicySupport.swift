@@ -88,14 +88,6 @@ func parseExternalYabaiAppBehaviors(
     return map
 }
 
-func inferredEditableFileKind(for path: String) -> EditableFileKind {
-    let expanded = NSString(string: path).expandingTildeInPath
-    if expanded == NSString(string: "~/.config/yabai/yabairc").expandingTildeInPath { return .yabairc }
-    if expanded == NSString(string: "~/.config/skhd/skhdrc").expandingTildeInPath { return .skhdrc }
-    if URL(fileURLWithPath: expanded).pathExtension.lowercased() == "sh" { return .script }
-    return .other
-}
-
 func editableFileSortRank(_ file: EditableConfigFile) -> Int {
     switch file.kind {
     case .yabairc: return 0

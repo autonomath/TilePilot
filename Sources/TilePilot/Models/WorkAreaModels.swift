@@ -18,6 +18,8 @@ struct WorkAreaConfiguration: Codable, Hashable, Sendable, Identifiable {
     var normalizedHeight: Double
     var containmentEnabled: Bool
     var excludedApps: [String]
+    var backgroundEnabled: Bool
+    var backgroundColor: OverlayAccentColor
     /// Mirror the menu bar (app menus and icons) at the top of the Work Area.
     var systemBarEnabled: Bool
     /// Mirror notification banners inside the Work Area (not implemented yet; reserved).
@@ -53,6 +55,8 @@ struct WorkAreaConfiguration: Codable, Hashable, Sendable, Identifiable {
         normalizedRect: CGRect,
         containmentEnabled: Bool = true,
         excludedApps: [String] = [],
+        backgroundEnabled: Bool = false,
+        backgroundColor: OverlayAccentColor = .workAreaBackgroundDefault,
         systemBarEnabled: Bool = false,
         notificationMirrorEnabled: Bool = false,
         panelMirrorEnabled: Bool = true
@@ -68,6 +72,8 @@ struct WorkAreaConfiguration: Codable, Hashable, Sendable, Identifiable {
         self.normalizedHeight = normalizedRect.height
         self.containmentEnabled = containmentEnabled
         self.excludedApps = excludedApps
+        self.backgroundEnabled = backgroundEnabled
+        self.backgroundColor = backgroundColor
         self.systemBarEnabled = systemBarEnabled
         self.notificationMirrorEnabled = notificationMirrorEnabled
         self.panelMirrorEnabled = panelMirrorEnabled
@@ -85,6 +91,8 @@ struct WorkAreaConfiguration: Codable, Hashable, Sendable, Identifiable {
         case normalizedHeight
         case containmentEnabled
         case excludedApps
+        case backgroundEnabled
+        case backgroundColor
         case systemBarEnabled
         case notificationMirrorEnabled
         case panelMirrorEnabled
@@ -112,9 +120,15 @@ struct WorkAreaConfiguration: Codable, Hashable, Sendable, Identifiable {
         normalizedHeight = rect.height
         containmentEnabled = try container.decodeIfPresent(Bool.self, forKey: .containmentEnabled) ?? true
         excludedApps = try container.decodeIfPresent([String].self, forKey: .excludedApps) ?? []
+        backgroundEnabled = try container.decodeIfPresent(Bool.self, forKey: .backgroundEnabled) ?? false
+        backgroundColor = try container.decodeIfPresent(OverlayAccentColor.self, forKey: .backgroundColor) ?? .workAreaBackgroundDefault
         systemBarEnabled = try container.decodeIfPresent(Bool.self, forKey: .systemBarEnabled) ?? false
         notificationMirrorEnabled = try container.decodeIfPresent(Bool.self, forKey: .notificationMirrorEnabled) ?? false
         panelMirrorEnabled = try container.decodeIfPresent(Bool.self, forKey: .panelMirrorEnabled) ?? true
+    }
+
+    var activeBackgroundColor: OverlayAccentColor? {
+        enabled && backgroundEnabled ? backgroundColor : nil
     }
 
     func excludesApp(_ appName: String) -> Bool {

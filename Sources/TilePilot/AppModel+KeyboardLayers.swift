@@ -155,16 +155,21 @@ extension AppModel {
     }
 
     func chooseKeyboardLayerApp(layerID: UUID, bindingID: UUID) {
+        guard let app = Self.chooseApp(message: "Choose the app this key opens.") else { return }
+        setKeyboardLayerAction(.openApp(app), layerID: layerID, bindingID: bindingID)
+    }
+
+    static func chooseApp(message: String) -> KeyboardLayerApp? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose"
-        panel.message = "Choose the app this key opens."
+        panel.message = message
         NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        setKeyboardLayerAction(.openApp(KeyboardLayerApp(url: url)), layerID: layerID, bindingID: bindingID)
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        return KeyboardLayerApp(url: url)
     }
 
     private func updateKeyboardLayers(applyingRuntime: Bool = true, _ change: (inout [KeyboardLayer]) -> Void) {
@@ -383,7 +388,7 @@ extension AppModel {
                 keyboardLayerMessage = "“\(title)” no longer exists. Choose another action for that key."
                 return
             }
-            runFeatureControl(featureID, source: .keyboardLayer)
+            runFeatureControl(featureID)
         case .openApp(let app):
             guard let url = app.resolvedURL else {
                 keyboardLayerMessage = "\(app.name) can't be found. Choose the app again for that key."
@@ -428,28 +433,18 @@ extension AppModel {
         }
     }
 
-    /// Focuses the window under the pointer. Over the desktop, over TilePilot, or without yabai,
-    /// the action stays with the focused window.
+    /// Focuses the window under the pointer. Over the desktop or over TilePilot, the action stays
+    /// with the focused window.
     private func focusWindowUnderPointer() async {
-        guard canRunYabaiRuntimeCommands, let window = Self.windowUnderPointer(),
-              !window.isFocused, window.pid != getpid() else { return }
-        // A key press is user-initiated: keep App Nap from slowing the yabai call several-fold.
+        guard let window = Self.windowUnderPointer(), !window.isFocused, window.pid != getpid() else { return }
+        // A key press is user-initiated: keep App Nap from slowing this down several-fold.
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Keyboard layer")
         defer { ProcessInfo.processInfo.endActivity(activity) }
-        let focus = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "window", "--focus", String(window.id)], timeout: 1.0)
-        )
-        appendCommandLog(from: focus)
-        guard focus.isSuccess else { return }
-        // The window comes forward a moment after yabai returns; wait so the action lands on it.
-        for _ in 0..<15 {
-            if let now = Self.windowUnderPointer(), now.id == window.id, now.isFocused { return }
-            try? await Task.sleep(for: .milliseconds(20))
-        }
+        logged(await WindowControl.focus(windowID: window.id, pid: Int(window.pid)))
     }
 
     /// The window under the pointer and whether it's the focused one, from the window server, so
-    /// pointing at the focused window costs no yabai call. Only ordinary windows count: the Dock
+    /// pointing at the focused window costs nothing. Only ordinary windows count: the Dock
     /// and some apps cover whole displays with clear windows on higher layers.
     private static func windowUnderPointer() -> (id: Int, pid: pid_t, isFocused: Bool)? {
         guard let point = CGEvent(source: nil)?.location,
@@ -591,8 +586,9 @@ extension AppModel {
         switch action {
         case .none: return .symbol("plus.circle")
         case .feature(let id, _)?:
-            return .symbol(featureDefinitions.first { $0.id.rawValue == id }?.group.systemImage ?? "gearshape")
-        case .builtIn(let id, _)?: return .symbol(KeyboardLayerActionCatalog.builtIn(id: id)?.systemImage ?? "questionmark.circle")
+            let fallback = featureDefinitions.first { $0.id.rawValue == id }?.group.systemImage ?? "gearshape"
+            return KeyboardLayerActionCatalog.featureIcon(id: id, fallback: fallback)
+        case .builtIn(let id, _)?: return KeyboardLayerActionCatalog.builtIn(id: id)?.pickerIcon ?? .symbol("questionmark.circle")
         case .openApp(let app)?: return .app(path: app.resolvedURL?.path ?? app.path)
         case .runAppleShortcut?: return .symbol("bolt.circle")
         case .runCommand(_, _?)?: return .symbol("keyboard")
@@ -615,9 +611,9 @@ extension AppModel {
         } else if let reason = keyboardLayerEnableBlockReason(layer) {
             issues.append(reason)
         }
-        if let triggerCombo = layer.trigger.skhdCombo.map(ShortcutComboIdentity.normalized),
+        if let triggerCombo = layer.trigger.shortcutCombo.map(ShortcutComboIdentity.normalized),
            let entry = shortcutEntries.first(where: { ShortcutComboIdentity.normalized($0.combo) == triggerCombo }) {
-            issues.append("Your skhd config also uses \(layer.trigger.title) by itself (line \(entry.sourceLine)), so one of them may not work.")
+            issues.append("Your skhdrc also uses \(layer.trigger.title) by itself (line \(entry.sourceLine)), so one of them may not work.")
         }
         return issues
     }
@@ -648,7 +644,7 @@ extension AppModel {
         return nil
     }
 
-    /// The skhd shortcut that ⌃⌥⇧⌘ + this key runs, which a binding on the key would hide.
+    /// The shortcut that ⌃⌥⇧⌘ + this key runs, which a binding on the key would hide.
     private func hyperShortcutTitle(for key: KeyboardLayerKey) -> String? {
         guard let combo = ShortcutRecordingKey.combo(
             keyCode: key.keyCode,

@@ -19,19 +19,6 @@ struct MegamapCaptureRecord: Sendable, Equatable {
     let capturedAt: Date
 }
 
-struct MegamapCaptureProgress: Sendable, Equatable {
-    let completed: Int
-    let total: Int
-    let currentDesktopIndex: Int?
-
-    var summary: String {
-        guard let currentDesktopIndex else {
-            return "Captured \(completed) of \(total)"
-        }
-        return "Capturing Desktop \(currentDesktopIndex) (\(completed + 1) of \(total))"
-    }
-}
-
 struct MegamapDesktopSection: Identifiable, Sendable, Equatable {
     let id: String
     let displayID: Int

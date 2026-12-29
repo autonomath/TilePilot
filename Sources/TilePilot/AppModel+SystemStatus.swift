@@ -112,14 +112,14 @@ extension AppModel {
             return false
         }
 
-        let commonSetupBlockedKeys: Set<String> = ["yabai-binary", "skhd-binary", "yabai-query"]
+        let commonSetupBlockedKeys: Set<String> = ["yabai-binary", "yabai-query"]
         guard blockedKeys.isSubset(of: commonSetupBlockedKeys) else {
             return false
         }
 
         if let bootstrapSnapshot {
             let hasMissingInstallDeps = bootstrapSnapshot.items.contains {
-                ["homebrew", "yabai-binary", "skhd-binary"].contains($0.id) && $0.state == .missing
+                ["homebrew", "yabai-binary"].contains($0.id) && $0.state == .missing
             }
             if hasMissingInstallDeps {
                 return true
@@ -141,16 +141,16 @@ extension AppModel {
             return "Hover focus is on"
         }
         if !windowBehaviorPolicyDraft.manualTilingModeEnabled, yabaiConfigHasManagedSection {
-            return "Manual tiling off"
+            return "New windows tile"
         }
 
         switch primarySetupAction {
         case .installHelpers:
-            return "Preparing window control"
+            return "Preparing tiling"
         case .reviewAccessibility:
-            return "Review Accessibility"
+            return "Allow TilePilot in Accessibility"
         case .startHelperServices:
-            return "Start window control"
+            return "Start tiling"
         case .recheck:
             return "Recheck Setup"
         case .ready:
@@ -160,9 +160,6 @@ extension AppModel {
         guard let snapshot = doctorSnapshot else { return nil }
         let capabilityByKey = Dictionary(uniqueKeysWithValues: snapshot.capabilities.map { ($0.key, $0) })
 
-        if let yabaiBinary = capabilityByKey["yabai-binary"], yabaiBinary.status == .blocked {
-            return "Install yabai"
-        }
         if let yabaiDaemon = capabilityByKey["yabai-daemon"], yabaiDaemon.status != .available {
             return "Start yabai"
         }
@@ -172,23 +169,20 @@ extension AppModel {
         if snapshot.missionControlChecks.contains(where: { $0.status == .warning }) {
             return "Mission Control settings"
         }
-        if let skhdBinary = capabilityByKey["skhd-binary"], skhdBinary.status == .blocked {
-            return "Install skhd (optional)"
+        if shortcutListening.checkStatus.severityRank > SystemCheckStatus.notice.severityRank {
+            return "Check your shortcuts"
         }
         return nil
     }
 
-    func updateRuntimeDiagnosticsMode(for snapshot: LiveStateSnapshot?) {
+    func updateRuntimeDiagnosticsMode() {
         let mode = runtimeActivityMode
         let polling = currentPollingIntervalSeconds()
         let keepOnTop = currentKeepOnTopEnforcementIntervalSeconds()
-        let degradation = performanceDegradationMode
         mutateRuntimeDiagnostics {
             $0.runtimeActivityMode = mode.title
             $0.currentPollingIntervalSeconds = polling
             $0.currentKeepOnTopIntervalSeconds = keepOnTop
-            $0.performanceMode = degradation.title
-            $0.performanceModeDetail = degradation.detail ?? ""
         }
     }
 
@@ -215,7 +209,7 @@ extension AppModel {
 
     var hasActiveKeepOnTopWindows: Bool {
         guard keepOnTopEnforcementEnabled else { return false }
-        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .yabai, !snapshot.degraded else { return false }
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.source == .live, !snapshot.degraded else { return false }
         let activeSpace = activeSpaceIndex(in: snapshot)
         return snapshot.windows.contains { window in
             guard !window.isHidden && !window.isMinimized && window.isVisible else { return false }

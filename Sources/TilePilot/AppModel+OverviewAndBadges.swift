@@ -16,7 +16,7 @@ extension AppModel {
     }
 
     var focusedWindowState: WindowState? {
-        liveStateSnapshot?.windows.first(where: \.focused)
+        currentSnapshotForRuntimeConsumers?.windows.first(where: \.focused)
     }
 
     var focusedAppName: String? {
@@ -204,7 +204,7 @@ extension AppModel {
             return
         }
         // Outlines would follow windows Show Desktop pushes off a display and show up on its neighbour.
-        guard snapshot.source == .yabai, !snapshot.degraded, !snapshot.windowServerLooksTransformed else {
+        guard snapshot.source == .live, !snapshot.degraded, !snapshot.windowServerLooksTransformed else {
             lastWindowBadgeRefreshSignature = nil
             applyWindowBadgeState([], hoveredWindowID: nil, forcePublish: forceRepair)
             return
@@ -332,22 +332,6 @@ extension AppModel {
         return capabilityByKey["yabai-binary"] == .available && !yabaiConfigHasManagedSection
     }
 
-    private func convertTopOriginRectToAppKit(_ rect: CGRect, screens: [NSScreen]) -> CGRect {
-        guard !screens.isEmpty else { return rect }
-        let referenceMaxY = screens.first(where: { screen in
-            abs(screen.frame.minX) < 0.5 && abs(screen.frame.minY) < 0.5
-        })?.frame.maxY
-            ?? NSScreen.main?.frame.maxY
-            ?? screens.map(\.frame.maxY).min()
-            ?? rect.maxY
-        return CGRect(
-            x: rect.origin.x,
-            y: referenceMaxY - rect.origin.y - rect.height,
-            width: rect.width,
-            height: rect.height
-        )
-    }
-
     func applyWindowBadgeState(_ badges: [WindowBadgeState], hoveredWindowID: Int?, forcePublish: Bool = false) {
         if forcePublish || windowBadges != badges {
             windowBadges = badges
@@ -423,7 +407,7 @@ extension AppModel {
     }
 
     func currentWindowBadgeRefreshSignature(contentSignature: String? = nil) -> String? {
-        guard let snapshot = currentSnapshotForRuntimeConsumers, snapshot.source == .yabai, !snapshot.degraded else {
+        guard let snapshot = currentSnapshotForRuntimeConsumers, snapshot.source == .live, !snapshot.degraded else {
             return nil
         }
         let baseSignature = contentSignature ?? liveStateContentSignature(for: snapshot)

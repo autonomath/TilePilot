@@ -39,31 +39,24 @@ struct NowDashboardView: View {
                         }
 
                         if let snapshot = model.liveStateSnapshot {
-                            if shouldShowStaleOverviewNotice(for: snapshot), let reason = snapshot.degradedReason {
-                                staleOverviewNotice(reason: reason)
+                            if !model.canControlWindows {
+                                accessibilityNotice
+                            } else if model.tilingIsNeeded, !snapshot.tilingIsLive {
+                                tilingNotice(snapshot.lastErrorMessage)
                             }
 
-                            if shouldShowPreciseOverview(for: snapshot) {
-                                desktopPreviewCard(snapshot, scrollProxy: scrollProxy)
-                                yabaiMapCard(snapshot)
-                            } else if snapshot.source == .yabai {
-                                if snapshot.degraded, let reason = snapshot.degradedReason {
-                                    degradedBanner(reason: reason)
-                                }
-                                desktopPreviewUnavailableCard(snapshot)
-                                fallbackMapCard(snapshot)
+                            if snapshot.source == .live {
+                                desktopPreviewCard(scrollProxy: scrollProxy)
+                                windowMapCard
                             } else {
-                                if snapshot.degraded, let reason = snapshot.degradedReason {
-                                    degradedBanner(reason: reason)
-                                }
-                                desktopPreviewUnavailableCard(snapshot)
+                                degradedBanner(reason: snapshot.degradedReason ?? "TilePilot can’t read your desktops right now.")
                                 fallbackMapCard(snapshot)
                             }
                         } else {
                             EmptyStateView(
                                 title: "Loading windows",
                                 systemImage: "rectangle.3.group",
-                                message: "Loading your windows and desktops. If `yabai` is unavailable, the app falls back to a simpler display view."
+                                message: "Loading your windows and desktops."
                             )
                         }
                     }
@@ -117,54 +110,7 @@ struct NowDashboardView: View {
         }
     }
 
-    private func desktopPreviewUnavailableCard(_ snapshot: LiveStateSnapshot) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Desktop mini-map unavailable in fallback/degraded mode.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                if snapshot.degraded {
-                    Text("Run Guided Setup for a step-by-step fix.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    HStack(spacing: 8) {
-                        liveStateActionButton(.init(label: "Run Guided Setup", prominent: true, handler: {
-                            presentOverviewRecoveryGuide(for: snapshot.degradedReason)
-                        }))
-
-                        if needsAccessibilityRecoveryHint(for: snapshot.degradedReason) {
-                            liveStateActionButton(.init(label: "Open Accessibility Settings", prominent: false, handler: {
-                                model.openAccessibilitySettings()
-                            }))
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } label: {
-            Label("Desktop Mini-map", systemImage: "square.grid.3x3")
-        }
-    }
-
-    private var hasCachedPreciseOverview: Bool {
-        !model.overviewDisplayPreviews.isEmpty || !model.overviewDisplaySections.isEmpty
-    }
-
-    private func shouldShowPreciseOverview(for snapshot: LiveStateSnapshot) -> Bool {
-        if snapshot.source == .yabai && !snapshot.degraded {
-            return true
-        }
-        return snapshot.source == .yabai && snapshot.degraded && hasCachedPreciseOverview
-    }
-
-    private func shouldShowStaleOverviewNotice(for snapshot: LiveStateSnapshot) -> Bool {
-        snapshot.degraded && snapshot.source == .yabai && hasCachedPreciseOverview
-    }
-
-    private func desktopPreviewCard(_ snapshot: LiveStateSnapshot, scrollProxy: ScrollViewProxy) -> some View {
+    private func desktopPreviewCard(scrollProxy: ScrollViewProxy) -> some View {
         let previews = model.overviewDisplayPreviews
         let maxDisplayArea = previews
             .map { max($0.frameW, 1) * max($0.frameH, 1) }
@@ -258,58 +204,47 @@ struct NowDashboardView: View {
     }
 
     private func degradedBanner(reason: String) -> some View {
-        GroupBox {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Degraded Mode")
-                        .font(.headline)
-                    Text(reason)
-                        .font(.subheadline)
-                    Text("Workspace-precise mapping may be inaccurate. Showing monitor-level fallback counts when needed.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if let liveStateHelp = liveStateHelp(for: reason) {
-                        Text(liveStateHelp.message)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        HStack(spacing: 8) {
-                            ForEach(liveStateHelp.actions, id: \.label) { action in
-                                liveStateActionButton(action)
-                            }
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } label: {
-            Label("Degraded", systemImage: "minus.circle")
+        notice(title: "Limited View", detail: "\(reason) Until then, only the number of windows on each display is known.") {
+            Button("Recheck") { Task { await model.refreshLiveState() } }
         }
     }
 
-    private func staleOverviewNotice(reason: String) -> some View {
+    private var accessibilityNotice: some View {
+        notice(
+            title: "TilePilot Can’t Move Windows Yet",
+            detail: "Turn on TilePilot in System Settings > Privacy & Security > Accessibility."
+        ) {
+            Button("Allow Accessibility") { model.presentSetupGuide(source: .manual, startingAt: .accessibility) }
+        }
+    }
+
+    private func tilingNotice(_ reason: String?) -> some View {
+        let isStarting = RunningYabai.processExists
+        return notice(
+            title: isStarting ? "Tiling Is Starting" : "Tiling Isn’t Working",
+            detail: isStarting
+                ? "yabai looks at every open window first. With many apps open, this can take ten seconds."
+                : reason ?? "A desktop is set to tile, but yabai isn’t running."
+        ) {
+            if !isStarting { Button("Start yabai") { model.startYabaiBestEffort() } }
+        }
+    }
+
+    private func notice(title: String, detail: String, @ViewBuilder action: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "clock.badge.exclamationmark")
+            Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-                .font(.caption)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Live data may be temporarily out of date.")
-                    .font(.caption.weight(.semibold))
-                Text(reason)
-                    .font(.caption)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.headline)
+                Text(detail)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                if let liveStateHelp = liveStateHelp(for: reason) {
-                    HStack(spacing: 8) {
-                        ForEach(liveStateHelp.actions, id: \.label) { action in
-                            liveStateActionButton(action)
-                        }
-                    }
-                }
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
+            action()
+                .controlSize(.small)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
@@ -321,22 +256,17 @@ struct NowDashboardView: View {
         )
     }
 
-    private func yabaiMapCard(_ snapshot: LiveStateSnapshot) -> some View {
-        let runtimeEnabled = model.canRunYabaiRuntimeCommands
-        let runtimeDisabledReason = model.yabaiRuntimeControlDisabledReason ?? "Unavailable"
+    private var windowMapCard: some View {
+        let runtimeEnabled = model.canControlWindows
+        let runtimeDisabledReason = model.windowControlDisabledReason ?? "Unavailable"
         let sections = model.overviewDisplaySections
 
         return GroupBox {
             VStack(alignment: .leading, spacing: 12) {
                 if sections.isEmpty {
-                    Text("No displays returned by yabai.")
+                    Text("No displays found.")
                         .foregroundStyle(.secondary)
                 } else {
-                    if !runtimeEnabled {
-                        Text("Window controls unavailable: \(runtimeDisabledReason)")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    }
                     ForEach(sections) { displaySection in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
@@ -422,15 +352,6 @@ struct NowDashboardView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                }
-                Text("Desktop/window mapping is hidden in fallback mode to avoid misleading precision.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                if snapshot.degraded {
-                    liveStateActionButton(.init(label: "Run Guided Setup", prominent: true, handler: {
-                        presentOverviewRecoveryGuide(for: snapshot.degradedReason)
-                    }))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -581,101 +502,6 @@ struct NowDashboardView: View {
             .background(color.opacity(0.12), in: Capsule())
     }
 
-    private struct InlineAction {
-        let label: String
-        let prominent: Bool
-        let handler: () -> Void
-    }
-
-    private struct LiveStateHelp {
-        let message: String
-        let actions: [InlineAction]
-    }
-
-    private func liveStateHelp(for message: String) -> LiveStateHelp? {
-        let normalized = message.lowercased()
-
-        if normalized.contains("not installed yet") || normalized.contains("no such file or directory") {
-            return LiveStateHelp(
-                message: "TilePilot cannot show the full desktop map until its local yabai/skhd components are ready. Guided Setup will prepare them automatically.",
-                actions: [
-                    .init(label: "Run Guided Setup", prominent: true, handler: { model.presentSetupGuide() }),
-                    .init(label: "Recheck", prominent: false, handler: { Task { await model.refreshLiveState() } }),
-                ]
-            )
-        }
-
-        if normalized.contains("not running")
-            || normalized.contains("message socket")
-            || normalized.contains("could not connect")
-            || normalized.contains("failed to connect to socket")
-            || normalized.contains("socket is unavailable")
-            || normalized.contains("socket unavailable") {
-            return LiveStateHelp(
-                message: "TilePilot cannot talk to yabai yet. Start window control from Guided Setup, approve any yabai/skhd Accessibility prompt macOS shows, then start it again.",
-                actions: [
-                    .init(label: "Run Guided Setup", prominent: true, handler: {
-                        presentOverviewRecoveryGuide(for: message)
-                    }),
-                    .init(label: "Open Accessibility Settings", prominent: false, handler: {
-                        model.openAccessibilitySettings()
-                    }),
-                    .init(label: model.primarySetupAction == .reviewAccessibility ? model.primarySetupActionLabel : "Start Window Control", prominent: false, handler: {
-                        if model.primarySetupAction == .startHelperServices || model.primarySetupAction == .reviewAccessibility {
-                            model.performPrimarySetupAction()
-                        } else {
-                            model.startWindowControlBestEffort()
-                        }
-                    }),
-                    .init(label: "Recheck", prominent: false, handler: { Task { await model.refreshLiveState() } }),
-                ]
-            )
-        }
-
-        if normalized.contains("permission") && normalized.contains("denied") {
-            return LiveStateHelp(
-                message: "macOS denied a yabai/skhd permission TilePilot needs for window control. Open Guided Setup and approve the exact Accessibility entry macOS names.",
-                actions: [
-                    .init(label: "Run Guided Setup", prominent: true, handler: {
-                        presentOverviewRecoveryGuide(for: message)
-                    }),
-                    .init(label: "Open Accessibility Settings", prominent: false, handler: {
-                        model.openAccessibilitySettings()
-                    }),
-                    .init(label: "Recheck", prominent: false, handler: { Task { await model.refreshLiveState() } }),
-                ]
-            )
-        }
-
-        return nil
-    }
-
-    private func needsAccessibilityRecoveryHint(for message: String?) -> Bool {
-        guard let message else { return false }
-        let normalized = message.lowercased()
-        return normalized.contains("socket")
-            || normalized.contains("could not connect")
-            || normalized.contains("failed to connect")
-            || normalized.contains("permission")
-    }
-
-    private func presentOverviewRecoveryGuide(for degradedReason: String?) {
-        if needsAccessibilityRecoveryHint(for: degradedReason) {
-            if model.hasIncompleteEssentialSetupGuideSteps {
-                model.presentSetupGuide(source: .manual, startingAt: .accessibility)
-            } else {
-                model.presentSetupGuide(source: .manual, startingAt: .accessibility)
-            }
-            return
-        }
-
-        if model.hasIncompleteEssentialSetupGuideSteps {
-            model.presentSetupGuide(source: .manual, startingAt: .accessibility)
-        } else {
-            model.presentSetupGuide()
-        }
-    }
-
     private func previewDesktopCardMinimumWidth(for display: OverviewDisplayPreview, maxDisplayArea: Double) -> CGFloat {
         guard maxDisplayArea > 1 else { return 300 }
         let area = max(display.frameW, 1) * max(display.frameH, 1)
@@ -684,20 +510,5 @@ struct NowDashboardView: View {
         let minWidth: Double = 240
         let maxWidth: Double = 340
         return CGFloat(minWidth + (maxWidth - minWidth) * scale)
-    }
-
-    @ViewBuilder
-    private func liveStateActionButton(_ action: InlineAction) -> some View {
-        if action.prominent {
-            Button(action.label, action: action.handler)
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-        } else {
-            Button(action.label, action: action.handler)
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-        }
     }
 }

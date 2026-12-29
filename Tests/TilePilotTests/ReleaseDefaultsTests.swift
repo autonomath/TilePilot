@@ -3,8 +3,8 @@ import XCTest
 @testable import TilePilot
 
 final class ReleaseDefaultsTests: XCTestCase {
-    func testManagedSkhdDefaultsSeedShortcutFamilies() {
-        let body = ReleaseDefaultsService().currentProfile().configState.managedSkhdSectionBody
+    func testManagedDefaultsSeedShortcutFamilies() {
+        let body = ReleaseDefaultsService().currentProfile().configState.managedShortcuts
 
         XCTAssertTrue(body.contains("alt - 1 : /usr/bin/open -g \"tilepilot://desktop/1\""))
         XCTAssertTrue(body.contains("alt - 9 : /usr/bin/open -g \"tilepilot://desktop/9\""))
@@ -18,7 +18,7 @@ final class ReleaseDefaultsTests: XCTestCase {
     }
 
     func testDefaultsBindEachKeyOnce() {
-        let body = ReleaseDefaultsService().currentProfile().configState.managedSkhdSectionBody
+        let body = ReleaseDefaultsService().currentProfile().configState.managedShortcuts
         let combos = body.split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasPrefix("#") }
@@ -28,7 +28,7 @@ final class ReleaseDefaultsTests: XCTestCase {
 
     @MainActor
     func testEveryMarkedDefaultIsAKnownFeature() {
-        let body = ReleaseDefaultsService().currentProfile().configState.managedSkhdSectionBody
+        let body = ReleaseDefaultsService().currentProfile().configState.managedShortcuts
         let known = Set(AppModel().featureDefinitions.map(\.id.rawValue))
         let lines = body.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         let prefix = ShortcutEntry.managedFeatureMarkerPrefix
@@ -39,15 +39,8 @@ final class ReleaseDefaultsTests: XCTestCase {
         }
     }
 
-    func testConfigServiceUsesReleaseShortcutDefaults() {
-        XCTAssertEqual(
-            ConfigService().defaultManagedSectionBody(),
-            ReleaseDefaultsService().currentProfile().configState.managedSkhdSectionBody
-        )
-    }
-
-    func testDefaultsUseAKeySkhdCanParse() {
-        let body = ReleaseDefaultsService().currentProfile().configState.managedSkhdSectionBody
+    func testDefaultsUseAKeySkhdrcCanName() {
+        let body = ReleaseDefaultsService().currentProfile().configState.managedShortcuts
         XCTAssertTrue(body.contains("shift + alt - space : yabai -m window --toggle float"))
         XCTAssertEqual(ConfigService.repairedManagedSectionBody(body), body)
     }
@@ -69,6 +62,23 @@ final class ReleaseDefaultsTests: XCTestCase {
 
     func testReleaseDefaultsResetClearsWorkAreas() {
         XCTAssertEqual(ReleaseDefaultsService().currentProfile().userState.workAreas, [])
+    }
+
+    func testFirstInstallAndResetProfileHasNoGaps() throws {
+        let profile = ReleaseDefaultsService().currentProfile()
+        let restored = try JSONDecoder().decode(ReleaseDefaultsProfile.self, from: JSONEncoder().encode(profile))
+        XCTAssertEqual(restored.configState.windowBehaviorPolicy.windowGap, 0)
+        XCTAssertEqual(restored.configState.windowBehaviorPolicy.outerPadding, 0)
+        XCTAssertEqual(restored.userState.floatingGridGap, 0)
+        XCTAssertEqual(restored.userState.windowLayoutTemplates, profile.userState.windowLayoutTemplates)
+    }
+
+    func testOlderProfileKeepsOriginalFloatingGridGap() throws {
+        let encoded = try JSONEncoder().encode(ReleaseDefaultsService().currentProfile().userState)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "floatingGridGap")
+        let legacy = try JSONSerialization.data(withJSONObject: object)
+        XCTAssertEqual(try JSONDecoder().decode(ReleaseDefaultsUserState.self, from: legacy).floatingGridGap, 5)
     }
 
     func testReleaseDefaultsUseHoldToMoveInsteadOfYabaiClickDrag() {

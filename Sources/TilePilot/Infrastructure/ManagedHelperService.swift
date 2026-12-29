@@ -50,13 +50,13 @@ final class ManagedHelperService: @unchecked Sendable {
     }
 
     func hasManagedHelperInstall() -> Bool {
-        if let state = loadInstallState(), !state.helpers.isEmpty {
+        if let state = loadInstallState(), state.helpers.contains(where: { ManagedHelperKind.services.contains($0.helper) }) {
             return true
         }
-        return ManagedHelperKind.allCases.contains { FileManager.default.isExecutableFile(atPath: managedHelperURL(for: $0).path) }
+        return ManagedHelperKind.services.contains { FileManager.default.isExecutableFile(atPath: managedHelperURL(for: $0).path) }
     }
 
-    func resolvedHelperURL(for helper: ManagedHelperKind, bundle: Bundle = .main) -> URL? {
+    func resolvedHelperURL(for helper: ManagedHelperKind) -> URL? {
         let managedURL = managedHelperURL(for: helper)
         if FileManager.default.isExecutableFile(atPath: managedURL.path) {
             return managedURL
@@ -71,12 +71,17 @@ final class ManagedHelperService: @unchecked Sendable {
         return ShellCommand("/usr/bin/env", [helper.executableName] + arguments, timeout: timeout)
     }
 
-    func environmentWithManagedHelpers(base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+    func environmentWithManagedHelpers(
+        base: [String: String] = ProcessInfo.processInfo.environment,
+        for helper: ManagedHelperKind? = nil
+    ) -> [String: String] {
         var env = base
         let systemPreferred = "/opt/homebrew/bin:/usr/local/bin:/opt/homebrew/sbin:/usr/local/sbin"
         let existingPath = base["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
-        let managedBin = managedBinDirectory().path
-        let pathParts = ([managedBin, systemPreferred] + existingPath.split(separator: ":").map(String.init))
+        // The folder with TilePilot's own "yabai" command comes first, so commands reach it before yabai.
+        // What yabai runs itself, like yabairc, goes straight to yabai.
+        let pathParts = (helper == .yabai ? [] : [commandsDirectory().path]) + [managedBinDirectory().path, systemPreferred]
+            + existingPath.split(separator: ":").map(String.init)
         env["PATH"] = uniquePathComponents(from: pathParts).joined(separator: ":")
         return env
     }
@@ -89,7 +94,12 @@ final class ManagedHelperService: @unchecked Sendable {
         return try? decoder.decode(ManagedHelperInstallState.self, from: data)
     }
 
-    func installBundledHelpers(bundle: Bundle = .main, startServicesAfterInstall: Bool? = nil) async -> ManagedHelperOperationResult {
+    /// Installs TilePilot's copies of the helpers launchd runs, and starts only those in use.
+    func installBundledHelpers(
+        bundle: Bundle = .main,
+        startServicesAfterInstall: Bool? = nil,
+        helpersInUse: [ManagedHelperKind]
+    ) async -> ManagedHelperOperationResult {
         guard let manifest = bundledManifest(bundle: bundle) else {
             return ManagedHelperOperationResult(
                 installState: loadInstallState(),
@@ -103,7 +113,7 @@ final class ManagedHelperService: @unchecked Sendable {
             try ensureManagedDirectories()
             let previousState = loadInstallState()
             var installed: [ManagedInstalledHelper] = []
-            for definition in manifest.helpers {
+            for definition in manifest.helpers where ManagedHelperKind.services.contains(definition.helper) {
                 guard let bundledURL = bundledHelperURL(for: definition.helper, bundle: bundle) else {
                     return ManagedHelperOperationResult(
                         installState: loadInstallState(),
@@ -134,7 +144,7 @@ final class ManagedHelperService: @unchecked Sendable {
             let launchAgentsInstalled: Bool
             let servicesBootstrapped: Bool
             if shouldStartServices {
-                let activation = try await installOrUpdateLaunchAgents()
+                let activation = try await installOrUpdateLaunchAgents(for: helpersInUse)
                 launchAgentLogs = activation.commandLogs
                 launchAgentsInstalled = true
                 servicesBootstrapped = activation.servicesBootstrapped
@@ -154,8 +164,8 @@ final class ManagedHelperService: @unchecked Sendable {
                 installState: installState,
                 commandLogs: launchAgentLogs,
                 successMessage: installState.servicesBootstrapped
-                    ? "Installed and started TilePilot window-control components."
-                    : "Installed TilePilot's local copies of yabai and skhd. Start window control when you are ready.",
+                    ? "Installed and started TilePilot's components."
+                    : "Installed TilePilot's copy of yabai. It runs only while a desktop is tiled.",
                 errorMessage: nil
             )
         } catch {
@@ -163,7 +173,7 @@ final class ManagedHelperService: @unchecked Sendable {
                 installState: loadInstallState(),
                 commandLogs: [],
                 successMessage: nil,
-                errorMessage: "TilePilot could not install its local yabai/skhd copies: \(error.localizedDescription)"
+                errorMessage: "TilePilot could not install its copy of yabai: \(error.localizedDescription)"
             )
         }
     }
@@ -173,45 +183,60 @@ final class ManagedHelperService: @unchecked Sendable {
 
         var installs: [ExistingHelperInstall] = []
         for helper in ManagedHelperKind.allCases {
-            let binaryURL = externalHelperURL(for: helper)
-            let processResult = await runner.run(.init("/usr/bin/pgrep", ["-x", helper.executableName], timeout: 1.0))
-            let running = processResult.isSuccess
-            let homebrewAgent = homebrewLaunchAgentURL(for: helper)
-            let externalAgents = externalLaunchAgentURLs(for: helper)
-            let source: ExistingHelperInstallSource
-            if homebrewAgent != nil || isHomebrewPath(binaryURL?.path) {
-                source = .homebrew
-            } else if !externalAgents.isEmpty {
-                source = .launchAgent
-            } else {
-                source = .binaryOnly
-            }
-
-            guard binaryURL != nil || running || homebrewAgent != nil || !externalAgents.isEmpty else { continue }
-
-            installs.append(
-                ExistingHelperInstall(
-                    helper: helper,
-                    binaryPath: binaryURL?.path,
-                    runningExternally: running,
-                    source: source,
-                    launchAgentPaths: externalAgents.map(\.path)
-                )
-            )
+            if let install = await externalInstall(of: helper) { installs.append(install) }
         }
 
         return installs
     }
 
-    func installBundledHelpersReplacingExternalServices(bundle: Bundle = .main) async -> ManagedHelperOperationResult {
+    private func externalInstall(of helper: ManagedHelperKind) async -> ExistingHelperInstall? {
+        let binaryURL = externalHelperURL(for: helper)
+        let processResult = await runner.run(.init("/usr/bin/pgrep", ["-x", helper.executableName], timeout: 1.0))
+        let running = processResult.isSuccess
+        let homebrewAgent = homebrewLaunchAgentURL(for: helper)
+        let externalAgents = externalLaunchAgentURLs(for: helper)
+        let source: ExistingHelperInstallSource
+        if homebrewAgent != nil || isHomebrewPath(binaryURL?.path) {
+            source = .homebrew
+        } else if !externalAgents.isEmpty {
+            source = .launchAgent
+        } else {
+            source = .binaryOnly
+        }
+
+        guard binaryURL != nil || running || homebrewAgent != nil || !externalAgents.isEmpty else { return nil }
+
+        return ExistingHelperInstall(
+            helper: helper,
+            binaryPath: binaryURL?.path,
+            runningExternally: running,
+            source: source,
+            launchAgentPaths: externalAgents.map(\.path)
+        )
+    }
+
+    /// Stops one helper the user ran, and keeps it from starting at the next login.
+    func stopExternalHelper(_ helper: ManagedHelperKind) async -> [CommandLogEntry] {
+        guard let install = await externalInstall(of: helper) else { return [] }
+        return await stopExternalHelperServices([install]).logs
+    }
+
+    func installBundledHelpersReplacingExternalServices(
+        bundle: Bundle = .main,
+        helpersInUse: [ManagedHelperKind]
+    ) async -> ManagedHelperOperationResult {
         let existingInstalls = await detectExistingExternalHelpers()
         let stopped = await stopExternalHelperServices(existingInstalls)
-        let installResult = await installBundledHelpers(bundle: bundle, startServicesAfterInstall: true)
+        let installResult = await installBundledHelpers(
+            bundle: bundle,
+            startServicesAfterInstall: true,
+            helpersInUse: helpersInUse
+        )
         let successMessage: String?
         if installResult.errorMessage == nil, stopped.movedLaunchAgents > 0 {
-            successMessage = "Stopped the existing yabai/skhd, moved their launch files to TilePilot's Backups folder, and installed TilePilot's copies."
+            successMessage = "Stopped the tools you used before, moved the files that started them at login to TilePilot's Backups folder, and installed TilePilot's copy of yabai."
         } else if installResult.errorMessage == nil, !existingInstalls.isEmpty {
-            successMessage = "Stopped external yabai/skhd services and installed TilePilot-managed components."
+            successMessage = "Stopped the tools you used before and installed TilePilot's copy of yabai."
         } else {
             successMessage = installResult.successMessage
         }
@@ -224,10 +249,11 @@ final class ManagedHelperService: @unchecked Sendable {
         )
     }
 
-    func startManagedServices() async -> ManagedHelperOperationResult {
+    func startManagedServices(_ helpers: [ManagedHelperKind]) async -> ManagedHelperOperationResult {
+        let names = helpers.map(\.displayName).joined(separator: " and ")
         do {
             try ensureManagedDirectories()
-            let activation = try await installOrUpdateLaunchAgents()
+            let activation = try await installOrUpdateLaunchAgents(for: helpers)
             let previous = loadInstallState()
             let installState = ManagedHelperInstallState(
                 updatedAt: Date(),
@@ -239,17 +265,92 @@ final class ManagedHelperService: @unchecked Sendable {
             return ManagedHelperOperationResult(
                 installState: installState,
                 commandLogs: activation.commandLogs,
-                successMessage: installState.servicesBootstrapped ? "Started TilePilot window-control services." : nil,
-                errorMessage: installState.servicesBootstrapped ? nil : "TilePilot could not start yabai/skhd. macOS may require Accessibility approval for the helper named in the system prompt; approve that entry, then try again."
+                successMessage: installState.servicesBootstrapped ? "Started \(names)." : nil,
+                errorMessage: installState.servicesBootstrapped ? nil : "TilePilot could not start \(names). macOS may require Accessibility approval for the helper named in the system prompt; approve that entry, then try again."
             )
         } catch {
             return ManagedHelperOperationResult(
                 installState: loadInstallState(),
                 commandLogs: [],
                 successMessage: nil,
-                errorMessage: "TilePilot could not start window-control services: \(error.localizedDescription)"
+                errorMessage: "TilePilot could not start \(names): \(error.localizedDescription)"
             )
         }
+    }
+
+    /// Stops a managed helper and keeps it from starting at the next login.
+    func stopManagedService(_ helper: ManagedHelperKind) async -> [CommandLogEntry] {
+        let result = await runner.run(
+            .init("/bin/launchctl", ["bootout", "\(launchctlDomain())/\(helper.launchAgentLabel)"], timeout: 3.0)
+        )
+        try? FileManager.default.removeItem(at: launchAgentURL(for: helper))
+        return [makeLog(from: result)]
+    }
+
+    func hasLaunchAgent(for helper: ManagedHelperKind) -> Bool {
+        FileManager.default.fileExists(atPath: launchAgentURL(for: helper).path)
+    }
+
+    // MARK: - Commands for shortcuts and scripts
+
+    /// Puts TilePilot's own commands first on the path of shortcuts.
+    func installCommands(bundle: Bundle = .main) {
+        installYabaiCommand()
+        // A shortcut can press other keys with "skhd -k", which skhd.zig does as well.
+        guard let program = bundledHelperURL(for: .shortcutListener, bundle: bundle) else { return }
+        let link = commandsDirectory().appendingPathComponent(program.lastPathComponent)
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == program.path { return }
+        try? FileManager.default.removeItem(at: link)
+        try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: program)
+    }
+
+    /// This "yabai" passes everything to yabai while yabai runs, and hands commands and queries to
+    /// TilePilot while it doesn't, so shortcuts and scripts written for yabai keep working either way.
+    private func installYabaiCommand() {
+        let url = commandsDirectory().appendingPathComponent("yabai")
+        let script = YabaiCommandScript.text(
+            managedPath: managedHelperURL(for: .yabai).path,
+            socketPath: commandSocketURL.path
+        )
+        if (try? String(contentsOf: url, encoding: .utf8)) == script { return }
+        do {
+            try FileManager.default.createDirectory(at: commandsDirectory(), withIntermediateDirectories: true)
+            try script.write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    var commandSocketURL: URL { commandsDirectory().appendingPathComponent("tilepilot.socket") }
+
+    // MARK: - Shortcuts
+
+    var shortcutHelperConfigURL: URL { managedStateDirectory().appendingPathComponent("skhdrc") }
+    var shortcutLogURL: URL { managedLogsDirectory().appendingPathComponent("shortcuts.log") }
+
+    /// Whether the program TilePilot 0.4 kept running for shortcuts is still here.
+    var hasOldShortcutHelper: Bool {
+        hasLaunchAgent(for: .shortcutListener) || FileManager.default.fileExists(atPath: managedHelperURL(for: .shortcutListener).path)
+    }
+
+    /// Stops that program and removes it with its logs.
+    func removeOldShortcutHelper() async -> [CommandLogEntry] {
+        let program = managedHelperURL(for: .shortcutListener)
+        var logs = await stopManagedService(.shortcutListener)
+        logs.append(makeLog(from: await runner.run(.init("/usr/bin/pkill", ["-f", program.path], timeout: 2.0))))
+        for url in [program, helperOutputLogURL(for: .shortcutListener), helperErrorLogURL(for: .shortcutListener)] {
+            try? FileManager.default.removeItem(at: url)
+        }
+        if let state = loadInstallState() {
+            try? writeInstallState(ManagedHelperInstallState(
+                updatedAt: Date(),
+                helpers: state.helpers.filter { ManagedHelperKind.services.contains($0.helper) },
+                launchAgentsInstalled: state.launchAgentsInstalled,
+                servicesBootstrapped: state.servicesBootstrapped
+            ))
+        }
+        return logs
     }
 
     /// The setup item for a helper binary, plus which copy runs and how it compares with the bundled one.
@@ -259,7 +360,7 @@ final class ManagedHelperService: @unchecked Sendable {
             let version = cleanedLine(from: result.stdout) ?? "Detected"
             let source = sourceLabel(for: helper)
             let item = SetupCheckItem(id: "\(helper.rawValue)-binary", title: helper.displayName, state: .installed, detail: "\(version) (\(source))")
-            let usage = resolvedHelperURL(for: helper, bundle: bundle).map { url in
+            let usage = resolvedHelperURL(for: helper).map { url in
                 HelperBinaryUsage(
                     helper: helper,
                     path: url.path,
@@ -292,7 +393,7 @@ final class ManagedHelperService: @unchecked Sendable {
                 id: "helper-service-\(helper.rawValue)",
                 title: "\(helper.displayName) service",
                 state: .warning,
-                detail: "Installed by TilePilot but not started yet. Start window control when you are ready for any macOS permission prompt."
+                detail: "Installed by TilePilot but not started yet. Start it when you are ready for any macOS permission prompt."
             )
         }
         return SetupCheckItem(id: "helper-service-\(helper.rawValue)", title: "\(helper.displayName) service", state: .missing, detail: "Not running yet.")
@@ -307,7 +408,7 @@ final class ManagedHelperService: @unchecked Sendable {
     /// what a helper wrote after this point.
     func helperErrorLogMarks() -> [ManagedHelperKind: UInt64] {
         var marks: [ManagedHelperKind: UInt64] = [:]
-        for helper in ManagedHelperKind.allCases {
+        for helper in ManagedHelperKind.services {
             let attributes = try? FileManager.default.attributesOfItem(atPath: helperErrorLogURL(for: helper).path)
             marks[helper] = (attributes?[.size] as? NSNumber)?.uint64Value ?? 0
         }
@@ -338,7 +439,7 @@ final class ManagedHelperService: @unchecked Sendable {
         let state = currentState ?? loadInstallState()
         guard let state, !state.helpers.isEmpty else { return false }
 
-        for definition in manifest.helpers {
+        for definition in manifest.helpers where ManagedHelperKind.services.contains(definition.helper) {
             guard let installed = state.helpers.first(where: { $0.helper == definition.helper }) else {
                 return true
             }
@@ -355,7 +456,7 @@ final class ManagedHelperService: @unchecked Sendable {
     }
 
     func managedLaunchAgentsRequirePromptLoopRepair() -> Bool {
-        ManagedHelperKind.allCases.contains { helper in
+        ManagedHelperKind.services.contains { helper in
             let url = launchAgentURL(for: helper)
             guard let data = try? Data(contentsOf: url) else { return false }
             return ManagedHelperLaunchPolicy.requiresPromptLoopRepair(plistData: data)
@@ -372,14 +473,14 @@ final class ManagedHelperService: @unchecked Sendable {
 
     /// Starts the managed helpers that aren't running and leaves running ones alone, so a check
     /// that wrongly reads a running helper as stopped costs nothing. Only when launchd doesn't
-    /// know a helper's LaunchAgent does it fall back to loading both.
-    func startStoppedManagedServices() async -> ManagedHelperOperationResult {
+    /// know a helper's LaunchAgent does it fall back to loading them all.
+    func startStoppedManagedServices(_ helpers: [ManagedHelperKind]) async -> ManagedHelperOperationResult {
         var logs: [CommandLogEntry] = []
-        for helper in ManagedHelperKind.allCases {
+        for helper in helpers {
             let result = await startManagedServiceIfStopped(helper)
             logs.append(makeLog(from: result))
             guard result.isSuccess else {
-                let fullStart = await startManagedServices()
+                let fullStart = await startManagedServices(helpers)
                 return ManagedHelperOperationResult(
                     installState: fullStart.installState,
                     commandLogs: logs + fullStart.commandLogs,
@@ -391,21 +492,24 @@ final class ManagedHelperService: @unchecked Sendable {
         return ManagedHelperOperationResult(
             installState: loadInstallState(),
             commandLogs: logs,
-            successMessage: "Started TilePilot window-control services.",
+            successMessage: "Started \(helpers.map(\.displayName).joined(separator: " and ")).",
             errorMessage: nil
         )
     }
 
-    func repairPromptLoopingLaunchAgentsIfNeeded(allowServiceStart: Bool) async -> ManagedHelperOperationResult? {
+    func repairPromptLoopingLaunchAgentsIfNeeded(
+        allowServiceStart: Bool,
+        helpersInUse: [ManagedHelperKind]
+    ) async -> ManagedHelperOperationResult? {
         guard managedLaunchAgentsRequirePromptLoopRepair() else { return nil }
 
         if allowServiceStart {
-            let result = await startManagedServices()
+            let result = await startManagedServices(helpersInUse)
             return ManagedHelperOperationResult(
                 installState: result.installState,
                 commandLogs: result.commandLogs,
                 successMessage: result.errorMessage == nil
-                    ? "Updated window-control startup to prevent repeated permission prompts."
+                    ? "Updated helper startup to prevent repeated permission prompts."
                     : nil,
                 errorMessage: result.errorMessage
             )
@@ -437,7 +541,7 @@ final class ManagedHelperService: @unchecked Sendable {
             return ManagedHelperOperationResult(
                 installState: installState,
                 commandLogs: logs,
-                successMessage: "Stopped an old helper restart loop. Start Window Control when you are ready.",
+                successMessage: "Stopped an old helper restart loop.",
                 errorMessage: nil
             )
         } catch {
@@ -486,12 +590,20 @@ final class ManagedHelperService: @unchecked Sendable {
         managedSupportDirectory().appendingPathComponent("bin", isDirectory: true)
     }
 
+    private func commandsDirectory() -> URL {
+        managedSupportDirectory().appendingPathComponent("commands", isDirectory: true)
+    }
+
     private func managedStateDirectory() -> URL {
         managedSupportDirectory().appendingPathComponent("Helpers", isDirectory: true)
     }
 
     private func managedLogsDirectory() -> URL {
         managedSupportDirectory().appendingPathComponent("Logs", isDirectory: true)
+    }
+
+    private func helperOutputLogURL(for helper: ManagedHelperKind) -> URL {
+        managedLogsDirectory().appendingPathComponent("\(helper.rawValue).stdout.log")
     }
 
     private func helperErrorLogURL(for helper: ManagedHelperKind) -> URL {
@@ -558,11 +670,14 @@ final class ManagedHelperService: @unchecked Sendable {
         try fm.moveItem(at: tempURL, to: destination)
     }
 
-    private func installOrUpdateLaunchAgents() async throws -> ManagedHelperLaunchAgentActivationResult {
-        try writeLaunchAgents()
+    private func installOrUpdateLaunchAgents(for helpers: [ManagedHelperKind]) async throws -> ManagedHelperLaunchAgentActivationResult {
+        installYabaiCommand()
+        for helper in helpers {
+            try launchAgentPlist(for: helper).write(to: launchAgentURL(for: helper), atomically: true, encoding: .utf8)
+        }
         var logs: [CommandLogEntry] = []
         var servicesBootstrapped = true
-        for helper in ManagedHelperKind.allCases {
+        for helper in helpers {
             let plistPath = launchAgentURL(for: helper).path
             let domain = launchctlDomain()
             let argumentSets = ManagedHelperLaunchPolicy.activationArguments(
@@ -585,28 +700,21 @@ final class ManagedHelperService: @unchecked Sendable {
         )
     }
 
-    private func writeLaunchAgents() throws {
-        for helper in ManagedHelperKind.allCases {
-            let plist = launchAgentPlist(for: helper)
-            try plist.write(to: launchAgentURL(for: helper), atomically: true, encoding: .utf8)
-        }
-    }
-
     private func shouldBootstrapManagedServicesAfterInstall(previousState: ManagedHelperInstallState?) -> Bool {
         if previousState?.launchAgentsInstalled == true {
             return true
         }
-        return ManagedHelperKind.allCases.contains { helper in
+        return ManagedHelperKind.services.contains { helper in
             FileManager.default.fileExists(atPath: launchAgentURL(for: helper).path)
         }
     }
 
     func launchAgentPlist(for helper: ManagedHelperKind) -> String {
         let executablePath = managedHelperURL(for: helper).path
-        let stdoutPath = managedLogsDirectory().appendingPathComponent("\(helper.rawValue).stdout.log").path
+        let stdoutPath = helperOutputLogURL(for: helper).path
         let stderrPath = helperErrorLogURL(for: helper).path
         let workingDirectory = FileManager.default.homeDirectoryForCurrentUser.path
-        let path = environmentWithManagedHelpers()["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        let path = environmentWithManagedHelpers(for: helper)["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
 
         return """
         <?xml version="1.0" encoding="UTF-8"?>
@@ -749,8 +857,4 @@ final class ManagedHelperService: @unchecked Sendable {
 
 func yabaiCommand(_ arguments: [String], timeout: TimeInterval = 2.0) -> ShellCommand {
     ManagedHelperService.shared.helperCommand(.yabai, arguments: arguments, timeout: timeout)
-}
-
-func skhdCommand(_ arguments: [String], timeout: TimeInterval = 2.0) -> ShellCommand {
-    ManagedHelperService.shared.helperCommand(.skhd, arguments: arguments, timeout: timeout)
 }

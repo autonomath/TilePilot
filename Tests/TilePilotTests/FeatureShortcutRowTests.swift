@@ -23,7 +23,7 @@ final class FeatureShortcutRowTests: XCTestCase {
 
     private func baseRow(_ entry: ShortcutEntry) -> UnifiedControlRow {
         UnifiedControlRow(id: "shortcut-\(entry.stableKey)", group: .tilingLayout, title: entry.combo, description: "",
-                          shortcutEntry: entry, actionID: nil, secondaryActionIDs: [], isExperimental: false,
+                          shortcutEntry: entry, actionID: nil, secondaryActionIDs: [],
                           disabledReason: nil, intentKey: entry.stableKey, featureID: nil)
     }
 }

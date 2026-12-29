@@ -12,6 +12,8 @@ struct ShortcutEntry: Identifiable, Codable, Sendable {
     let warning: String?
     /// Feature named by the marker on the line above; recording that feature rewrites this line.
     var managedFeatureID: String? = nil
+    /// The whole shortcut: several presses in a row, and the apps it works in.
+    var statement: ShortcutStatement? = nil
 
     var stableKey: String {
         "\(combo)\n\(command)"
@@ -21,15 +23,24 @@ struct ShortcutEntry: Identifiable, Codable, Sendable {
 enum DirectionalShortcutGroup: String, CaseIterable, Codable, Sendable {
     case focusWindow
     case moveWindow
-    case resizeWindow
     case swapWindow
+    case resizeWindow
 
     var title: String {
         switch self {
-        case .focusWindow: return "Focus Window (Direction Keys)"
-        case .moveWindow: return "Move Window in Layout (Direction Keys)"
-        case .resizeWindow: return "Resize Window (Direction Keys)"
-        case .swapWindow: return "Swap Window (Direction Keys)"
+        case .focusWindow: return "Focus"
+        case .moveWindow: return "Move"
+        case .swapWindow: return "Swap"
+        case .resizeWindow: return "Resize"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .focusWindow: return "Goes to the window in that direction."
+        case .moveWindow: return "Moves the window to another place in the tiled layout."
+        case .swapWindow: return "Trades places with the tiled window in that direction."
+        case .resizeWindow: return "Moves that edge of the window."
         }
     }
 
@@ -87,74 +98,62 @@ struct DirectionalShortcutBinding: Identifiable, Sendable {
     }
 }
 
+/// The categories in Actions & Shortcuts, in the order they appear.
 enum UnifiedControlGroup: String, CaseIterable, Codable, Sendable {
-    case desktops
+    case soloWindow
+    case tilingLayout
+    case focusedWindow
     case templates
     case workSets
-    case windowPlacement
-    case tilingLayout
-    case windowSize
-    case helpersScripts
-    case apps
-    case focus
-    case displays
-    case automation
-    case other
-    case experimental
+    case desktops
+    case keyboardTiling
+    case tilePilot
+    case custom
 
     var title: String {
         switch self {
-        case .desktops: return "Desktops"
+        case .soloWindow: return "Solo Window"
+        case .tilingLayout: return "Arrange Windows"
+        case .focusedWindow: return "Focused Window"
         case .templates: return "Templates"
         case .workSets: return "Work Sets"
-        case .windowPlacement: return "Window Placement"
-        case .tilingLayout: return "Tiling & Layout"
-        case .windowSize: return "Window Size"
-        case .helpersScripts: return "Helpers & Scripts"
-        case .apps: return "Apps"
-        case .focus: return "Focus"
-        case .displays: return "Displays"
-        case .automation: return "Automation"
-        case .other: return "Other"
-        case .experimental: return "Desktop Move (Experimental)"
+        case .desktops: return "Desktops & Displays"
+        case .keyboardTiling: return "Keyboard-Only Tiling"
+        case .tilePilot: return "TilePilot"
+        case .custom: return "Your Own Shortcuts"
+        }
+    }
+
+    /// What's inside, in a few words, so a closed category says whether to open it.
+    var summary: String {
+        switch self {
+        case .soloWindow: return "Center one window, cover the rest"
+        case .tilingLayout: return "Grids, tiles, and floating"
+        case .focusedWindow: return "Float, fill, or keep on top"
+        case .templates: return "Your saved floating layouts"
+        case .workSets: return "Windows grouped by task"
+        case .desktops: return "Switch desktops, MegaMap, Work Area"
+        case .keyboardTiling: return "i3-style keys to focus, move, and resize"
+        case .tilePilot: return "Open, set up, change a shortcut"
+        case .custom: return "Other lines in your skhdrc"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .desktops: return "rectangle.3.group"
+        case .soloWindow: return "rectangle.center.inset.filled"
+        case .tilingLayout: return "square.grid.3x3"
+        case .focusedWindow: return "macwindow"
         case .templates: return "rectangle.3.offgrid"
         case .workSets: return "square.stack.3d.up"
-        case .windowPlacement: return "macwindow.on.rectangle"
-        case .tilingLayout: return "square.grid.3x3"
-        case .windowSize: return "arrow.up.left.and.arrow.down.right"
-        case .helpersScripts: return "terminal"
-        case .apps: return "app"
-        case .focus: return "cursorarrow.motionlines"
-        case .displays: return "display.2"
-        case .automation: return "bolt.horizontal"
-        case .other: return "ellipsis.circle"
-        case .experimental: return "flask"
+        case .desktops: return "display.2"
+        case .keyboardTiling: return "keyboard"
+        case .tilePilot: return "gearshape"
+        case .custom: return "terminal"
         }
     }
 
-    var sortRank: Int {
-        switch self {
-        case .desktops: return 0
-        case .templates: return 1
-        case .workSets: return 2
-        case .windowPlacement: return 3
-        case .tilingLayout: return 4
-        case .windowSize: return 5
-        case .helpersScripts: return 6
-        case .apps: return 7
-        case .focus: return 8
-        case .displays: return 9
-        case .automation: return 10
-        case .other: return 98
-        case .experimental: return 99
-        }
-    }
+    var sortRank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
 struct ShortcutsCatalogSection: Identifiable, Sendable {
@@ -162,6 +161,37 @@ struct ShortcutsCatalogSection: Identifiable, Sendable {
     let items: [ShortcutsDisplayItem]
 
     var id: String { group.rawValue }
+}
+
+/// Which sections of Actions & Shortcuts are open, saved as a comma-separated list. All start closed.
+struct ExpandedShortcutSections: RawRepresentable, Equatable, Sendable {
+    static let defaultsKey = "TilePilot.expandedShortcutSections"
+    static let rightClickMenuID = "rightClickMenu"
+    static let shortcutSettingsID = "shortcutSettings"
+    /// Solo Window is always in view, so it has nothing to open.
+    static let all = Self(rawValue: ([rightClickMenuID, shortcutSettingsID] + UnifiedControlGroup.allCases.filter { $0 != .soloWindow }.map(\.rawValue)).joined(separator: ","))
+
+    var ids: Set<String>
+
+    init(rawValue: String = "") {
+        ids = Set(rawValue.split(separator: ",").map(String.init))
+    }
+
+    var rawValue: String { ids.sorted().joined(separator: ",") }
+
+    subscript(id: String) -> Bool {
+        get { ids.contains(id) }
+        set {
+            if newValue { ids.insert(id) } else { ids.remove(id) }
+        }
+    }
+
+    /// Opens a section from outside the page, as the right-click menu does.
+    static func open(_ id: String, in defaults: UserDefaults = .standard) {
+        var sections = Self(rawValue: defaults.string(forKey: defaultsKey) ?? "")
+        sections[id] = true
+        defaults.set(sections.rawValue, forKey: defaultsKey)
+    }
 }
 
 struct UnifiedControlRow: Identifiable, Sendable {
@@ -172,7 +202,6 @@ struct UnifiedControlRow: Identifiable, Sendable {
     let shortcutEntry: ShortcutEntry?
     let actionID: TilePilotActionID?
     let secondaryActionIDs: [TilePilotActionID]
-    let isExperimental: Bool
     let disabledReason: String?
     let intentKey: String
     let featureID: FeatureControlID?
@@ -192,29 +221,9 @@ struct FeatureControlID: RawRepresentable, Hashable, Codable, Sendable, Identifi
     var id: String { rawValue }
 }
 
-enum FeatureExecutionBackend: String, Codable, Sendable {
-    case shortcutCommand
-    case tilePilotAction
-    case scriptPath
-}
-
 enum FeatureCapabilityGate: String, Codable, Sendable {
     case none
-    case yabaiRuntime
-    case scriptingAddition
-}
-
-enum FeatureShortcutBindingState: Sendable, Equatable {
-    case assigned(combo: String)
-    case missing
-    case conflict(combo: String, conflictingFeatureTitle: String, suggestions: [String])
-    case disabled(reason: String)
-}
-
-enum FeatureRunSource: String, Sendable {
-    case shortcutsUI
-    case statusMenu
-    case keyboardLayer
+    case windowControl
 }
 
 struct FeatureControlRow: Identifiable, Sendable {
@@ -223,15 +232,13 @@ struct FeatureControlRow: Identifiable, Sendable {
     let group: UnifiedControlGroup
     let title: String
     let description: String
-    let backend: FeatureExecutionBackend
-    let capabilityGate: FeatureCapabilityGate
     let shortcutEntry: ShortcutEntry?
     let actionID: TilePilotActionID?
     let preferredCommand: String?
     let assignedCombo: String?
-    let bindingState: FeatureShortcutBindingState
-    let isExperimental: Bool
     let disabledReason: String?
+    /// The title inside its own category, where the heading already says Templates or Work Sets.
+    var shortTitle: String? = nil
 }
 
 enum ShortcutsDisplayItem: Identifiable, Sendable {

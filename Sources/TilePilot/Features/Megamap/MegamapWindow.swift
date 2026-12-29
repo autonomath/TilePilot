@@ -268,8 +268,8 @@ final class MegamapViewBridge: ObservableObject {
         screenRecordingAuthorized = model.megamapScreenRecordingAuthorized
         lastActionMessage = model.megamapLastActionMessage
         lastErrorMessage = model.megamapLastErrorMessage
-        runtimeCommandsEnabled = model.canRunYabaiRuntimeCommands
-        runtimeDisabledReason = model.yabaiRuntimeControlDisabledReason
+        runtimeCommandsEnabled = model.canControlWindows
+        runtimeDisabledReason = model.windowControlDisabledReason
         emptyState = MegamapEmptyState(snapshot: model.latestLiveStateSnapshot ?? model.liveStateSnapshot)
 
         model.$megamapDisplaySections
@@ -298,8 +298,8 @@ final class MegamapViewBridge: ObservableObject {
         model.$doctorSnapshot
             .sink { [weak self, weak model] _ in
                 guard let self else { return }
-                self.runtimeCommandsEnabled = model?.canRunYabaiRuntimeCommands ?? false
-                self.runtimeDisabledReason = model?.yabaiRuntimeControlDisabledReason
+                self.runtimeCommandsEnabled = model?.canControlWindows ?? false
+                self.runtimeDisabledReason = model?.windowControlDisabledReason
             }
             .store(in: &cancellables)
     }

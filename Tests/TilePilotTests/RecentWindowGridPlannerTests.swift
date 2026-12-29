@@ -38,6 +38,28 @@ final class RecentWindowGridPlannerTests: XCTestCase {
         assertSpannedPlacements(windowCount: 13, expectedSpannedIndexes: [8, 9])
     }
 
+    func testFloatingGridWithSpansFillsOddSizedWorkAreaWithoutGaps() {
+        let bounds = CGRect(x: -1401, y: 183, width: 1367, height: 851)
+        let placements = RecentWindowGridPlanner.placements(windowCount: 5, rows: 2, cols: 3)
+        let gap = ReleaseDefaultsService().currentProfile().userState.floatingGridGap
+        let frames = placements.map { $0.windowFrame(in: bounds, rows: 2, cols: 3, gap: gap) }
+        XCTAssertEqual(frames.reduce(0) { $0 + $1.width * $1.height }, bounds.width * bounds.height)
+        XCTAssertEqual(frames[0].maxX, frames[1].minX)
+        XCTAssertEqual(frames[0].maxY, frames[3].minY)
+        XCTAssertEqual(frames[2].maxY, bounds.maxY)
+        XCTAssertEqual(frames[2].maxX, bounds.maxX)
+    }
+
+    func testFloatingGridHonorsNonzeroGapAcrossSpans() {
+        let bounds = CGRect(x: 0, y: 0, width: 1400, height: 900)
+        let frames = RecentWindowGridPlanner.placements(windowCount: 5, rows: 2, cols: 3).map {
+            $0.windowFrame(in: bounds, rows: 2, cols: 3, gap: 5)
+        }
+        XCTAssertEqual(frames[1].minX - frames[0].maxX, 5)
+        XCTAssertEqual(frames[3].minY - frames[0].maxY, 5)
+        XCTAssertEqual(frames[2].maxY, bounds.maxY)
+    }
+
     func testPerfectGridsDoNotSpanWindows() {
         for count in [6, 8, 9, 10, 12] {
             let grid = RecentWindowGridPlanner.dimensions(windowCount: count, displayAspectRatio: 1.6)
@@ -76,8 +98,8 @@ final class RecentWindowGridPlannerTests: XCTestCase {
         let left = WindowLayoutSlot(normalizedX: 0, normalizedY: 0, normalizedWidth: 0.5, normalizedHeight: 1)
         let right = WindowLayoutSlot(normalizedX: 0.5, normalizedY: 0, normalizedWidth: 0.5, normalizedHeight: 1)
         let template = makeTemplateOption(slots: [left, right])
-        let rightFrame = RecentWindowTemplatePlanner.absoluteFrame(for: right, template: template, displayFrame: displayFrame)
-        let leftFrame = RecentWindowTemplatePlanner.absoluteFrame(for: left, template: template, displayFrame: displayFrame)
+        let rightFrame = RecentWindowTemplatePlanner.absoluteFrame(for: right, sourceAspectRatio: template.displayShapeKey.aspectRatio, displayFrame: displayFrame)
+        let leftFrame = RecentWindowTemplatePlanner.absoluteFrame(for: left, sourceAspectRatio: template.displayShapeKey.aspectRatio, displayFrame: displayFrame)
         let frontmostRightWindow = makeCandidate(windowID: 2, app: "Signal", title: "Signal", frame: rightFrame)
         let leftWindow = makeCandidate(windowID: 1, app: "Google Chrome", title: "Docs", frame: leftFrame)
 
@@ -88,6 +110,31 @@ final class RecentWindowGridPlannerTests: XCTestCase {
         )
 
         XCTAssertEqual(ordered, [1, 2])
+    }
+
+    func testTemplatePlacementAndMatchingKeepTheSharedEdgeBelowTheMenuBar() {
+        let top = WindowLayoutSlot(normalizedX: 0, normalizedY: 0, normalizedWidth: 1, normalizedHeight: 0.5)
+        let bottom = WindowLayoutSlot(normalizedX: 0, normalizedY: 0.5, normalizedWidth: 1, normalizedHeight: 0.5)
+        var template = makeTemplateOption(slots: [top, bottom])
+        let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
+        template.usableFrame = CGRect(x: 0, y: 52, width: 1200, height: 708)
+        let frames = template.slots.map {
+            RecentWindowTemplatePlanner.absoluteFrame(
+                for: $0, sourceAspectRatio: template.displayShapeKey.aspectRatio,
+                displayFrame: bounds, usableFrame: template.usableFrame
+            )
+        }
+        XCTAssertEqual(frames[0], CGRect(x: 0, y: 52, width: 1200, height: 348))
+        XCTAssertEqual(frames[1], CGRect(x: 0, y: 400, width: 1200, height: 360))
+        let order = RecentWindowTemplatePlanner.orderedCandidateIDs(
+            for: template,
+            candidates: [
+                makeCandidate(windowID: 1, app: "Notes", title: "Notes", frame: frames[1]),
+                makeCandidate(windowID: 2, app: "Mail", title: "Mail", frame: frames[0])
+            ],
+            displayFrame: bounds
+        )
+        XCTAssertEqual(order, [2, 1])
     }
 
     func testTemplatePlannerConstrainedSlotsPreferAllowedApps() {

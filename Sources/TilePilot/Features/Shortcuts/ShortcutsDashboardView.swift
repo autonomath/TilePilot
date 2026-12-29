@@ -1,31 +1,33 @@
 import AppKit
 import SwiftUI
 
+/// Every action and shortcut, in categories that open and close. A row is one line, a short
+/// name and its shortcut, and says what it does while the pointer is over it.
 struct ShortcutsDashboardView: View {
     @EnvironmentObject private var model: AppModel
-    private let shortcutDescriptionColumnWidth: CGFloat = 410
-    private let shortcutRecorderWidth: CGFloat = 196
-    private let shortcutActionSlotWidth: CGFloat = 52
-    private let shortcutActionButtonLabelWidth: CGFloat = 34
-    private let shortcutLeadingSlotWidth: CGFloat = 24
-    private let reorderRowHeight: CGFloat = 48
+    @AppStorage(ExpandedShortcutSections.defaultsKey) private var expandedSections = ExpandedShortcutSections()
     @State private var searchText = ""
-    @State private var showDesktopMoveAdvanced = false
     @State private var isReordering = false
+    @State private var optionsEntry: ShortcutEntry?
     @State private var reorderPinnedDraftIDs: [String] = []
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
-                shortcutsToolbar
-                searchCard
-                shortcutFeedback
+                searchBar
 
                 if !model.shortcutParseIssues.isEmpty {
                     issuesCard
                 }
 
-                shortcutsListCard
+                if isReordering, !isSearching {
+                    reorderPage
+                } else {
+                    catalog
+                }
+
+                // Below the list, so a message doesn't move the rows out from under the pointer.
+                shortcutFeedback
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
@@ -40,7 +42,7 @@ struct ShortcutsDashboardView: View {
                 model.ensureShortcutPresentationCachesIfNeeded()
             }
             .onChange(of: searchText) { _ in
-                if isSearchActive {
+                if isSearching {
                     isReordering = false
                 }
             }
@@ -52,18 +54,47 @@ struct ShortcutsDashboardView: View {
                 }
             }
             .onChange(of: model.pinnedShortcutContextItems.map(\.id)) { _ in
-                if reorderEnabled {
+                if isReordering {
                     syncPinnedReorderDraft()
                 }
             }
             .onDisappear {
                 model.stopShortcutRecording()
             }
+            .sheet(item: $optionsEntry) { entry in
+                ShortcutOptionsSheet(entry: entry, title: model.featureDefinition(for: entry)?.title ?? model.shortcutTitle(entry))
+                    .environmentObject(model)
+            }
         }
     }
 
-    private var filteredSections: [ShortcutsCatalogSection] {
-        model.groupedFlatShortcutsSections(query: searchText)
+    // MARK: Top
+
+    private var isSearching: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("Search actions or shortcuts", text: $searchText)
+                    .textFieldStyle(.plain)
+                    .onExitCommand { searchText = "" }
+                if !searchText.isEmpty {
+                    CatalogIconButton(systemImage: "xmark.circle.fill", help: "Clear search") { searchText = "" }
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+
+            Button(expandedSections == .all ? "Collapse All" : "Expand All") {
+                expandedSections = expandedSections == .all ? ExpandedShortcutSections() : .all
+            }
+            .disabled(isSearching || isReordering)
+        }
     }
 
     @ViewBuilder
@@ -73,67 +104,16 @@ struct ShortcutsDashboardView: View {
                 .font(.callout)
                 .foregroundStyle(.orange)
                 .textSelection(.enabled)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         } else if let message = model.lastActionMessage {
             Text(message)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
         }
-    }
-
-    private var pinnedReorderItems: [PinnedShortcutContextItem] {
-        let baseItems = model.pinnedShortcutContextItems
-        let byID = Dictionary(uniqueKeysWithValues: baseItems.map { ($0.id, $0) })
-        let ids = reorderPinnedDraftIDs.isEmpty ? baseItems.map(\.id) : reorderPinnedDraftIDs
-        return ids.compactMap { byID[$0] }
-    }
-
-    private var isSearchActive: Bool {
-        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var reorderEnabled: Bool {
-        isReordering && !isSearchActive
-    }
-
-    private func syncPinnedReorderDraft() {
-        let allIDs = model.pinnedShortcutContextItems.map(\.id)
-        let allSet = Set(allIDs)
-        var seen: Set<String> = []
-        var next: [String] = []
-        for id in reorderPinnedDraftIDs where allSet.contains(id) {
-            guard seen.insert(id).inserted else { continue }
-            next.append(id)
-        }
-        for id in allIDs where !seen.contains(id) {
-            seen.insert(id)
-            next.append(id)
-        }
-        reorderPinnedDraftIDs = next
-    }
-
-    private var shortcutsToolbar: some View {
-        HStack(spacing: 8) {
-            if isSearchActive {
-                Text("Clear search to reorder")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-        }
-    }
-
-    private var searchCard: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-            TextField("Search controls or shortcuts", text: $searchText)
-        }
-        .textFieldStyle(.plain)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var issuesCard: some View {
@@ -161,156 +141,311 @@ struct ShortcutsDashboardView: View {
         .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    private var shortcutsListCard: some View {
-        Group {
-            if reorderEnabled {
-                VStack(alignment: .leading, spacing: 10) {
-                    reorderModeHeader
+    // MARK: Categories
 
-                    Text("Drag pinned items to reorder the right-click menu.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    if pinnedReorderItems.isEmpty {
-                        EmptyStateView(
-                            title: "Nothing is pinned yet",
-                            systemImage: "pin.slash",
-                            message: "Pin actions below first, then reorder the right-click menu here."
-                        )
-                        .frame(minHeight: 180)
-                    } else {
-                        reorderList
+    private var catalog: some View {
+        let sections = model.shortcutsCatalogSections(query: searchText)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                if case .featureRow(let solo)? = sections.first(where: { $0.group == .soloWindow })?.items.first {
+                    soloWindowCard(solo)
+                }
+                if !isSearching {
+                    rightClickMenuCard
+                    ShortcutSettingsCard(isExpanded: $expandedSections[ExpandedShortcutSections.shortcutSettingsID])
+                }
+                ForEach(sections.filter { $0.group != .soloWindow }) { section in
+                    CatalogCard(
+                        title: section.group.title,
+                        summary: section.group.summary,
+                        systemImage: section.group.systemImage,
+                        helpTopic: section.group.helpTopic,
+                        count: section.items.count,
+                        isExpanded: isSearching ? .constant(true) : $expandedSections[section.id]
+                    ) {
+                        EmptyView()
+                    } rows: {
+                        ForEach(section.items) { catalogRow($0) }
                     }
                 }
-            } else {
-                shortcutsCatalogList
+                if isSearching, sections.isEmpty {
+                    EmptyStateView(title: "No matches", systemImage: "keyboard", message: "Try fewer or shorter words.")
+                }
             }
+            // Clear of the scroll bar when macOS always shows it.
+            .padding(.trailing, 4)
         }
     }
 
-    private var shortcutsCatalogList: some View {
-        List {
-            quickMenuCard
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .listRowSeparator(.hidden)
+    /// Solo Window is a feature of its own, so it stays in view above the categories. It has no Run
+    /// button: it works on the window you're using, which on this page is always TilePilot's.
+    private func soloWindowCard(_ row: FeatureControlRow) -> some View {
+        HStack(spacing: CatalogMetrics.spacing) {
+            Image(systemName: UnifiedControlGroup.soloWindow.systemImage)
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: CatalogMetrics.chevronWidth + CatalogMetrics.spacing + CatalogMetrics.iconWidth)
 
-            if filteredSections.isEmpty {
-                EmptyStateView(
-                    title: model.shortcutEntries.isEmpty ? "No controls loaded" : "No matching controls",
-                    systemImage: "keyboard",
-                    message: model.shortcutEntries.isEmpty
-                        ? "Reload after creating `skhdrc`, or check shortcut parse issues."
-                        : "Try a broader search query."
-                )
-                .frame(minHeight: 160)
-                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                .listRowSeparator(.hidden)
-
-                if model.shortcutEntries.isEmpty {
-                    HStack {
-                        Button(model.isRefreshingShortcuts ? "Reloading..." : "Reload Shortcuts") {
-                            Task { await model.refreshShortcuts() }
-                        }
-                        .disabled(model.isRefreshingShortcuts)
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        Spacer(minLength: 0)
-                    }
-                    .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-                    .listRowSeparator(.hidden)
-                }
-            } else {
-                ForEach(filteredSections) { section in
-                    Section {
-                        ForEach(section.items) { item in
-                            flatShortcutsRow(item)
-                                .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-                                .listRowSeparator(.hidden)
-                        }
-                    } header: {
-                        shortcutsSectionHeader(section.group)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                    }
-                    .textCase(nil)
-                }
-            }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-    }
-
-    private var reorderList: some View {
-        List {
-            ForEach(pinnedReorderItems) { item in
-                reorderPinnedItemRowBody(item)
-                    .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-                    .listRowSeparator(.hidden)
-            }
-            .onMove(perform: movePinnedReorderItems)
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-    }
-
-    private var quickMenuCard: some View {
-        let pinnedItems = model.pinnedShortcutContextItems
-
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Label("Right-Click Menu", systemImage: "pin.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                    ContextHelpButton(topic: .rightClickMenu)
+                    Text(row.title)
+                        .font(CatalogMetrics.headingFont)
+                    ContextHelpButton(topic: .soloWindow)
                 }
+                Text(UnifiedControlGroup.soloWindow.summary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(width: CatalogMetrics.titleWidth, alignment: .leading)
+
+            recorder(featureID: row.featureID, entry: row.shortcutEntry)
+            alsoLinks(row.featureID.map(model.otherShortcutEntries(for:)) ?? [])
+            Spacer(minLength: 0)
+            Button("Settings…") { model.requestOpenTilePilotTab(.appearance) }
+                .help("Backdrop, peek, and follow focus, in Appearance")
+        }
+        .padding(.horizontal, CatalogMetrics.inset)
+        .padding(.vertical, 9)
+        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: CatalogMetrics.cornerRadius))
+    }
+
+    private var rightClickMenuCard: some View {
+        let pinned = model.pinnedShortcutContextItems
+        return CatalogCard(
+            title: "Right-Click Menu",
+            summary: "Actions pinned to the menu bar icon",
+            systemImage: "pin.fill",
+            helpTopic: .rightClickMenu,
+            count: pinned.count,
+            isExpanded: $expandedSections[ExpandedShortcutSections.rightClickMenuID]
+        ) {
+            if pinned.count > 1, expandedSections[ExpandedShortcutSections.rightClickMenuID] {
+                reorderToggleButton
+            }
+        } rows: {
+            ForEach(pinned) { pinnedRow($0) }
+            CatalogNote {
+                Text(pinned.isEmpty ? "Nothing is pinned yet. Click the pin beside an action to add it." : "Click the pin beside any action to add it or take it out.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: Rows
+
+    @ViewBuilder
+    private func catalogRow(_ item: ShortcutsDisplayItem) -> some View {
+        switch item {
+        case .featureRow(let row):
+            actionRow(row, title: row.shortTitle ?? row.title)
+        case .directionalFamily(let group, let bindings):
+            directionRow(group, bindings, title: group.title)
+        case .desktopJumpFamily(let entries):
+            desktopRow("Go to Desktop", entries, desktop: model.desktopJumpTarget(from:))
+            CatalogNote {
+                Text("If a desktop doesn’t switch, turn on its key in")
+                    .foregroundStyle(.secondary)
+                Button("macOS Keyboard Shortcuts…") { model.openMissionControlKeyboardShortcuts() }
+                    .buttonStyle(.link)
+                    .help("Under Mission Control, turn on Switch to Desktop")
+            }
+        case .desktopMoveFamily(let entries):
+            desktopRow("Move Window to Desktop", entries, desktop: model.desktopMoveTarget(from:))
+        }
+    }
+
+    @ViewBuilder
+    private func pinnedRow(_ item: PinnedShortcutContextItem) -> some View {
+        switch item {
+        case .feature(let row):
+            actionRow(row, title: row.title)
+        case .directional(let group, let bindings):
+            directionRow(group, bindings, title: group.menuTitle)
+        case .shortcut(let entry):
+            actionRow(title: model.shortcutTitle(entry), description: model.shortcutSecondaryText(entry), featureID: nil, entry: entry, disabledReason: nil)
+        }
+    }
+
+    private func actionRow(_ row: FeatureControlRow, title: String) -> some View {
+        actionRow(title: title, description: row.description, featureID: row.featureID, entry: row.shortcutEntry, disabledReason: row.disabledReason)
+    }
+
+    private func actionRow(
+        title: String,
+        description: String?,
+        featureID: FeatureControlID?,
+        entry: ShortcutEntry?,
+        disabledReason: String?
+    ) -> some View {
+        CatalogRow(
+            title: title,
+            description: entry?.warning == nil ? description : nil,
+            isPinned: featureID.map(model.isFeaturePinned) ?? entry.map(model.isShortcutPinned) ?? false,
+            togglePin: {
+                if let featureID {
+                    model.toggleFeaturePinned(featureID)
+                } else if let entry {
+                    model.toggleShortcutPinned(entry)
+                }
+            },
+            sourceLine: entry?.sourceLine,
+            openSource: { if let entry { model.openShortcutSource(entry) } },
+            openOptions: entry.map { entry in { optionsEntry = entry } }
+        ) {
+            recorder(featureID: featureID, entry: entry)
+            CatalogIconButton(systemImage: "play.fill", help: disabledReason ?? "Run \(title) now") {
+                if let featureID {
+                    model.runFeatureControl(featureID)
+                } else if let entry {
+                    model.runShortcut(entry)
+                }
+            }
+            .disabled(disabledReason != nil)
+            if let reach = entry.flatMap(model.shortcutReachText) { CatalogTag(text: reach) }
+            alsoLinks(featureID.map(model.otherShortcutEntries(for:)) ?? [])
+            if let warning = entry?.warning {
+                Text(warning)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
+                    .help(warning)
+            }
+        }
+    }
+
+    /// Left, down, up, and right on one line.
+    private func directionRow(_ group: DirectionalShortcutGroup, _ bindings: [DirectionalShortcutBinding], title: String) -> some View {
+        let entries = Dictionary(grouping: bindings, by: \.direction).mapValues { $0.map(\.entry) }
+        return CatalogRow(
+            title: title,
+            description: group.explanation,
+            isPinned: model.isDirectionalGroupPinned(group),
+            togglePin: { model.toggleDirectionalGroupPinned(group) }
+        ) {
+            HStack(spacing: 14) {
+                ForEach([DirectionalShortcutDirection.left, .down, .up, .right], id: \.self) { direction in
+                    CatalogKey(label: direction.arrow, name: direction.label) {
+                        if let entry = entries[direction]?.first {
+                            recorder(featureID: nil, entry: entry, compactWidth: 84)
+                        } else if group == .focusWindow {
+                            recorder(featureID: model.focusFeatureID(for: direction), entry: nil, compactWidth: 84)
+                        } else {
+                            Text("—")
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 84)
+                        }
+                    }
+                }
+            }
+            alsoLinks(entries.values.flatMap { $0.dropFirst() }.sorted { $0.sourceLine < $1.sourceLine })
+        }
+    }
+
+    private func desktopRow(_ title: String, _ entries: [ShortcutEntry], desktop: @escaping (String) -> Int?) -> some View {
+        CatalogRow(title: title, description: nil) {
+            WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 4) {
+                ForEach(entries, id: \.stableKey) { entry in
+                    let number = desktop(entry.command) ?? 0
+                    CatalogKey(label: "\(number)", name: "Desktop \(number)") {
+                        recorder(featureID: nil, entry: entry, compactWidth: 60)
+                    }
+                    .help(model.shortcutExplanation(entry))
+                }
+            }
+            .padding(.vertical, 3)
+        }
+    }
+
+    /// Records for the action when there is one, which adds or rewrites its line in TilePilot's part
+    /// of skhdrc. Otherwise it rewrites the entry's own line.
+    private func recorder(featureID: FeatureControlID?, entry: ShortcutEntry?, compactWidth: CGFloat? = nil) -> some View {
+        // Only lines TilePilot wrote can be cleared from here, including one for a deleted template.
+        let clearable = entry?.managedFeatureID.map(FeatureControlID.init(rawValue:))
+        return ShortcutRecorderField(
+            symbols: entry.map { model.displayShortcutComboSymbols($0) } ?? "",
+            spelledOut: entry.map { [model.displayShortcutComboWords($0), model.shortcutReachText($0)].compactMap { $0 }.joined(separator: ", ") },
+            isRecording: featureID.map { model.recordingFeatureID == $0 } ?? (model.recordingShortcutStableKey == entry?.stableKey),
+            onRecord: {
+                if let featureID {
+                    model.beginShortcutRecording(for: featureID)
+                } else if let entry {
+                    model.beginShortcutRecording(for: entry)
+                }
+            },
+            onCancelRecording: { model.stopShortcutRecording() },
+            onClear: clearable.map { id in { model.removeShortcut(for: id) } },
+            width: compactWidth ?? CatalogMetrics.recorderWidth,
+            placeholder: compactWidth == nil ? "Record Shortcut" : "Record",
+            isCompact: compactWidth != nil
+        )
+        .contextMenu {
+            if let entry {
+                Button("Shortcut Options…") { optionsEntry = entry }
+                Button("Open Line \(entry.sourceLine) of skhdrc") { model.openShortcutSource(entry) }
+            }
+        }
+    }
+
+    /// Other lines in skhdrc that run the same action.
+    @ViewBuilder
+    private func alsoLinks(_ entries: [ShortcutEntry]) -> some View {
+        if !entries.isEmpty {
+            HStack(spacing: 6) {
+                Text("also")
+                    .foregroundStyle(.secondary)
+                ForEach(entries, id: \.stableKey) { entry in
+                    Button(model.displayShortcutComboSymbols(entry)) { model.openShortcutSource(entry) }
+                        .buttonStyle(.link)
+                        .help("Line \(entry.sourceLine) of skhdrc also runs this. Click to open it.")
+                }
+            }
+            .font(.callout)
+            .fixedSize()
+        }
+    }
+
+    // MARK: Reordering the right-click menu
+
+    private var reorderPage: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 5) {
+                Label("Right-Click Menu", systemImage: "pin.fill")
+                    .font(CatalogMetrics.headingFont)
+                ContextHelpButton(topic: .rightClickMenu)
+                Text("Drag to reorder")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 6)
                 Spacer(minLength: 0)
                 reorderToggleButton
             }
+            .padding(.horizontal, 8)
 
-            Text(
-                pinnedItems.isEmpty
-                    ? "Pin items below to make them appear when you right-click the TilePilot menu bar icon."
-                    : "These pinned items appear when you right-click the TilePilot menu bar icon, in the same order shown here."
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-            if pinnedItems.isEmpty {
-                Text("Nothing is pinned yet.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 2)
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(pinnedItems) { item in
-                        quickMenuPinnedItemRow(item)
+            List {
+                ForEach(pinnedReorderItems) { item in
+                    HStack(spacing: 10) {
+                        Image(systemName: "line.3.horizontal")
+                            .foregroundStyle(.secondary)
+                        Text(pinnedTitle(item))
+                        Spacer(minLength: 8)
+                        Text(pinnedShortcut(item) ?? "")
+                            .foregroundStyle(.secondary)
                     }
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: .infinity, minHeight: CatalogMetrics.rowHeight)
+                    .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                    .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+                    .listRowSeparator(.hidden)
                 }
+                .onMove(perform: movePinnedReorderItems)
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
         }
-        .padding(8)
-        .background(Color.secondary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    /// Header shown in reorder mode, mirroring the Right-Click Menu card so the Done control sits
-    /// where the Reorder button was.
-    private var reorderModeHeader: some View {
-        HStack(alignment: .center, spacing: 8) {
-            HStack(spacing: 5) {
-                Label("Right-Click Menu", systemImage: "pin.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                ContextHelpButton(topic: .rightClickMenu)
-            }
-            Spacer(minLength: 0)
-            reorderToggleButton
-        }
-        .padding(.horizontal, 8)
     }
 
     private var reorderToggleButton: some View {
         Button {
-            if !isReordering && isSearchActive {
-                searchText = ""
-            }
             isReordering.toggle()
         } label: {
             if isReordering {
@@ -319,185 +454,48 @@ struct ShortcutsDashboardView: View {
                 Label("Reorder…", systemImage: "arrow.up.arrow.down")
             }
         }
-        .buttonStyle(.bordered)
         .controlSize(.small)
-        .environment(\.controlActiveState, .key)
         .help(isReordering ? "Finish reordering the right-click menu" : "Change the order of pinned items in the right-click menu")
     }
 
-    @ViewBuilder
-    private func flatShortcutsRow(_ item: ShortcutsDisplayItem) -> some View {
-        flatShortcutsRowBody(item)
+    private var pinnedReorderItems: [PinnedShortcutContextItem] {
+        let baseItems = model.pinnedShortcutContextItems
+        let byID = Dictionary(uniqueKeysWithValues: baseItems.map { ($0.id, $0) })
+        let ids = reorderPinnedDraftIDs.isEmpty ? baseItems.map(\.id) : reorderPinnedDraftIDs
+        return ids.compactMap { byID[$0] }
     }
 
-    private func reorderPinnedItemRowBody(_ item: PinnedShortcutContextItem) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "pin.fill")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(reorderPinnedItemTitle(for: item))
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-
-                if let secondary = reorderPinnedItemSecondaryText(for: item) {
-                    Text(secondary)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            if let trailing = reorderPinnedItemTrailingText(for: item) {
-                Text(trailing)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: reorderRowHeight, alignment: .leading)
-        .padding(.horizontal, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.secondary.opacity(0.04))
-        )
-    }
-
-    @ViewBuilder
-    private func flatShortcutsRowBody(_ item: ShortcutsDisplayItem) -> some View {
+    private func pinnedTitle(_ item: PinnedShortcutContextItem) -> String {
         switch item {
-        case .featureRow(let row):
-            if let entry = row.shortcutEntry {
-                shortcutRow(entry)
-            } else {
-                unifiedActionOnlyRow(row)
-            }
-        case .directionalFamily(let group, let bindings):
-            if let summary = directionalSummary(group: group, bindings: bindings) {
-                directionalShortcutFamilyCard(summary, emphasized: group == .focusWindow || group == .resizeWindow)
-            }
-        case .desktopJumpFamily(let entries):
-            jumpDesktopFamilyCard(entries)
-        case .desktopMoveFamily(let entries):
-            desktopMoveAdvancedFamilyCard(entries)
+        case .feature(let row): return row.title
+        case .directional(let group, _): return group.menuTitle
+        case .shortcut(let entry): return model.shortcutTitle(entry)
         }
     }
 
-    @ViewBuilder
-    private func quickMenuPinnedItemRow(_ item: PinnedShortcutContextItem) -> some View {
+    private func pinnedShortcut(_ item: PinnedShortcutContextItem) -> String? {
         switch item {
-        case .feature(let row):
-            quickMenuFeatureRow(row)
-        case .directional(let group, let bindings):
-            if let summary = directionalSummary(group: group, bindings: bindings) {
-                directionalShortcutFamilyCard(summary)
-            }
-        case .shortcut(let entry):
-            quickMenuShortcutRow(entry)
+        case .feature(let row): return row.assignedCombo.map { model.displayShortcutComboSymbols(from: $0) }
+        case .directional: return nil
+        case .shortcut(let entry): return model.displayShortcutComboSymbols(entry)
         }
     }
 
-    private func quickMenuFeatureRow(_ row: FeatureControlRow) -> some View {
-        let comboRaw = row.shortcutEntry?.combo ?? row.assignedCombo
-
-        return HStack(alignment: .center, spacing: 8) {
-            if let featureID = row.featureID {
-                Button {
-                    model.toggleFeaturePinned(featureID)
-                } label: {
-                    Image(systemName: model.isFeaturePinned(featureID) ? "pin.fill" : "pin")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(model.isFeaturePinned(featureID) ? Color.accentColor : Color.secondary)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
-                .help(model.isFeaturePinned(featureID) ? "Remove from the right-click menu" : "Add to the right-click menu")
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Text(row.description)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 8)
-
-            quickMenuComboView(comboRaw: comboRaw)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Color.white.opacity(0.0001), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func quickMenuShortcutRow(_ entry: ShortcutEntry) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Button {
-                model.toggleShortcutPinned(entry)
-            } label: {
-                Image(systemName: model.isShortcutPinned(entry) ? "pin.fill" : "pin")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(model.isShortcutPinned(entry) ? Color.accentColor : Color.secondary)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.mini)
-            .help(model.isShortcutPinned(entry) ? "Remove from the right-click menu" : "Add to the right-click menu")
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.shortcutTitle(entry))
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                if let secondaryText = model.shortcutSecondaryText(entry) {
-                    Text(secondaryText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            quickMenuComboView(comboRaw: entry.combo)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Color.white.opacity(0.0001), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    @ViewBuilder
-    private func quickMenuComboView(comboRaw: String?) -> some View {
-        if let comboRaw, !comboRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text(model.displayShortcutComboSymbols(from: comboRaw))
-                .font(.system(size: 13, weight: .semibold))
-                .tracking(1.5)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .help(model.displayShortcutComboWords(from: comboRaw))
-                .accessibilityLabel(model.displayShortcutComboWords(from: comboRaw))
-        } else {
-            Text("No shortcut")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+    private func syncPinnedReorderDraft() {
+        let allIDs = model.pinnedShortcutContextItems.map(\.id)
+        let kept = reorderPinnedDraftIDs.filter(allIDs.contains)
+        reorderPinnedDraftIDs = kept + allIDs.filter { !kept.contains($0) }
     }
 
     private func movePinnedReorderItems(fromOffsets: IndexSet, toOffset: Int) {
-        guard reorderEnabled else { return }
         var nextIDs = reorderPinnedDraftIDs
         nextIDs.move(fromOffsets: fromOffsets, toOffset: toOffset)
         guard nextIDs != reorderPinnedDraftIDs else { return }
         reorderPinnedDraftIDs = nextIDs
 
-        let currentOverallIDs = model.flatShortcutsItems(query: "").map(\.id)
         let pinnedSet = Set(nextIDs)
         var remainingPinned = nextIDs[...]
-        let mergedIDs = currentOverallIDs.map { id in
+        let mergedIDs = model.flatShortcutsItems().map(\.id).map { id in
             if pinnedSet.contains(id), let replacement = remainingPinned.popFirst() {
                 return replacement
             }
@@ -507,643 +505,252 @@ struct ShortcutsDashboardView: View {
         model.applyShortcutsCustomOrderIDs(mergedIDs)
         syncPinnedReorderDraft()
     }
+}
 
-    private func reorderPinnedItemTitle(for item: PinnedShortcutContextItem) -> String {
-        switch item {
-        case .feature(let row):
-            return row.title
-        case .directional(let group, let bindings):
-            return directionalSummary(group: group, bindings: bindings).map { directionalFamilyTitle($0.kind) } ?? group.menuTitle
-        case .shortcut(let entry):
-            return model.shortcutTitle(entry)
+private extension UnifiedControlGroup {
+    var helpTopic: ContextHelpTopic? {
+        switch self {
+        case .soloWindow: return .soloWindow
+        case .tilingLayout: return .layoutOutcomes
+        case .templates: return .templates
+        case .workSets: return .workSets
+        case .focusedWindow, .desktops, .keyboardTiling, .tilePilot, .custom: return nil
         }
     }
+}
 
-    private func reorderPinnedItemSecondaryText(for item: PinnedShortcutContextItem) -> String? {
-        switch item {
-        case .feature(let row):
-            return row.description
-        case .directional(let group, let bindings):
-            return directionalSummary(group: group, bindings: bindings).map { directionalFamilyDescription($0.kind) }
-        case .shortcut(let entry):
-            return model.shortcutSecondaryText(entry)
+/// Columns shared by headings and rows, so names and shortcuts line up down the page.
+enum CatalogMetrics {
+    static let headingFont = Font.system(size: 15, weight: .semibold)
+    static let inset: CGFloat = 12
+    static let spacing: CGFloat = 8
+    static let chevronWidth: CGFloat = 12
+    static let iconWidth: CGFloat = 26
+    static let titleWidth: CGFloat = 230
+    static let recorderWidth: CGFloat = 150
+    static let rowHeight: CGFloat = 30
+    static let headingHeight: CGFloat = 38
+    static let cornerRadius: CGFloat = 8
+
+    /// Where names start, measured from the card's edge.
+    static let titleX = inset + chevronWidth + spacing + iconWidth + spacing
+}
+
+/// A category: a heading larger than its rows, which opens and closes them.
+struct CatalogCard<Accessory: View, Rows: View>: View {
+    let title: String
+    let summary: String
+    let systemImage: String
+    let helpTopic: ContextHelpTopic?
+    let count: Int
+    @Binding var isExpanded: Bool
+    @ViewBuilder let accessory: Accessory
+    @ViewBuilder let rows: Rows
+    @State private var isHovering = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            heading
+            if isExpanded {
+                rows
+            }
         }
+        .padding(.bottom, isExpanded ? 6 : 0)
+        .background(Color.secondary.opacity(0.07))
+        .clipShape(RoundedRectangle(cornerRadius: CatalogMetrics.cornerRadius))
     }
 
-    private func reorderPinnedItemTrailingText(for item: PinnedShortcutContextItem) -> String? {
-        switch item {
-        case .feature(let row):
-            let comboRaw = row.shortcutEntry?.combo ?? row.assignedCombo
-            guard let comboRaw, !comboRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            return model.displayShortcutComboSymbols(from: comboRaw)
-        case .directional(_, let bindings):
-            return bindings.isEmpty ? nil : "\(bindings.count)"
-        case .shortcut(let entry):
-            let combo = entry.combo.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !combo.isEmpty else { return nil }
-            return model.displayShortcutComboSymbols(from: combo)
-        }
-    }
-
-    private func jumpDesktopFamilyCard(_ entries: [ShortcutEntry]) -> some View {
-        let mapped = entries.compactMap { entry -> (entry: ShortcutEntry, desktop: Int)? in
-            guard let desktop = desktopGoToTarget(from: entry.command) else { return nil }
-            return (entry: entry, desktop: desktop)
-        }
-        .sorted { lhs, rhs in
-            if lhs.desktop != rhs.desktop { return lhs.desktop < rhs.desktop }
-            return lhs.entry.sourceLine < rhs.entry.sourceLine
-        }
-        let displayed = Array(mapped.prefix(3))
-        let hasMore = mapped.count > displayed.count
-
-        return HStack(alignment: .top, spacing: 8) {
-            Color.clear
-                .frame(width: shortcutLeadingSlotWidth, height: 1)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .center, spacing: 8) {
-                    Text("Jump to Desktop #")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer(minLength: 0)
-                    Button("Open macOS Keyboard Shortcuts") {
-                        model.openMissionControlKeyboardShortcuts()
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .environment(\.controlActiveState, .key)
-                }
-
-                if mapped.isEmpty {
-                    Text("No Jump shortcuts are configured yet.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    HStack(alignment: .top, spacing: 10) {
-                        HStack(spacing: 6) {
-                            ForEach(displayed, id: \.entry.id) { sample in
-                                Button {
-                                    model.selectShortcut(sample.entry)
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        HStack(alignment: .center, spacing: 6) {
-                                            Text(model.displayShortcutComboWords(sample.entry))
-                                                .font(.system(size: 11, weight: .semibold))
-                                                .lineLimit(1)
-                                            shortcutSymbolCaps(for: sample.entry, glyphSize: 13, highlighted: true)
-                                        }
-                                        Text("Desktop \(sample.desktop)")
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
-                                }
-                                .buttonStyle(.plain)
-                                .help("\(model.displayShortcutComboWords(sample.entry)) jumps to Desktop \(sample.desktop).")
-                            }
-                            if hasMore {
-                                Text("...")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
-                            }
-                        }
-
-                        Spacer(minLength: 0)
-
-                        Text("Then: Keyboard Shortcuts → Desktop Controls (Mission Control).")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.trailing)
-                            .lineLimit(2)
-                    }
-                }
-            }
-        }
-        .padding(8)
-        .background(Color.secondary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func desktopMoveAdvancedFamilyCard(_ entries: [ShortcutEntry]) -> some View {
-        let sortedEntries = entries.sorted { lhs, rhs in
-            let lhsDesktop = desktopMoveAndFollowTarget(from: lhs.command) ?? Int.max
-            let rhsDesktop = desktopMoveAndFollowTarget(from: rhs.command) ?? Int.max
-            if lhsDesktop != rhsDesktop { return lhsDesktop < rhsDesktop }
-            return lhs.sourceLine < rhs.sourceLine
-        }
-
-        return HStack(alignment: .top, spacing: 8) {
-            Color.clear
-                .frame(width: shortcutLeadingSlotWidth, height: 1)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .center, spacing: 8) {
-                    Label("Unsupported Desktop Move", systemImage: "minus.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-
-                Text("TilePilot does not support this desktop-move shortcut family.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                DisclosureGroup(
-                    isExpanded: $showDesktopMoveAdvanced,
-                    content: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(sortedEntries, id: \.id) { entry in
-                                shortcutRow(entry)
-                            }
-                        }
-                        .padding(.top, 4)
-                    },
-                    label: {
-                        Text(showDesktopMoveAdvanced ? "Hide Unsupported Desktop Move Shortcuts" : "Show Unsupported Desktop Move Shortcuts")
-                            .font(.caption.weight(.semibold))
-                    }
-                )
-            }
-        }
-        .padding(8)
-        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func shortcutRow(_ entry: ShortcutEntry) -> some View {
-        let featureRow = model.featureControlRow(forShortcutEntry: entry)
-        let featureID = featureRow?.featureID
-        let title = model.shortcutTitle(entry)
-        let secondaryText = model.shortcutSecondaryText(entry)
-        let isPinned = featureID.map(model.isFeaturePinned) ?? model.isShortcutPinned(entry)
-        return HStack(alignment: .center, spacing: 8) {
-            catalogPinButton(isPinned: isPinned) {
-                if let featureID {
-                    model.toggleFeaturePinned(featureID)
-                } else {
-                    model.toggleShortcutPinned(entry)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-
-                if let secondaryText {
-                    Text(secondaryText)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                if let warning = entry.warning {
-                    Text(warning)
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                        .lineLimit(1)
-                }
-
-                if let featureID {
-                    otherBindingsLine(model.otherShortcutEntries(for: featureID))
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Group {
-                if let featureID {
-                    featureRecorderField(featureID, entry: entry)
-                } else {
-                    entryRecorderField(entry)
-                }
-            }
-            .layoutPriority(1)
-
-            catalogActionSlot {
-                catalogActionButton("Test", help: "Run this action now") {
-                    if let featureID {
-                        model.runFeatureControl(featureID, source: .shortcutsUI)
-                    } else {
-                        model.runShortcut(entry)
-                    }
-                }
-                .disabled(featureRow?.disabledReason != nil)
-            }
-
-            catalogActionSlot {
-                catalogActionButton("Edit", help: "Open this shortcut's line in skhdrc") {
-                    model.openShortcutSource(entry)
-                }
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            model.selectShortcut(entry)
-        }
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(model.isShortcutSelected(entry) ? Color.accentColor.opacity(0.10) : Color.secondary.opacity(0.04))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(model.isShortcutSelected(entry) ? Color.accentColor.opacity(0.30) : Color.clear, lineWidth: 1)
-        )
-        .id(entry.stableKey)
-    }
-
-    private func unifiedActionOnlyRow(_ row: FeatureControlRow) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            if let featureID = row.featureID {
-                catalogPinButton(isPinned: model.isFeaturePinned(featureID)) {
-                    model.toggleFeaturePinned(featureID)
-                }
-            } else {
-                Color.clear
-                    .frame(width: shortcutLeadingSlotWidth, height: 1)
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.title)
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-                Text(row.description)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Group {
-                if let featureID = row.featureID, row.preferredCommand != nil {
-                    featureRecorderField(featureID, entry: row.shortcutEntry)
-                } else if let entry = row.shortcutEntry {
-                    entryRecorderField(entry)
-                } else {
-                    Color.clear
-                        .frame(width: shortcutRecorderWidth, height: 1)
-                }
-            }
-            .layoutPriority(1)
-
-            catalogActionSlot {
-                catalogActionButton("Test", help: "Run this action now") {
-                    if let featureID = row.featureID {
-                        model.runFeatureControl(featureID, source: .shortcutsUI)
-                    } else if let actionID = row.actionID {
-                        model.performTilePilotAction(actionID)
-                    }
-                }
-                .disabled(row.disabledReason != nil || model.activeActionID != nil)
-            }
-
-            catalogActionSlot {
-                if let entry = row.shortcutEntry {
-                    catalogActionButton("Edit", help: "Open this shortcut's line in skhdrc") {
-                        model.openShortcutSource(entry)
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.secondary.opacity(0.04))
-        )
-    }
-
-    @ViewBuilder
-    private func otherBindingsLine(_ entries: [ShortcutEntry]) -> some View {
-        if !entries.isEmpty {
-            HStack(spacing: 6) {
-                Text("Also:")
-                ForEach(entries, id: \.stableKey) { entry in
-                    Button(model.displayShortcutComboSymbols(entry)) { model.openShortcutSource(entry) }
-                        .buttonStyle(.link)
-                        .help("Line \(entry.sourceLine) of skhdrc also runs this. Click to open it.")
-                }
-            }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-        }
-    }
-
-    private func catalogPinButton(isPinned: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: isPinned ? "pin.fill" : "pin")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(isPinned ? Color.accentColor : Color.secondary)
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.mini)
-        .frame(width: shortcutLeadingSlotWidth)
-        .help(isPinned ? "Remove from the right-click menu" : "Add to the right-click menu")
-        .accessibilityLabel(isPinned ? "Unpin from right-click menu" : "Pin to right-click menu")
-    }
-
-    /// A fixed-width trailing slot, so Test and Edit line up on every row even when a row has
-    /// no Edit button.
-    private func catalogActionSlot<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        // An empty slot (EmptyView) collapses even with a fixed frame, so a clear spacer holds
-        // the width.
+    /// One button across the whole heading. The title sits on top without taking clicks; the ⓘ and
+    /// any other control there take their own.
+    private var heading: some View {
         ZStack {
-            Color.clear
-                .frame(width: shortcutActionSlotWidth, height: 1)
-            content()
-        }
-        .frame(width: shortcutActionSlotWidth, alignment: .center)
-    }
-
-    private func catalogActionButton(_ title: String, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .frame(width: shortcutActionButtonLabelWidth)
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .font(.system(size: 12, weight: .semibold))
-        .lineLimit(1)
-        .help(help)
-    }
-
-    private func featureRecorderField(_ featureID: FeatureControlID, entry: ShortcutEntry?) -> some View {
-        let canClear = model.featureControlRow(forID: featureID)?.shortcutEntry != nil
-        return ShortcutRecorderField(
-            symbols: entry.map { model.displayShortcutComboSymbols($0) } ?? "",
-            spelledOut: entry.map { model.displayShortcutComboWords($0) },
-            isRecording: model.recordingFeatureID == featureID,
-            onRecord: { model.beginShortcutRecording(for: featureID) },
-            onCancelRecording: { model.stopShortcutRecording() },
-            onClear: canClear ? { model.removeShortcut(for: featureID) } : nil,
-            width: shortcutRecorderWidth
-        )
-    }
-
-    private func entryRecorderField(_ entry: ShortcutEntry) -> some View {
-        ShortcutRecorderField(
-            symbols: model.displayShortcutComboSymbols(entry),
-            spelledOut: model.displayShortcutComboWords(entry),
-            isRecording: model.recordingShortcutStableKey == entry.stableKey,
-            onRecord: { model.beginShortcutRecording(for: entry) },
-            onCancelRecording: { model.stopShortcutRecording() },
-            width: shortcutRecorderWidth
-        )
-    }
-
-    private struct DirectionalShortcutFamilySummary: Identifiable {
-        enum Kind: String, CaseIterable {
-            case focusWindow
-            case moveWindow
-            case resizeWindow
-            case swapWindow
-        }
-
-        enum Direction: String, CaseIterable {
-            case up
-            case left
-            case down
-            case right
-
-            var sortRank: Int {
-                switch self {
-                case .up: return 0
-                case .left: return 1
-                case .down: return 2
-                case .right: return 3
-                }
-            }
-        }
-
-        let kind: Kind
-        let entries: [(entry: ShortcutEntry, direction: Direction)]
-        var id: String { kind.rawValue }
-    }
-
-    private func directionalSummary(
-        group: DirectionalShortcutGroup,
-        bindings: [DirectionalShortcutBinding]
-    ) -> DirectionalShortcutFamilySummary? {
-        guard let kind = DirectionalShortcutFamilySummary.Kind(rawValue: group.rawValue) else { return nil }
-        let mappedEntries: [(entry: ShortcutEntry, direction: DirectionalShortcutFamilySummary.Direction)] = bindings.compactMap { binding in
-            guard let direction = DirectionalShortcutFamilySummary.Direction(rawValue: binding.direction.rawValue) else { return nil }
-            return (entry: binding.entry, direction: direction)
-        }
-        guard !mappedEntries.isEmpty else { return nil }
-        return DirectionalShortcutFamilySummary(kind: kind, entries: mappedEntries)
-    }
-
-    private func directionalShortcutFamilyCard(_ summary: DirectionalShortcutFamilySummary) -> some View {
-        directionalShortcutFamilyCard(summary, emphasized: false)
-    }
-
-    private func directionalShortcutFamilyCard(_ summary: DirectionalShortcutFamilySummary, emphasized: Bool) -> some View {
-        let orderedEntries = summary.entries.sorted { lhs, rhs in
-            if lhs.direction.sortRank != rhs.direction.sortRank { return lhs.direction.sortRank < rhs.direction.sortRank }
-            return lhs.entry.sourceLine < rhs.entry.sourceLine
-        }
-        let byDirection = Dictionary(uniqueKeysWithValues: orderedEntries.map { ($0.direction, $0.entry) })
-        return HStack(alignment: .center, spacing: 8) {
-            if let group = directionalGroup(from: summary.kind) {
-                catalogPinButton(isPinned: model.isDirectionalGroupPinned(group)) {
-                    model.toggleDirectionalGroupPinned(group)
-                }
-            } else {
-                Color.clear
-                    .frame(width: shortcutLeadingSlotWidth, height: 1)
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(directionalFamilyTitle(summary.kind))
-                    .font(emphasized ? .headline.weight(.semibold) : .subheadline.weight(.semibold))
-
-                Text(directionalFamilyDescription(summary.kind))
-                    .font(emphasized ? .subheadline : .caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            .frame(width: shortcutDescriptionColumnWidth, alignment: .leading)
-            .layoutPriority(5)
-
-            VStack(spacing: 5) {
-                HStack {
-                    Spacer(minLength: 0)
-                    directionalDirectionBox(direction: .up, entry: byDirection[.up])
-                    Spacer(minLength: 0)
-                }
-
-                HStack(spacing: 6) {
-                    directionalDirectionBox(direction: .left, entry: byDirection[.left])
-                    directionalDirectionBox(direction: .down, entry: byDirection[.down])
-                    directionalDirectionBox(direction: .right, entry: byDirection[.right])
-                }
-            }
-            .frame(minWidth: 220, idealWidth: 260, maxWidth: 320, alignment: .leading)
-            .layoutPriority(8)
-
-            Spacer(minLength: 2)
-        }
-        .padding(8)
-        .background(Color.secondary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    @ViewBuilder
-    private func directionalDirectionBox(
-        direction: DirectionalShortcutFamilySummary.Direction,
-        entry: ShortcutEntry?
-    ) -> some View {
-        if let entry {
             Button {
-                model.runShortcut(entry)
+                isExpanded.toggle()
             } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: directionArrowSymbolName(direction))
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.primary)
-
-                    shortcutSymbolCaps(for: entry, glyphSize: 14, highlighted: false)
+                HStack(spacing: 8) {
+                    Text(summary)
+                        .lineLimit(1)
+                        .padding(.leading, CatalogMetrics.titleX + CatalogMetrics.titleWidth + CatalogMetrics.spacing)
+                    Spacer(minLength: 0)
+                    Text("\(count)")
+                        .monospacedDigit()
                 }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 5)
-                .frame(minWidth: 74, maxWidth: 80, minHeight: 48)
-                .background(Color.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color.blue.opacity(0.28), lineWidth: 1)
-                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.trailing, CatalogMetrics.inset)
+                .frame(height: CatalogMetrics.headingHeight)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(model.shortcutExplanation(entry))
-        } else {
-            VStack(spacing: 3) {
-                Image(systemName: directionArrowSymbolName(direction))
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.secondary)
-                Text("—")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+            .accessibilityLabel(title)
+            .accessibilityValue(isExpanded ? "Open" : "Closed")
+            .accessibilityHint(summary)
+            .accessibilityAddTraits(.isHeader)
+
+            HStack(spacing: 5) {
+                HStack(spacing: CatalogMetrics.spacing) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .frame(width: CatalogMetrics.chevronWidth)
+                    Image(systemName: systemImage)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: CatalogMetrics.iconWidth)
+                    Text(title)
+                        .font(CatalogMetrics.headingFont)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                if let helpTopic {
+                    ContextHelpButton(topic: helpTopic)
+                }
+                Spacer(minLength: 0)
+                accessory
             }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 5)
-            .frame(minWidth: 74, maxWidth: 80, minHeight: 48)
-            .background(Color.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(Color.secondary.opacity(0.2), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-            )
+            .padding(.leading, CatalogMetrics.inset)
+            // Leaves the count uncovered.
+            .padding(.trailing, 44)
         }
+        .background(Color.primary.opacity(isHovering ? 0.05 : 0))
+        .onHover { isHovering = $0 }
     }
+}
 
-    private func directionalFamilyTitle(_ kind: DirectionalShortcutFamilySummary.Kind) -> String {
-        switch kind {
-        case .focusWindow:
-            return "Change Focus"
-        case .moveWindow:
-            return "Move Window in Layout (Direction Keys)"
-        case .resizeWindow:
-            return "Resize Window"
-        case .swapWindow:
-            return "Swap Window (Direction Keys)"
-        }
-    }
+/// One line in a category: a pin for the right-click menu, a name, and its shortcut or shortcuts.
+/// With the pointer over it, also a link to its line in skhdrc and what it does.
+struct CatalogRow<Shortcuts: View>: View {
+    let title: String
+    let description: String?
+    var isPinned = false
+    /// Nil leaves out the pin, for rows that can't go in the right-click menu.
+    var togglePin: (() -> Void)?
+    var sourceLine: Int?
+    var openSource: () -> Void = {}
+    /// Nil for rows without a shortcut to set options for.
+    var openOptions: (() -> Void)?
+    @ViewBuilder let shortcuts: Shortcuts
+    @State private var isHovering = false
 
-    private func directionalFamilyDescription(_ kind: DirectionalShortcutFamilySummary.Kind) -> String {
-        switch kind {
-        case .focusWindow:
-            return "Use the I / J / K / L direction keys to move focus up, left, down, and right."
-        case .moveWindow:
-            return "Use the I / J / K / L direction keys to move the focused window to another tile position."
-        case .resizeWindow:
-            return "Use the I / J / K / L direction keys to resize the focused window up, left, down, and right."
-        case .swapWindow:
-            return "Use the I / J / K / L direction keys to swap with a neighboring window in a direction."
-        }
-    }
+    var body: some View {
+        HStack(spacing: CatalogMetrics.spacing) {
+            ZStack {
+                // Holds the width when there's no pin.
+                Color.clear.frame(height: 1)
+                if let togglePin {
+                    CatalogIconButton(
+                        systemImage: isPinned ? "pin.fill" : "pin",
+                        help: isPinned ? "Remove from the right-click menu" : "Add to the right-click menu",
+                        tint: isPinned ? .accentColor : .secondary,
+                        action: togglePin
+                    )
+                }
+            }
+            .frame(width: CatalogMetrics.iconWidth)
 
-    private func directionalGroup(from kind: DirectionalShortcutFamilySummary.Kind) -> DirectionalShortcutGroup? {
-        DirectionalShortcutGroup(rawValue: kind.rawValue)
-    }
+            Text(title)
+                .lineLimit(1)
+                .frame(width: CatalogMetrics.titleWidth, alignment: .leading)
+                .help([title, description].compactMap { $0 }.joined(separator: "\n"))
+                .accessibilityHint(description ?? "")
 
-    private func shortcutsSectionHeader(_ group: UnifiedControlGroup) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Image(systemName: group.systemImage)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: shortcutLeadingSlotWidth)
-            Text(group.title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-            if group == .tilingLayout {
-                ContextHelpButton(topic: .layoutOutcomes)
+            shortcuts
+
+            if isHovering {
+                if let openOptions {
+                    CatalogIconButton(systemImage: "ellipsis.circle", help: "Press it twice, or choose its apps", action: openOptions)
+                }
+                if let sourceLine {
+                    CatalogIconButton(systemImage: "doc.text", help: "Open line \(sourceLine) of skhdrc", action: openSource)
+                }
+                if let description {
+                    Text(description)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .accessibilityHidden(true)
+                }
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
-        .padding(.bottom, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            // Pinned headers float over the rows while scrolling; an opaque window-colored band
-            // keeps rows from showing through. It extends past the header's own bounds to cover
-            // the side insets and the few points the plain List leaves above a pinned header.
-            Color(nsColor: .windowBackgroundColor)
-                .padding(.horizontal, -16)
-                .padding(.top, -6)
-        )
-    }
-
-    private func directionArrowSymbolName(_ direction: DirectionalShortcutFamilySummary.Direction) -> String {
-        switch direction {
-        case .up: return "arrow.up"
-        case .left: return "arrow.left"
-        case .down: return "arrow.down"
-        case .right: return "arrow.right"
+        .padding(.leading, CatalogMetrics.titleX - CatalogMetrics.spacing - CatalogMetrics.iconWidth)
+        .padding(.trailing, CatalogMetrics.inset)
+        .frame(minHeight: CatalogMetrics.rowHeight)
+        .background(Color.primary.opacity(isHovering ? 0.05 : 0))
+        .overlay(alignment: .top) {
+            Divider()
+                .opacity(0.6)
+                .padding(.leading, CatalogMetrics.titleX)
         }
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
     }
+}
 
-    @ViewBuilder
-    private func shortcutSymbolCaps(
-        for entry: ShortcutEntry,
-        glyphSize: CGFloat,
-        highlighted: Bool
-    ) -> some View {
-        let symbols = model.displayShortcutComboSymbols(entry)
-        let glyphs = symbols.isEmpty ? [] : Array(symbols).map(String.init)
+/// Small print under a row, lined up with the shortcuts.
+private struct CatalogNote<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
         HStack(spacing: 4) {
-            ForEach(Array(glyphs.enumerated()), id: \.offset) { _, glyph in
-                Text(glyph)
-                    .font(.system(size: glyphSize, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
-                    .frame(minWidth: glyphSize + 6, minHeight: glyphSize + 4)
-                    .background(
-                        (highlighted ? Color.blue.opacity(0.10) : Color.primary.opacity(0.08)),
-                        in: RoundedRectangle(cornerRadius: 6)
-                    )
-            }
+            content
         }
-        .lineLimit(1)
+        .font(.caption)
+        .padding(.leading, CatalogMetrics.titleX + CatalogMetrics.titleWidth + CatalogMetrics.spacing)
+        .padding(.bottom, 6)
     }
+}
 
-    private func desktopGoToTarget(from command: String) -> Int? {
-        let c = FeatureCommandNormalizer.desktopEquivalent(command).lowercased()
-        guard !c.contains("window --space") else { return nil }
-        guard let range = c.range(of: "yabai -m space --focus ") else { return nil }
-        let suffix = c[range.upperBound...]
-        let digits = suffix.prefix { $0.isNumber }
-        return Int(digits)
+/// A labeled key in a row that has several, such as ← or a desktop number.
+private struct CatalogKey<Recorder: View>: View {
+    let label: String
+    let name: String
+    @ViewBuilder let recorder: Recorder
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 10)
+                .accessibilityLabel(name)
+            recorder
+        }
     }
+}
 
-    private func desktopMoveAndFollowTarget(from command: String) -> Int? {
-        let c = FeatureCommandNormalizer.desktopEquivalent(command).lowercased()
-        guard c.contains("yabai -m window --space ") else { return nil }
-        guard let range = c.range(of: "yabai -m window --space ") else { return nil }
-        let suffix = c[range.upperBound...]
-        let digits = suffix.prefix { $0.isNumber }
-        return Int(digits)
+/// A few quiet words beside a shortcut, such as the apps it is off in.
+struct CatalogTag: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .frame(height: 18)
+            .background(Color.primary.opacity(0.06), in: Capsule())
+    }
+}
+
+struct CatalogIconButton: View {
+    let systemImage: String
+    let help: String
+    var tint: Color = .secondary
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }

@@ -485,7 +485,7 @@ struct RightClickMenuExplainerDiagram: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     menuRow("Float All Windows", pinned: true)
-                    menuRow("Arrange Windows into a Floating Grid", pinned: true)
+                    menuRow("Floating Grid", pinned: true)
                     Divider().padding(.vertical, 2)
                     menuRow("Open MegaMap", pinned: false)
                 }
@@ -520,14 +520,14 @@ struct RightClickMenuExplainerDiagram: View {
 struct LayoutOutcomeExplainerDiagram: View {
     var body: some View {
         ExplainerTwoUp {
-            ExplainerDesktopStage(title: "Leave Floating", label: "Arrange Windows into a Floating Grid", windows: [
+            ExplainerDesktopStage(title: "Leave Floating", label: "Floating Grid", windows: [
                 .init(title: "A", tint: .blue, frame: CGRect(x: 0.04, y: 0.04, width: 0.44, height: 0.44), state: .floating),
                 .init(title: "B", tint: .orange, frame: CGRect(x: 0.52, y: 0.04, width: 0.44, height: 0.44), state: .floating, focused: true),
                 .init(title: "C", tint: .green, frame: CGRect(x: 0.04, y: 0.52, width: 0.44, height: 0.44), state: .floating),
                 .init(title: "D", tint: .purple, frame: CGRect(x: 0.52, y: 0.52, width: 0.44, height: 0.44), state: .floating),
             ])
         } trailing: {
-            ExplainerDesktopStage(title: "End Tiled", label: "Retile Windows into a Balanced Tiled Layout", windows: [
+            ExplainerDesktopStage(title: "End Tiled", label: "Retile & Balance", windows: [
                 .init(title: "A", tint: .blue, frame: CGRect(x: 0, y: 0, width: 0.49, height: 1), state: .tiled, focused: true),
                 .init(title: "B", tint: .orange, frame: CGRect(x: 0.51, y: 0, width: 0.49, height: 0.49), state: .tiled),
                 .init(title: "C", tint: .green, frame: CGRect(x: 0.51, y: 0.51, width: 0.49, height: 0.49), state: .tiled),

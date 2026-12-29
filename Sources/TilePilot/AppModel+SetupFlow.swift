@@ -7,11 +7,11 @@ extension AppModel {
     }
 
     private var helpersInstalledForSetup: Bool {
-        setupItemInstalled("yabai-binary") && setupItemInstalled("skhd-binary")
+        helpersInUse.allSatisfy { setupItemInstalled("\($0.rawValue)-binary") }
     }
 
     var helperServicesRunningForSetup: Bool {
-        setupItemInstalled("helper-service-yabai") && setupItemInstalled("helper-service-skhd")
+        helpersInUse.allSatisfy { setupItemInstalled("helper-service-\($0.rawValue)") }
     }
 
     var yabaiQueryReadyForSetup: Bool {
@@ -19,12 +19,15 @@ extension AppModel {
     }
 
     var windowControlReadyForSetup: Bool {
-        helperServicesRunningForSetup && yabaiQueryReadyForSetup
+        helperServicesRunningForSetup && (!tilingIsNeeded || yabaiQueryReadyForSetup)
     }
 
     var primarySetupAction: SetupNextAction {
         if doctorSnapshot == nil || bootstrapSnapshot == nil {
             return .recheck
+        }
+        if !canControlWindows {
+            return .reviewAccessibility
         }
         if !helpersInstalledForSetup {
             return .installHelpers
@@ -33,14 +36,6 @@ extension AppModel {
             return .startHelperServices
         }
         return .ready
-    }
-
-    var primarySetupActionLabel: String {
-        primarySetupAction.buttonTitle
-    }
-
-    func performPrimarySetupAction() {
-        performSetupAction(primarySetupAction)
     }
 
     func performSetupAction(_ action: SetupNextAction) {

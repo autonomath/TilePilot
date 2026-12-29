@@ -231,7 +231,7 @@ final class HoldToMoveWindowMover: @unchecked Sendable {
             pointer = nil
             var grabbedWindowID: Int?
             if let target = Self.windowUnder(anchor, skipping: skippedWindowNumbers),
-               let window = Self.accessibilityWindow(id: target.windowID, pid: target.pid),
+               let window = AccessibilityWindowFrames.window(id: target.windowID, pid: target.pid, timeout: Self.messagingTimeout),
                Self.canChange(window, mode: mode),
                let frame = AccessibilityWindowFrames.frame(of: window),
                // The window server's frames move during Mission Control and Show Desktop; the real
@@ -325,19 +325,6 @@ final class HoldToMoveWindowMover: @unchecked Sendable {
             return pid == getpid() ? nil : (windowID, pid)
         }
         return nil
-    }
-
-    private static func accessibilityWindow(id: Int, pid: pid_t) -> AXUIElement? {
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, messagingTimeout)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AXUIElement],
-              let window = windows.first(where: { AccessibilityWindowFrames.windowID(of: $0) == id }) else {
-            return nil
-        }
-        AXUIElementSetMessagingTimeout(window, messagingTimeout)
-        return window
     }
 
     /// Full-screen windows stay put, and so do windows whose app won't let them move or resize.

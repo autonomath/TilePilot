@@ -10,8 +10,10 @@ let package = Package(
     ],
     products: [
         .executable(name: "TilePilot", targets: ["TilePilot"]),
+        .executable(name: "TilePilotSlot", targets: ["TilePilotSlot"]),
     ],
     targets: [
+        .executableTarget(name: "TilePilotSlot"),
         .executableTarget(
             name: "TilePilot",
             path: "Sources/TilePilot"

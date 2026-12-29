@@ -3,11 +3,9 @@ import Combine
 import CoreGraphics
 
 @MainActor
-final class WorkSetBackdropController {
-    private final class BackdropPanel: NSPanel {
-        override var canBecomeKey: Bool { false }
-        override var canBecomeMain: Bool { false }
-    }
+final class BackdropPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
 
     private final class BackdropPanelView: NSView {
         var onClick: (() -> Void)?
@@ -27,11 +25,55 @@ final class WorkSetBackdropController {
             layer?.backgroundColor = fillColor.cgColor
         }
 
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
         override func mouseDown(with event: NSEvent) {
             onClick?()
         }
     }
 
+    init(onClick: @escaping () -> Void) {
+        let frame = NSRect(origin: .zero, size: NSSize(width: 600, height: 400))
+        super.init(
+            contentRect: frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        isReleasedWhenClosed = false
+        isOpaque = true
+        backgroundColor = .black
+        hasShadow = false
+        ignoresMouseEvents = false
+        hidesOnDeactivate = false
+        isExcludedFromWindowsMenu = true
+        level = .normal
+        collectionBehavior = [
+            .fullScreenAuxiliary,
+            .ignoresCycle,
+            .transient,
+            .stationary,
+        ]
+        animationBehavior = .none
+        isMovable = false
+        isMovableByWindowBackground = false
+
+        let view = BackdropPanelView(frame: frame)
+        view.onClick = onClick
+        contentView = view
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(frame: CGRect, color: NSColor) {
+        backgroundColor = color
+        (contentView as? BackdropPanelView)?.update(fillColor: color)
+        setFrame(frame, display: true)
+    }
+}
+
+@MainActor
+final class WorkSetBackdropController {
     private let model: AppModel
     private var cancellables: Set<AnyCancellable> = []
     private var panelsByScope: [WorkSetScopeKey: BackdropPanel] = [:]
@@ -59,25 +101,28 @@ final class WorkSetBackdropController {
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
-                self?.reapplyCurrentPresentations()
+                self?.fitToScreens()
             }
             .store(in: &cancellables)
 
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
-                self?.reapplyCurrentPresentations()
+                self?.fitToScreens()
             }
             .store(in: &cancellables)
     }
 
-    private func reapplyCurrentPresentations() {
-        applyBackdropPresentations(
-            combinedPresentations(
-                workSet: model.workSetBackdropPresentations,
-                picker: model.recentWindowTilerBackdropPresentations
-            )
+    /// Leaves the order alone. Windows have moved up and down since a backdrop was placed, and it
+    /// must not end up on top of the ones it's for.
+    private func fitToScreens() {
+        let presentations = combinedPresentations(
+            workSet: model.workSetBackdropPresentations,
+            picker: model.recentWindowTilerBackdropPresentations
         )
+        for (scopeKey, panel) in panelsByScope {
+            if let presentation = presentations[scopeKey] { fit(panel, to: presentation) }
+        }
     }
 
     private func combinedPresentations(
@@ -103,39 +148,21 @@ final class WorkSetBackdropController {
     }
 
     private func createPanel(scopeKey: WorkSetScopeKey) -> BackdropPanel {
-        let frame = NSRect(origin: .zero, size: NSSize(width: 600, height: 400))
-        let panel = BackdropPanel(
-            contentRect: frame,
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        panel.isOpaque = true
-        panel.backgroundColor = .black
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = false
-        panel.hidesOnDeactivate = false
-        panel.isExcludedFromWindowsMenu = true
-        panel.level = .normal
-        panel.collectionBehavior = [
-            .fullScreenAuxiliary,
-            .ignoresCycle,
-            .transient,
-            .stationary,
-        ]
-        panel.animationBehavior = .none
-        panel.isMovable = false
-        panel.isMovableByWindowBackground = false
-
-        let view = BackdropPanelView(frame: frame)
-        view.onClick = { [weak self] in
+        BackdropPanel { [weak self] in
             self?.model.dismissActiveBackdrop(for: scopeKey)
         }
-        panel.contentView = view
-        return panel
     }
 
     private func update(panel: BackdropPanel, with presentation: WorkSetBackdropPresentation) {
+        fit(panel, to: presentation)
+        if let anchorWindow = presentation.anchorWindow, isOnScreen(anchorWindow.id) {
+            panel.order(.above, relativeTo: anchorWindow.id)
+        } else {
+            panel.orderFront(nil)
+        }
+    }
+
+    private func fit(_ panel: BackdropPanel, to presentation: WorkSetBackdropPresentation) {
         let displayRect = convertTopOriginRectToAppKit(
             CGRect(
                 x: presentation.display.frameX,
@@ -146,30 +173,7 @@ final class WorkSetBackdropController {
         )
         let targetScreen = bestScreen(for: displayRect)
         let targetFrame = (targetScreen?.visibleFrame ?? displayRect).integral
-        let fillColor = presentation.color.nsColor
-
-        let backdropView: BackdropPanelView
-        if let existing = panel.contentView as? BackdropPanelView {
-            backdropView = existing
-        } else {
-            backdropView = BackdropPanelView(frame: NSRect(origin: .zero, size: targetFrame.size))
-            backdropView.onClick = { [weak self] in
-                self?.model.dismissActiveBackdrop(for: presentation.scopeKey)
-            }
-            panel.contentView = backdropView
-        }
-
-        panel.backgroundColor = fillColor
-        backdropView.frame = NSRect(origin: .zero, size: targetFrame.size)
-        backdropView.update(fillColor: fillColor)
-        panel.setFrame(targetFrame, display: true)
-
-        if let anchorWindow = presentation.anchorWindow,
-           let windowNumber = targetWindowNumber(for: anchorWindow) {
-            panel.order(.above, relativeTo: Int(windowNumber))
-        } else {
-            panel.orderFront(nil)
-        }
+        panel.configure(frame: targetFrame, color: presentation.color.nsColor)
     }
 
     private func dispose(_ panel: BackdropPanel) {
@@ -193,17 +197,6 @@ final class WorkSetBackdropController {
         return best
     }
 
-    private func resolvedGlobalRect(for window: WindowState) -> CGRect {
-        convertTopOriginRectToAppKit(
-            CGRect(
-                x: window.frameX,
-                y: window.frameY,
-                width: window.frameW,
-                height: window.frameH
-            )
-        )
-    }
-
     private func convertTopOriginRectToAppKit(_ rect: CGRect) -> CGRect {
         let screens = NSScreen.screens
         guard !screens.isEmpty else { return rect }
@@ -223,48 +216,8 @@ final class WorkSetBackdropController {
         )
     }
 
-    private func targetWindowNumber(for window: WindowState) -> CGWindowID? {
-        guard let rawInfo = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
-              !rawInfo.isEmpty else {
-            return nil
-        }
-
-        if let orderIndex = window.windowServerOrderIndex,
-           rawInfo.indices.contains(orderIndex),
-           let number = rawInfo[orderIndex][kCGWindowNumber as String] as? NSNumber {
-            return CGWindowID(number.uint32Value)
-        }
-
-        let targetRect = resolvedGlobalRect(for: window)
-        var bestNumber: CGWindowID?
-        var bestScore: CGFloat = .greatestFiniteMagnitude
-
-        for entry in rawInfo {
-            guard let ownerPID = entry[kCGWindowOwnerPID as String] as? Int,
-                  ownerPID == window.pid,
-                  let layer = entry[kCGWindowLayer as String] as? Int,
-                  layer == 0,
-                  let number = entry[kCGWindowNumber as String] as? UInt32,
-                  let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary,
-                  let cgRect = CGRect(dictionaryRepresentation: boundsDict) else {
-                continue
-            }
-
-            let rect = convertTopOriginRectToAppKit(cgRect)
-            if rect.isEmpty { continue }
-
-            let dx = abs(rect.minX - targetRect.minX)
-            let dy = abs(rect.minY - targetRect.minY)
-            let dw = abs(rect.width - targetRect.width)
-            let dh = abs(rect.height - targetRect.height)
-            let score = (dx * 2.0) + (dy * 2.0) + dw + dh
-
-            if score < bestScore {
-                bestScore = score
-                bestNumber = CGWindowID(number)
-            }
-        }
-
-        return bestNumber
+    private func isOnScreen(_ windowID: Int) -> Bool {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.contains { ($0[kCGWindowNumber as String] as? NSNumber)?.intValue == windowID }
     }
 }

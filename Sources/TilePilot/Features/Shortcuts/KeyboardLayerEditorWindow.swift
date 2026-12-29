@@ -12,6 +12,13 @@ private final class KeyboardLayerEditorPanel: NSPanel {
             onClose?()
             return true
         }
+        if event.type == .keyDown, event.charactersIgnoringModifiers?.lowercased() == "f",
+           event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+           let field = initialFirstResponder as? NSSearchField {
+            makeFirstResponder(field)
+            field.selectText(nil)
+            return true
+        }
         return super.performKeyEquivalent(with: event)
     }
 
@@ -129,6 +136,16 @@ struct KeyboardLayerActionIcon: View {
         case .symbol(let name):
             Image(systemName: name)
                 .foregroundStyle(.secondary)
+        case .placement(let slot):
+            Canvas { context, size in
+                let bounds = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: size.height * 0.15)
+                let outline = Path(roundedRect: bounds, cornerRadius: 2)
+                context.stroke(outline, with: .foreground, lineWidth: 1)
+                let inside = bounds.insetBy(dx: 2, dy: 2)
+                let fill = CGRect(x: inside.minX + slot.minX * inside.width, y: inside.minY + slot.minY * inside.height,
+                                  width: slot.width * inside.width, height: slot.height * inside.height)
+                context.fill(Path(roundedRect: fill, cornerRadius: 1), with: .color(.accentColor))
+            }
         case .app(let path):
             Image(nsImage: NSWorkspace.shared.icon(forFile: path))
                 .resizable()
@@ -147,7 +164,9 @@ struct KeyboardLayerEditorView: View {
     @State private var installedApps: [KeyboardLayerApp] = []
     @State private var appleShortcuts: [String] = []
     @State private var loadingShortcuts = true
-    @FocusState private var searchFocused: Bool
+    @State private var results: [KeyboardLayerPickerItem] = []
+    @State private var highlightedID: String?
+    private var isSearching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     @FocusState private var draftFocused: Bool
 
     private var layer: KeyboardLayer? { model.keyboardLayers.first { $0.id == target.layerID } }
@@ -231,11 +250,11 @@ struct KeyboardLayerEditorView: View {
 
     private var sidebar: some View {
         List(selection: Binding<KeyboardLayerActionCategory?>(
-            get: { query.isEmpty ? category : nil },
+            get: { isSearching ? nil : category },
             set: { picked in
                 guard let picked else { return }
                 category = picked
-                query = ""
+                updateSearch("")
             }
         )) {
             ForEach(KeyboardLayerActionCategory.allCases) { category in
@@ -250,92 +269,163 @@ struct KeyboardLayerEditorView: View {
     // MARK: Right: search, actions, settings
 
     private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-            TextField("Search actions, apps, and shortcuts", text: $query)
-                .textFieldStyle(.plain)
-                .focused($searchFocused)
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Clear search")
+        KeyboardLayerActionSearchField(
+            query: Binding(get: { query }, set: { updateSearch($0) }),
+            focusOnOpen: model.keyboardLayerEditorDraft == nil,
+            move: { moveHighlight($0) },
+            choose: {
+                guard let item = results.first(where: { $0.id == highlightedID }) else { return isSearching }
+                choose(item)
+                return true
             }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color(nsColor: .separatorColor)))
-        .padding(10)
+        )
+        .frame(height: 30)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
     }
 
-    /// The chosen category's sections, or search results grouped by category.
-    private var groups: [(title: String, items: [KeyboardLayerPickerItem])] {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty {
-            let rows = items.filter { $0.category == category }
-            return category.sections.compactMap { section in
-                let sectionRows = rows.filter { $0.section == section }
-                // Apple Shortcuts keeps its Refresh button while it's empty.
-                guard !sectionRows.isEmpty || section == "Apple Shortcuts" else { return nil }
-                return (section, sectionRows)
-            }
-        }
-        let results = KeyboardLayerActionCatalog.search(items, query: trimmed)
-        return KeyboardLayerActionCategory.allCases.compactMap { category in
-            let rows = results.filter { $0.category == category }
-            return rows.isEmpty ? nil : (category.title, rows)
+    private func updateSearch(_ text: String) {
+        query = text
+        updateResults(keepingHighlight: false)
+    }
+
+    private func updateResults(keepingHighlight: Bool) {
+        results = isSearching ? KeyboardLayerActionCatalog.search(items, query: query) : []
+        if !keepingHighlight || !results.contains(where: { $0.id == highlightedID }) {
+            highlightedID = results.first?.id
         }
     }
 
+    private func moveHighlight(_ distance: Int) -> Bool {
+        guard let index = results.firstIndex(where: { $0.id == highlightedID }) else { return false }
+        highlightedID = results[min(max(index + distance, 0), results.count - 1)].id
+        return true
+    }
+
+    @ViewBuilder
     private func actionList(_ binding: KeyboardLayerBinding) -> some View {
-        let groups = groups
-        return List {
-            ForEach(groups, id: \.title) { group in
-                Section {
-                    if group.items.isEmpty {
-                        Text(loadingShortcuts ? "Loading…" : "No shortcuts found.")
+        if isSearching {
+            ScrollViewReader { proxy in
+                List {
+                    if results.isEmpty {
+                        Text("No actions match “\(query)”.")
                             .foregroundStyle(.secondary)
+                    } else {
+                        Section {
+                            ForEach(results) { item in
+                                row(item, binding)
+                                    .listRowBackground(item.id == highlightedID ? Color.accentColor.opacity(0.15) : Color.clear)
+                                    .id(item.id)
+                            }
+                        } header: {
+                            HStack {
+                                Text("\(results.count) \(results.count == 1 ? "result" : "results")")
+                                Spacer()
+                                Text("↑ ↓ to browse   ↩ to choose")
+                            }
+                        }
                     }
-                    ForEach(group.items) { item in
-                        row(item, binding)
-                    }
-                } header: {
-                    HStack {
-                        Text(group.title)
-                        Spacer()
-                        if group.title == "Apple Shortcuts" {
-                            Button("Refresh", action: reloadAppleShortcuts)
-                                .buttonStyle(.borderless)
-                                .controlSize(.small)
+                }
+                .listStyle(.inset)
+                .onChange(of: highlightedID) { id in
+                    if let id { proxy.scrollTo(id) }
+                }
+            }
+        } else {
+            let rows = items.filter { $0.category == category }
+            List {
+                ForEach(category.sections, id: \.self) { section in
+                    let entries = rows.filter { $0.section == section }
+                    if !entries.isEmpty || section == "Apple Shortcuts" {
+                        Section {
+                            if entries.isEmpty {
+                                Text(loadingShortcuts ? "Loading…" : "No shortcuts found.")
+                                    .foregroundStyle(.secondary)
+                            } else if category == .windows && (section == "Focus" || section == "Snap") {
+                                actionGrid(entries, binding)
+                            } else {
+                                ForEach(entries) { item in row(item, binding) }
+                            }
+                        } header: {
+                            HStack {
+                                Text(section)
+                                Spacer()
+                                if section == "Apple Shortcuts" {
+                                    Button("Refresh", action: reloadAppleShortcuts)
+                                        .buttonStyle(.borderless)
+                                        .controlSize(.small)
+                                }
+                            }
                         }
                     }
                 }
             }
-            if groups.isEmpty {
-                Text("Nothing matches “\(query)”.")
-                    .foregroundStyle(.secondary)
+            .listStyle(.inset)
+            .id(category)
+        }
+    }
+
+    private func actionGrid(_ entries: [KeyboardLayerPickerItem], _ binding: KeyboardLayerBinding) -> some View {
+        let columns = entries.first?.section == "Focus"
+            ? Array(repeating: GridItem(.flexible(), spacing: 6), count: entries.count)
+            : [GridItem(.adaptive(minimum: 100), spacing: 6)]
+        return LazyVGrid(columns: columns, spacing: 6) {
+            ForEach(entries) { item in
+                let current = isCurrent(item, binding)
+                let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+                Button {
+                    choose(item)
+                } label: {
+                    VStack(spacing: 4) {
+                        KeyboardLayerActionIcon(icon: item.icon)
+                            .font(.system(size: 16, weight: .medium))
+                            .frame(width: 31, height: 21)
+                        Text(item.gridTitle)
+                            .font(.callout)
+                        if let note = item.note {
+                            Text(note).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity)
+                    .background(current ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06), in: shape)
+                    .overlay(shape.strokeBorder(current ? Color.accentColor : Color.secondary.opacity(0.2)))
+                    .overlay(alignment: .topTrailing) {
+                        if current {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor).padding(4)
+                        }
+                    }
+                    .contentShape(shape)
+                }
+                .buttonStyle(.plain)
+                .help(item.title)
+                .accessibilityLabel(item.title)
+                .accessibilityValue(item.note ?? "")
+                .accessibilityAddTraits(current ? .isSelected : [])
             }
         }
-        .listStyle(.inset)
-        .id(category)
+        .padding(.vertical, 4)
+        .listRowSeparator(.hidden)
     }
 
     private func row(_ item: KeyboardLayerPickerItem, _ binding: KeyboardLayerBinding) -> some View {
         let current = isCurrent(item, binding)
         return Button {
+            if isSearching { highlightedID = item.id }
             choose(item)
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 9) {
                 KeyboardLayerActionIcon(icon: item.icon)
-                    .frame(width: 18, height: 18)
-                Text(item.title)
-                    .lineLimit(1)
+                    .frame(width: 20, height: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title).lineLimit(1)
+                    if isSearching {
+                        Text(item.category.title == item.section ? item.section : "\(item.category.title) › \(item.section)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer(minLength: 8)
                 if let note = item.note {
                     Text(note)
@@ -343,10 +433,11 @@ struct KeyboardLayerEditorView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                Image(systemName: "checkmark")
-                    .foregroundStyle(Color.accentColor)
-                    .opacity(current ? 1 : 0)
+                if current {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                }
             }
+            .padding(.vertical, 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -390,7 +481,11 @@ struct KeyboardLayerEditorView: View {
             }
             .padding([.horizontal, .bottom], 10)
             .id(draft.setting)
-            .onAppear { draftFocused = true }
+            .task {
+                // The field must be in the panel's responder chain before requesting focus.
+                await Task.yield()
+                draftFocused = true
+            }
         } else if model.keyboardLayerRecordingTarget == outputTarget || outputKey(binding) != nil {
             VStack(alignment: .leading, spacing: 6) {
                 Divider()
@@ -475,7 +570,11 @@ struct KeyboardLayerEditorView: View {
         case .chooseApp:
             model.chooseKeyboardLayerApp(layerID: target.layerID, bindingID: target.bindingID)
         case .setting(let setting):
-            model.selectKeyboardLayerEditorSetting(setting)
+            if model.keyboardLayerEditorDraft?.setting == setting {
+                draftFocused = true
+            } else {
+                model.selectKeyboardLayerEditorSetting(setting)
+            }
         }
     }
 
@@ -483,16 +582,20 @@ struct KeyboardLayerEditorView: View {
     private func load() async {
         items = model.keyboardLayerPickerItems(installedApps: [], appleShortcuts: [])
         category = KeyboardLayerActionCatalog.category(for: binding?.action, in: items)
-        if !target.recordsKey { searchFocused = true }
         async let apps = Task.detached(priority: .userInitiated) {
             KeyboardLayerAppScanner.installedApps(in: KeyboardLayerAppScanner.standardRoots)
         }.value
         async let shortcuts = model.loadAppleShortcutNames()
         installedApps = await apps
-        items = model.keyboardLayerPickerItems(installedApps: installedApps, appleShortcuts: appleShortcuts)
+        rebuildItems()
         appleShortcuts = await shortcuts
         loadingShortcuts = false
+        rebuildItems()
+    }
+
+    private func rebuildItems() {
         items = model.keyboardLayerPickerItems(installedApps: installedApps, appleShortcuts: appleShortcuts)
+        updateResults(keepingHighlight: true)
     }
 
     private func reloadAppleShortcuts() {
@@ -500,7 +603,7 @@ struct KeyboardLayerEditorView: View {
         Task {
             appleShortcuts = await model.loadAppleShortcutNames()
             loadingShortcuts = false
-            items = model.keyboardLayerPickerItems(installedApps: installedApps, appleShortcuts: appleShortcuts)
+            rebuildItems()
         }
     }
 }

@@ -11,6 +11,7 @@ struct AppearanceDashboardView: View {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 16) {
                         overlaysCard
+                        soloWindowCard
                         spacingCard
                     }
                     .frame(width: 400)
@@ -92,18 +93,40 @@ struct AppearanceDashboardView: View {
         }
     }
 
+    private var soloWindowCard: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Backdrop")
+                    colorPicker("Solo backdrop", color: model.soloWindowSettings.color) {
+                        model.soloWindowSettings.color = $0
+                    }
+                    Slider(value: $model.soloWindowSettings.opacity, in: 0.1 ... 1, step: 0.05) {
+                        Text("Backdrop opacity")
+                    }
+                    .labelsHidden()
+                    Text(model.soloWindowSettings.opacity, format: .percent.precision(.fractionLength(0)))
+                        .monospacedDigit()
+                        .frame(width: 48, alignment: .trailing)
+                }
+                Toggle("Cover other displays", isOn: $model.soloWindowSettings.allDisplays)
+                Toggle("Hold ⌥ to peek behind the window", isOn: $model.soloWindowSettings.peek)
+                Toggle("Follow focus on this desktop", isOn: $model.soloWindowSettings.followFocus)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            HelpSectionLabel(title: "Solo Window", systemImage: "rectangle.center.inset.filled", topic: .soloWindow)
+        }
+    }
+
     private var spacingCard: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Applies to every tiled desktop.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                     GridRow {
-                        Text("Screen edge padding")
+                        Text("Padding around tiled windows")
                         AppearanceIntegerField(
-                            title: "Screen edge padding",
+                            title: "Padding around tiled windows",
                             unit: "pt",
                             value: Binding(
                                 get: { model.windowBehaviorPolicyDraft.outerPadding },
@@ -124,11 +147,20 @@ struct AppearanceDashboardView: View {
                             range: 0 ... 100
                         )
                     }
+                    GridRow {
+                        Text("Gap in Floating Grid")
+                        AppearanceIntegerField(
+                            title: "Gap in Floating Grid",
+                            unit: "pt",
+                            value: $model.floatingGridGap,
+                            range: 0 ... 100
+                        )
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
-            Label("Tiling Spacing", systemImage: "rectangle.split.3x1")
+            Label("Window Spacing", systemImage: "rectangle.split.3x1")
         }
     }
 
@@ -144,7 +176,7 @@ struct AppearanceDashboardView: View {
                     edgePadding: CGFloat(model.windowBehaviorPolicyDraft.outerPadding),
                     gap: CGFloat(model.windowBehaviorPolicyDraft.windowGap)
                 )
-                Text("Spacing is drawn to scale for a display \(Int(AppearanceOverlayPreview.referenceScreenWidth)) points wide.")
+                Text("Tiled spacing is drawn to scale for a display \(Int(AppearanceOverlayPreview.referenceScreenWidth)) points wide.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

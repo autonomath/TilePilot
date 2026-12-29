@@ -142,8 +142,4 @@ final class MegamapScreenshotCache {
         }
     }
 
-    func clear() {
-        cache.removeAllObjects()
-        keysByPath.removeAll()
-    }
 }

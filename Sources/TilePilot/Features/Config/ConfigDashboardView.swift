@@ -96,7 +96,7 @@ struct ConfigDashboardView: View {
                     }
                     .disabled(!model.isManagedConfigDraftDirty || model.isSavingConfig || model.isRestoringConfig)
 
-                    Button(model.isSavingConfig ? "Saving..." : "Save skhd Shortcuts") {
+                    Button(model.isSavingConfig ? "Saving..." : "Save Shortcuts") {
                         model.saveManagedConfigSection()
                     }
                     .buttonStyle(.borderedProminent)
@@ -125,7 +125,7 @@ struct ConfigDashboardView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Managed Section Editor")
                     .font(.headline)
-                Text("Basic validation checks for malformed lines (heuristic). The app attempts a best-effort `skhd` restart after save.")
+                Text("Your shortcuts change as soon as you save.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 TextEditor(text: draftBinding)

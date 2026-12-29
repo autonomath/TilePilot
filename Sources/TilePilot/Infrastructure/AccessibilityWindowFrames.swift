@@ -46,6 +46,17 @@ enum AccessibilityWindowFrames {
         return result
     }
 
+    static func window(id: Int, pid: pid_t, timeout: Float = 0.25) -> AXUIElement? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, timeout)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+              let windows = value as? [AXUIElement],
+              let window = windows.first(where: { windowID(of: $0) == id }) else { return nil }
+        AXUIElementSetMessagingTimeout(window, timeout)
+        return window
+    }
+
     static func windowID(of window: AXUIElement) -> Int? {
         var windowID = CGWindowID(0)
         guard let getWindow, getWindow(window, &windowID) == .success else { return nil }

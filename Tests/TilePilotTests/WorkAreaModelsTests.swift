@@ -1,5 +1,6 @@
 #if canImport(XCTest)
-import CoreGraphics
+import AppKit
+import QuartzCore
 import XCTest
 @testable import TilePilot
 
@@ -18,6 +19,8 @@ final class WorkAreaModelsTests: XCTestCase {
         var original = configuration(uuid: "abcdef01-2345-4678-9abc-def012345678")
         original.containmentEnabled = false
         original.excludedApps = ["Finder"]
+        original.backgroundEnabled = true
+        original.backgroundColor = OverlayAccentColor(red: 0.1, green: 0.2, blue: 0.3, alpha: 1)
         let decoded = try JSONDecoder().decode(WorkAreaConfiguration.self, from: JSONEncoder().encode(original))
         XCTAssertEqual(decoded, original)
         XCTAssertEqual(decoded.displayUUID, "ABCDEF01-2345-4678-9ABC-DEF012345678")
@@ -30,8 +33,73 @@ final class WorkAreaModelsTests: XCTestCase {
         let decoded = try JSONDecoder().decode(WorkAreaConfiguration.self, from: Data(json.utf8))
         XCTAssertTrue(decoded.enabled)
         XCTAssertTrue(decoded.containmentEnabled)
+        XCTAssertFalse(decoded.backgroundEnabled)
+        XCTAssertEqual(decoded.backgroundColor, .workAreaBackgroundDefault)
         XCTAssertEqual(decoded.excludedApps, [])
         XCTAssertEqual(decoded.normalizedRect, CGRect(x: 0.1, y: 0.2, width: 0.5, height: 0.5))
+    }
+
+    func testBackgroundIsOptInAndRemembersItsColorWhileOff() {
+        var saved = configuration(uuid: "AAA")
+        XCTAssertNil(saved.activeBackgroundColor)
+        saved.backgroundEnabled = true
+        XCTAssertEqual(saved.activeBackgroundColor, OverlayAccentColor(red: 0, green: 0, blue: 0, alpha: 1))
+        saved.backgroundColor = .floatingDefault
+        saved.enabled = false
+        XCTAssertNil(saved.activeBackgroundColor)
+        saved.enabled = true
+        XCTAssertEqual(saved.activeBackgroundColor, .floatingDefault)
+        saved.backgroundEnabled = false
+        XCTAssertNil(saved.activeBackgroundColor)
+    }
+
+    @MainActor
+    func testBackgroundPanelFollowsOneDisplayAndClosesOnReset() throws {
+        _ = NSApplication.shared
+        guard let screen = NSScreen.screens.last, let uuid = AppModel.workAreaScreenUUID(screen) else {
+            throw XCTSkip("Needs a connected display")
+        }
+        let model = AppModel()
+        var area = configuration(uuid: uuid, name: screen.localizedName, width: screen.frame.width, height: screen.frame.height)
+        area.containmentEnabled = false
+        model.workAreas = [area]
+        let controller = WorkAreaBackgroundController(model: model)
+        defer {
+            model.workAreas = []
+            withExtendedLifetime(controller) {}
+        }
+        func backgrounds() -> [NSWindow] {
+            NSApp.windows.filter { $0.isVisible && $0.level.rawValue < 0 }
+        }
+        XCTAssertTrue(backgrounds().isEmpty)
+        model.workAreas[0].backgroundEnabled = true
+        let panel = try XCTUnwrap(backgrounds().first)
+        XCTAssertEqual(backgrounds().count, 1)
+        XCTAssertEqual(panel.frame, screen.frame)
+        XCTAssertGreaterThan(panel.level.rawValue, Int(CGWindowLevelForKey(.desktopIconWindow)))
+        CATransaction.flush() // AppKit defers the order and level changes until the transaction commits.
+        let listed = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]]
+        let window = listed?.first { $0[kCGWindowNumber as String] as? Int == panel.windowNumber }
+        let layer = try XCTUnwrap(window?[kCGWindowLayer as String] as? Int)
+        XCTAssertEqual(layer, panel.level.rawValue)
+        XCTAssertLessThan(layer, NSWindow.Level.normal.rawValue)
+        XCTAssertFalse(panel.ignoresMouseEvents)
+        XCTAssertTrue(panel.collectionBehavior.contains(.canJoinAllSpaces))
+        XCTAssertTrue(panel.isOpaque)
+        XCTAssertFalse(panel.canBecomeKey)
+        XCTAssertFalse(panel.canBecomeMain)
+        XCTAssertEqual(panel.backgroundColor, OverlayAccentColor.workAreaBackgroundDefault.nsColor)
+        model.workAreas[0].backgroundColor = .floatingDefault
+        XCTAssertEqual(panel.backgroundColor, OverlayAccentColor.floatingDefault.nsColor)
+        model.workAreas[0].enabled = false
+        XCTAssertTrue(backgrounds().isEmpty)
+        model.workAreas[0].enabled = true
+        XCTAssertEqual(backgrounds().count, 1)
+        model.workAreas[0].backgroundEnabled = false
+        XCTAssertTrue(backgrounds().isEmpty)
+        model.workAreas[0].backgroundEnabled = true
+        model.workAreas = ReleaseDefaultsService().currentProfile().userState.workAreas
+        XCTAssertTrue(backgrounds().isEmpty)
     }
 
     func testMatchingPrefersUUID() {
@@ -101,7 +169,7 @@ final class WorkAreaModelsTests: XCTestCase {
                 floating: floating, hasAXReference: true, canMove: true, canResize: true,
                 title: "Note", role: "AXWindow", subrole: subrole,
                 focused: false, isVisible: true, isMinimized: false, isHidden: false,
-                source: .yabai, lastUpdatedAt: Date(), isNativeFullscreen: fullscreen
+                source: .live, lastUpdatedAt: Date(), isNativeFullscreen: fullscreen
             )
         }
         func candidate(_ window: WindowState, layout: String) -> Bool {
@@ -130,7 +198,7 @@ final class WorkAreaModelsTests: XCTestCase {
                 title: "Wire", role: hasAXReference ? "AXWindow" : "", subrole: hasAXReference ? "AXStandardWindow" : "",
                 focused: false, isVisible: true, isMinimized: false, isHidden: false,
                 hasWindowServerMatch: onScreen,
-                source: .yabai, lastUpdatedAt: Date()
+                source: .live, lastUpdatedAt: Date()
             )
         }
         func candidate(_ window: WindowState) -> Bool {

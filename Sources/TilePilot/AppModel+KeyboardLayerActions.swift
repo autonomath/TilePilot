@@ -7,8 +7,8 @@ extension AppModel {
     func keyboardLayerUnmetNote(_ requirement: KeyboardLayerRequirement) -> String? {
         switch requirement {
         case .none: return nil
-        case .yabai: return canRunYabaiRuntimeCommands ? nil : "Needs yabai running"
-        case .scriptingAddition: return canRunScriptingAdditionDesktopActions ? nil : "Needs yabai’s scripting addition"
+        case .windowControl: return canControlWindows ? nil : "Needs Accessibility access for TilePilot"
+        case .tiling: return desktopTilingEnabled(spaceIndex: activeDesktopIndex ?? 0) == true ? nil : "Needs a tiled desktop"
         }
     }
 
@@ -21,20 +21,19 @@ extension AppModel {
             reportKeyboardLayerFailure("\(builtIn.title) didn’t work: \(note).")
             return
         }
-        // A key press is user-initiated: keep App Nap from slowing the yabai calls several-fold.
+        // A key press is user-initiated: keep App Nap from slowing it down several-fold.
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Keyboard layer")
         defer { ProcessInfo.processInfo.endActivity(activity) }
 
         switch builtIn.work {
-        case .yabai(let commands):
-            _ = await runKeyboardLayerYabai(commands, title: builtIn.title)
+        case .windowCommand(let arguments):
+            _ = await runKeyboardLayerCommand(arguments, title: builtIn.title)
         case .snap(let slot):
             await snapFocusedWindow(to: slot, title: builtIn.title)
         case .goToDesktop(let index):
             focusDesktop(index: index)
         case .moveToDesktop(let space):
-            // --focus follows the window there; `space --focus` can't switch desktops with SIP on (macOS 27).
-            _ = await runKeyboardLayerYabai([["-m", "window", "--space", space, "--focus"]], title: builtIn.title)
+            _ = await runKeyboardLayerCommand(["window", "--space", space, "--focus"], title: builtIn.title)
         case .keys(let chords):
             for (index, chord) in chords.enumerated() {
                 if index > 0 { try? await Task.sleep(for: .milliseconds(200)) }
@@ -42,12 +41,7 @@ extension AppModel {
             }
         case .systemKey(let key):
             Self.postSystemKey(key)
-        case .overview(let arguments, let missionControlArgument):
-            if canRunYabaiRuntimeCommands {
-                let result = await doctorService.runSupportCommand(yabaiCommand(arguments, timeout: 1.5))
-                appendCommandLog(from: result)
-                if result.isSuccess { return }
-            }
+        case .overview(let missionControlArgument):
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.arguments = missionControlArgument.map { [$0] } ?? []
             openKeyboardLayerApplication(URL(fileURLWithPath: "/System/Applications/Mission Control.app"), configuration, title: builtIn.title)
@@ -73,24 +67,17 @@ extension AppModel {
         }
     }
 
-    /// Runs yabai commands in order and stops at the first failure.
-    private func runKeyboardLayerYabai(_ commands: [[String]], title: String) async -> Bool {
-        for arguments in commands {
-            let result = await doctorService.runSupportCommand(yabaiCommand(arguments, timeout: 1.5))
-            appendCommandLog(from: result)
-            guard result.isSuccess else {
-                reportKeyboardLayerFailure(title, result)
-                return false
-            }
-        }
-        return true
+    private func runKeyboardLayerCommand(_ arguments: [String], title: String) async -> Bool {
+        let result = await runWindowCommand(arguments)
+        if !result.isSuccess { reportKeyboardLayerFailure(title, result) }
+        return result.isSuccess
     }
 
     /// Floats the focused window if it's tiled, then places it in `slot` of its Work Area (the
     /// visible screen when there's none), the same way Fill Work Area does.
     private func snapFocusedWindow(to slot: CGRect?, title: String) async {
         await refreshLiveState()
-        guard let snapshot = workAreaSnapshot, snapshot.source == .yabai,
+        guard let snapshot = workAreaSnapshot, snapshot.source == .live,
               let window = snapshot.windows.first(where: \.focused) else {
             reportKeyboardLayerFailure("\(title) didn’t work: no focused window.")
             return
@@ -103,9 +90,8 @@ extension AppModel {
             reportKeyboardLayerFailure("\(title) didn’t work: the window’s display is unavailable.")
             return
         }
-        let layout = snapshot.spaces.first(where: { $0.index == window.space })?.layout?.lowercased() ?? "float"
-        if !window.floating && layout != "float" {
-            guard await runKeyboardLayerYabai([["-m", "window", String(window.id), "--toggle", "float"]], title: title) else { return }
+        if isTiled(window, in: snapshot.spaces) {
+            guard await runKeyboardLayerCommand(["window", String(window.id), "--toggle", "float"], title: title) else { return }
         }
         let area = resolvedWorkArea(for: display) ?? workAreaVisibleFrame(for: display) ?? workAreaDisplayFrame(for: display)
         let target = WorkAreaGeometry.snapFrame(slot: slot, windowSize: CGSize(width: window.frameW, height: window.frameH), area: area)

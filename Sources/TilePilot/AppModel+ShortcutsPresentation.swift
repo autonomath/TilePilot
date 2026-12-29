@@ -3,10 +3,6 @@ import SwiftUI
 
 @MainActor
 extension AppModel {
-var unifiedControlRows: [UnifiedControlRow] {
-    cachedUnifiedControlRows
-}
-
 func buildUnifiedControlRows() -> [UnifiedControlRow] {
     var byIntent: [String: UnifiedControlRow] = [:]
     var actionIDsBoundToShortcut: Set<TilePilotActionID> = []
@@ -29,7 +25,6 @@ func buildUnifiedControlRows() -> [UnifiedControlRow] {
             shortcutEntry: entry,
             actionID: matchingAction,
             secondaryActionIDs: [],
-            isExperimental: group == .experimental,
             disabledReason: matchingAction.flatMap { actionCard(for: $0)?.disabledReason },
             intentKey: intent,
             featureID: nil
@@ -49,7 +44,6 @@ func buildUnifiedControlRows() -> [UnifiedControlRow] {
                     shortcutEntry: existing.shortcutEntry,
                     actionID: card.id,
                     secondaryActionIDs: existing.secondaryActionIDs,
-                    isExperimental: existing.isExperimental,
                     disabledReason: card.disabledReason,
                     intentKey: existing.intentKey,
                     featureID: existing.featureID
@@ -70,7 +64,6 @@ func buildUnifiedControlRows() -> [UnifiedControlRow] {
                     shortcutEntry: existing.shortcutEntry,
                     actionID: existing.actionID,
                     secondaryActionIDs: dedupedSecondary,
-                    isExperimental: existing.isExperimental,
                     disabledReason: existing.disabledReason ?? card.disabledReason,
                     intentKey: existing.intentKey,
                     featureID: existing.featureID
@@ -93,7 +86,6 @@ func buildUnifiedControlRows() -> [UnifiedControlRow] {
             shortcutEntry: nil,
             actionID: card.id,
             secondaryActionIDs: [],
-            isExperimental: group == .experimental,
             disabledReason: card.disabledReason,
             intentKey: intent,
             featureID: nil
@@ -124,29 +116,18 @@ func buildFeatureControlRows(from baseRows: [UnifiedControlRow]) -> [FeatureCont
             usedFeatureIDs.insert(mappedDefinition.id)
         }
         let disabledReason = mappedDefinition.map { featureDisabledReason(for: $0) } ?? row.disabledReason
-        let bindingState: FeatureShortcutBindingState
-        if let disabledReason {
-            bindingState = .disabled(reason: disabledReason)
-        } else if let entry = row.shortcutEntry {
-            bindingState = .assigned(combo: entry.combo)
-        } else {
-            bindingState = .missing
-        }
         let candidate = FeatureControlRow(
             id: mappedDefinition.map { "feature-\($0.id.rawValue)" } ?? row.id,
             featureID: mappedDefinition?.id,
             group: mappedDefinition?.group ?? row.group,
             title: mappedDefinition?.title ?? row.title,
             description: mappedDefinition?.description ?? row.description,
-            backend: mappedDefinition?.backend ?? (row.shortcutEntry == nil ? .tilePilotAction : .shortcutCommand),
-            capabilityGate: mappedDefinition?.capabilityGate ?? .none,
             shortcutEntry: row.shortcutEntry,
             actionID: mappedDefinition?.actionID ?? row.actionID,
             preferredCommand: mappedDefinition?.preferredCommand,
             assignedCombo: row.shortcutEntry?.combo,
-            bindingState: bindingState,
-            isExperimental: mappedDefinition?.isExperimental ?? row.isExperimental,
-            disabledReason: disabledReason
+            disabledReason: disabledReason,
+            shortTitle: mappedDefinition?.shortTitle
         )
         if let featureID = candidate.featureID {
             if let existing = featureRowsByID[featureID] {
@@ -166,12 +147,6 @@ func buildFeatureControlRows(from baseRows: [UnifiedControlRow]) -> [FeatureCont
 
     for definition in featureDefinitions where !usedFeatureIDs.contains(definition.id) {
         let disabledReason = featureDisabledReason(for: definition)
-        let bindingState: FeatureShortcutBindingState
-        if let disabledReason {
-            bindingState = .disabled(reason: disabledReason)
-        } else {
-            bindingState = .missing
-        }
         result.append(
             FeatureControlRow(
                 id: "feature-\(definition.id.rawValue)",
@@ -179,33 +154,36 @@ func buildFeatureControlRows(from baseRows: [UnifiedControlRow]) -> [FeatureCont
                 group: definition.group,
                 title: definition.title,
                 description: definition.description,
-                backend: definition.backend,
-                capabilityGate: definition.capabilityGate,
                 shortcutEntry: nil,
                 actionID: definition.actionID,
                 preferredCommand: definition.preferredCommand,
                 assignedCombo: nil,
-                bindingState: bindingState,
-                isExperimental: definition.isExperimental,
-                disabledReason: disabledReason
+                disabledReason: disabledReason,
+                shortTitle: definition.shortTitle
             )
         )
     }
 
     return result.sorted { lhs, rhs in
         if lhs.group.sortRank != rhs.group.sortRank { return lhs.group.sortRank < rhs.group.sortRank }
-        if lhs.group == .tilingLayout && rhs.group == .tilingLayout {
-            let lhsPriority = featureControlRowSortPriority(lhs)
-            let rhsPriority = featureControlRowSortPriority(rhs)
-            if lhsPriority != rhsPriority { return lhsPriority < rhsPriority }
-        }
+        let lhsPriority = featureControlRowSortPriority(lhs)
+        let rhsPriority = featureControlRowSortPriority(rhs)
+        if lhsPriority != rhsPriority { return lhsPriority < rhsPriority }
         if lhs.title != rhs.title { return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending }
         return lhs.id < rhs.id
     }
 }
 
+/// Layout actions have a set order, and Work Sets go one set at a time. Other categories go by
+/// name, with TilePilot's own actions ahead of other skhdrc lines.
 func featureControlRowSortPriority(_ row: FeatureControlRow) -> Int {
-    guard row.group == .tilingLayout else { return 1_000 }
+    if row.group == .workSets, let featureID = row.featureID {
+        if let id = workSetID(from: featureID) ?? workSetIDForAssignWindowFeature(from: featureID) {
+            return 1 + (workSets.firstIndex { $0.id == id } ?? workSets.count)
+        }
+        return 0
+    }
+    guard row.group == .tilingLayout else { return row.featureID == nil ? 2_000 : 1_000 }
     if let featureID = row.featureID {
         switch featureID.rawValue {
         case "screen.set-floating-all-visible": return 10
@@ -225,100 +203,79 @@ func featureControlRowSortPriority(_ row: FeatureControlRow) -> Int {
     }
 
     let command = row.shortcutEntry?.command.lowercased() ?? row.preferredCommand?.lowercased() ?? ""
-    let title = row.title.lowercased()
-    if command.contains("yabai -m space --rotate") || title.contains("rotate layout") { return 80 }
-    if command.contains("yabai -m space --layout stack") || title.contains("stack layout") { return 70 }
-    if command.contains("yabai -m space --layout float") || title.contains("desktop → tiling off") { return 56 }
+    if command.contains("yabai -m space --rotate") { return 80 }
+    if command.contains("yabai -m space --layout stack") { return 70 }
+    if command.contains("yabai -m space --layout float") { return 56 }
     if command.contains("yabai -m space --layout bsp"), !command.contains("space --balance") { return 55 }
-    if command.contains("yabai -m space --layout bsp") || title.contains("tile layout + balance") { return 60 }
-    if command.contains("yabai -m space --balance") || title.contains("balance tiles") { return 50 }
+    if command.contains("yabai -m space --layout bsp") { return 60 }
+    if command.contains("yabai -m space --balance") { return 50 }
     return 500
 }
 
 func shortcutsCatalogGroup(for item: ShortcutsDisplayItem) -> UnifiedControlGroup {
     switch item {
+    case .featureRow(let row): return row.group
+    case .directionalFamily: return .keyboardTiling
+    case .desktopJumpFamily, .desktopMoveFamily: return .desktops
+    }
+}
+
+/// The page's categories, each with its rows. A search keeps the rows whose name, category, or
+/// shortcut has every word, and looks in descriptions only when none do. The order is always the
+/// same; reordering the right-click menu doesn't move rows here.
+func shortcutsCatalogSections(query: String = "") -> [ShortcutsCatalogSection] {
+    let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init).filter { $0 != "+" && $0 != "-" }
+    let all = buildFlatShortcutsItemsBaseOrder()
+    var items = all
+    if !words.isEmpty {
+        items = all.filter { shortcutsCatalogText(for: $0).containsEvery(words) }
+        if items.isEmpty {
+            items = all.filter { (shortcutsCatalogText(for: $0) + "\n" + shortcutsCatalogDescription(for: $0)).containsEvery(words) }
+        }
+    }
+    let byGroup = Dictionary(grouping: items, by: shortcutsCatalogGroup(for:))
+    return UnifiedControlGroup.allCases.compactMap { group in
+        byGroup[group].map { ShortcutsCatalogSection(group: group, items: $0) }
+    }
+}
+
+/// A row's name, category, and shortcuts, as symbols, as words, and as written in skhdrc. A line
+/// TilePilot doesn't name also counts by its command. Others would all match "open".
+private func shortcutsCatalogText(for item: ShortcutsDisplayItem) -> String {
+    var parts = [shortcutsCatalogGroup(for: item).title]
+    let entries: [ShortcutEntry]
+    switch item {
     case .featureRow(let row):
-        return row.group
-    case .directionalFamily(let group, _):
-        switch group {
-        case .moveWindow, .swapWindow:
-            return .windowPlacement
-        case .resizeWindow:
-            return .windowSize
-        case .focusWindow:
-            return .focus
-        }
-    case .desktopJumpFamily:
-        return .desktops
-    case .desktopMoveFamily:
-        return .experimental
+        parts.append(row.title)
+        if row.featureID == nil, let command = row.shortcutEntry?.command { parts.append(command) }
+        entries = [row.shortcutEntry].compactMap { $0 } + (row.featureID.map(otherShortcutEntries(for:)) ?? [])
+    case .directionalFamily(let directions, let bindings):
+        parts += ["i3", directions.title, "window left down up right"]
+        entries = bindings.map(\.entry)
+    case .desktopJumpFamily(let desktops):
+        parts.append("Go to Desktop, jump, switch space")
+        entries = desktops
+    case .desktopMoveFamily(let desktops):
+        parts.append("Move Window to Desktop, send to space")
+        entries = desktops
+    }
+    for entry in entries {
+        parts += [entry.combo, displayShortcutComboWords(entry), displayShortcutComboSymbols(entry)]
+    }
+    return parts.joined(separator: "\n").lowercased()
+}
+
+private func shortcutsCatalogDescription(for item: ShortcutsDisplayItem) -> String {
+    switch item {
+    case .featureRow(let row): return row.description.lowercased()
+    case .directionalFamily(let directions, _): return directions.explanation.lowercased()
+    case .desktopJumpFamily, .desktopMoveFamily: return ""
     }
 }
 
-func groupedFlatShortcutsSections(query: String) -> [ShortcutsCatalogSection] {
-    let orderedItems = flatShortcutsItems(query: query)
-    guard !orderedItems.isEmpty else { return [] }
-
-    var groupedItems: [UnifiedControlGroup: [ShortcutsDisplayItem]] = [:]
-    for item in orderedItems {
-        groupedItems[shortcutsCatalogGroup(for: item), default: []].append(item)
-    }
-
-    return UnifiedControlGroup.allCases
-        .sorted { lhs, rhs in lhs.sortRank < rhs.sortRank }
-        .compactMap { group in
-            guard let items = groupedItems[group], !items.isEmpty else { return nil }
-            return ShortcutsCatalogSection(group: group, items: items)
-        }
-}
-
-func flatShortcutsItems(query: String) -> [ShortcutsDisplayItem] {
-    let baseItems = buildFlatShortcutsItemsBaseOrder()
-    let orderedItems = applyShortcutsCustomOrder(baseItems)
-    let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    guard !q.isEmpty else { return orderedItems }
-    return orderedItems.filter { item in
-        switch item {
-        case .featureRow(let row):
-            return row.title.lowercased().contains(q) ||
-                row.description.lowercased().contains(q) ||
-                row.assignedCombo?.lowercased().contains(q) == true ||
-                row.shortcutEntry?.combo.lowercased().contains(q) == true ||
-                row.shortcutEntry?.command.lowercased().contains(q) == true
-        case .directionalFamily(let group, let bindings):
-            if directionalFamilyTitle(for: group).lowercased().contains(q) ||
-                directionalFamilyDescription(for: group).lowercased().contains(q) {
-                return true
-            }
-            return bindings.contains { binding in
-                binding.entry.combo.lowercased().contains(q) ||
-                    binding.entry.command.lowercased().contains(q) ||
-                    shortcutExplanation(binding.entry).lowercased().contains(q) ||
-                    binding.direction.label.lowercased().contains(q)
-            }
-        case .desktopJumpFamily(let entries):
-            if "jump to desktop".contains(q) || "macos keyboard shortcuts".contains(q) {
-                return true
-            }
-            return entries.contains { entry in
-                entry.combo.lowercased().contains(q) ||
-                    entry.command.lowercased().contains(q) ||
-                    shortcutExplanation(entry).lowercased().contains(q)
-            }
-        case .desktopMoveFamily(let entries):
-            if "move window to desktop".contains(q) ||
-                "advanced desktop move".contains(q) ||
-                "scripting addition".contains(q) ||
-                "sip".contains(q) {
-                return true
-            }
-            return entries.contains { entry in
-                entry.combo.lowercased().contains(q) ||
-                    entry.command.lowercased().contains(q) ||
-                    shortcutExplanation(entry).lowercased().contains(q)
-            }
-        }
-    }
+/// Every row in one list, in the right-click menu's order.
+func flatShortcutsItems() -> [ShortcutsDisplayItem] {
+    applyShortcutsCustomOrder(buildFlatShortcutsItemsBaseOrder())
 }
 
 func applyShortcutsCustomOrderIDs(_ ids: [String]) {
@@ -333,109 +290,55 @@ func applyShortcutsCustomOrderIDs(_ ids: [String]) {
     rebuildShortcutPresentationCaches()
 }
 
-func directionalFamilyTitle(for group: DirectionalShortcutGroup) -> String {
-    switch group {
-    case .focusWindow:
-        return "Change Focus"
-    case .moveWindow:
-        return "Move Window in Layout (Direction Keys)"
-    case .resizeWindow:
-        return "Resize Window"
-    case .swapWindow:
-        return "Swap Window (Direction Keys)"
-    }
-}
-
-func directionalFamilyDescription(for group: DirectionalShortcutGroup) -> String {
-    switch group {
-    case .focusWindow:
-        return "Use the I / J / K / L direction keys to move focus up, left, down, and right."
-    case .moveWindow:
-        return "Use the I / J / K / L direction keys to move the focused window to another tile position."
-    case .resizeWindow:
-        return "Use the I / J / K / L direction keys to resize the focused window up, left, down, and right."
-    case .swapWindow:
-        return "Use the I / J / K / L direction keys to swap with a neighboring window in a direction."
-    }
-}
-
+/// The category order. Direction keys and numbered desktops each become one row, ahead of the
+/// other rows in their category.
 private func buildFlatShortcutsItemsBaseOrder() -> [ShortcutsDisplayItem] {
-    let rows = featureControlRows
-    let directionalGroups: [DirectionalShortcutGroup] = [.moveWindow, .swapWindow, .focusWindow, .resizeWindow]
-    let directionalBindingsByGroup = Dictionary(uniqueKeysWithValues: directionalGroups.map { group in
-        (group, directionalShortcutBindings(for: group))
-    })
-    var insertedDirectionalGroups: Set<DirectionalShortcutGroup> = []
     var desktopJumpEntries: [ShortcutEntry] = []
     var desktopMoveEntries: [ShortcutEntry] = []
-    var desktopJumpInsertIndex: Int?
-    var desktopMoveInsertIndex: Int?
-    var items: [ShortcutsDisplayItem] = []
+    var rows: [ShortcutsDisplayItem] = []
 
-    for row in rows {
-        if let entry = row.shortcutEntry, desktopJumpTarget(from: entry.command) != nil {
-            if desktopJumpInsertIndex == nil {
-                desktopJumpInsertIndex = items.count
+    for row in featureControlRows {
+        // Focus always has a row, so a direction without a shortcut can be recorded there.
+        if row.featureID.flatMap(focusDirection(for:)) != nil { continue }
+        if let entry = row.shortcutEntry {
+            if directionalShortcutBinding(for: entry) != nil { continue }
+            if desktopJumpTarget(from: entry.command) != nil {
+                desktopJumpEntries.append(entry)
+                continue
             }
-            desktopJumpEntries.append(entry)
-            continue
-        }
-        if let entry = row.shortcutEntry, isScriptingAdditionDesktopShortcut(entry) {
-            if desktopMoveInsertIndex == nil {
-                desktopMoveInsertIndex = items.count
+            if desktopMoveTarget(from: entry.command) != nil {
+                desktopMoveEntries.append(entry)
+                continue
             }
-            desktopMoveEntries.append(entry)
-            continue
         }
-        guard let entry = row.shortcutEntry, let binding = directionalShortcutBinding(for: entry) else {
-            items.append(.featureRow(row))
-            continue
-        }
-        if insertedDirectionalGroups.contains(binding.group) {
-            continue
-        }
-        let bindings = directionalBindingsByGroup[binding.group] ?? []
-        guard !bindings.isEmpty else { continue }
-        items.append(.directionalFamily(group: binding.group, bindings: bindings))
-        insertedDirectionalGroups.insert(binding.group)
+        rows.append(.featureRow(row))
     }
 
-    for group in directionalGroups where !insertedDirectionalGroups.contains(group) {
-        guard let bindings = directionalBindingsByGroup[group], !bindings.isEmpty else { continue }
-        items.append(.directionalFamily(group: group, bindings: bindings))
+    func byDesktop(_ entries: [ShortcutEntry], _ target: (String) -> Int?) -> [ShortcutEntry] {
+        entries.sorted { (target($0.command) ?? .max, $0.sourceLine) < (target($1.command) ?? .max, $1.sourceLine) }
     }
-
+    var families: [ShortcutsDisplayItem] = DirectionalShortcutGroup.allCases.compactMap { group in
+        let bindings = directionalShortcutBindings(for: group)
+        return bindings.isEmpty && group != .focusWindow ? nil : .directionalFamily(group: group, bindings: bindings)
+    }
     if !desktopJumpEntries.isEmpty {
-        let sortedDesktopJumpEntries = desktopJumpEntries.sorted { lhs, rhs in
-            let lhsDesktop = desktopJumpTarget(from: lhs.command) ?? Int.max
-            let rhsDesktop = desktopJumpTarget(from: rhs.command) ?? Int.max
-            if lhsDesktop != rhsDesktop { return lhsDesktop < rhsDesktop }
-            return lhs.sourceLine < rhs.sourceLine
-        }
-        let familyItem: ShortcutsDisplayItem = .desktopJumpFamily(entries: sortedDesktopJumpEntries)
-        if let insertIndex = desktopJumpInsertIndex, insertIndex <= items.count {
-            items.insert(familyItem, at: insertIndex)
-        } else {
-            items.insert(familyItem, at: 0)
-        }
+        families.append(.desktopJumpFamily(entries: byDesktop(desktopJumpEntries, desktopJumpTarget(from:))))
     }
-
     if !desktopMoveEntries.isEmpty {
-        let sortedDesktopMoveEntries = desktopMoveEntries.sorted { lhs, rhs in
-            let lhsDesktop = desktopMoveTarget(from: lhs.command) ?? Int.max
-            let rhsDesktop = desktopMoveTarget(from: rhs.command) ?? Int.max
-            if lhsDesktop != rhsDesktop { return lhsDesktop < rhsDesktop }
-            return lhs.sourceLine < rhs.sourceLine
-        }
-        let familyItem: ShortcutsDisplayItem = .desktopMoveFamily(entries: sortedDesktopMoveEntries)
-        if let insertIndex = desktopMoveInsertIndex, insertIndex <= items.count {
-            items.insert(familyItem, at: insertIndex)
-        } else {
-            items.append(familyItem)
-        }
+        families.append(.desktopMoveFamily(entries: byDesktop(desktopMoveEntries, desktopMoveTarget(from:))))
     }
 
-    return items
+    let items = Dictionary(grouping: families + rows, by: shortcutsCatalogGroup(for:))
+    return UnifiedControlGroup.allCases.flatMap { items[$0] ?? [] }
+}
+
+/// The direction a Focus action goes, for the actions that share the Focus row.
+func focusDirection(for featureID: FeatureControlID) -> DirectionalShortcutDirection? {
+    DirectionalShortcutDirection.allCases.first { focusFeatureID(for: $0) == featureID }
+}
+
+func focusFeatureID(for direction: DirectionalShortcutDirection) -> FeatureControlID {
+    FeatureControlID(rawValue: "action.focus-\(direction.rawValue)")
 }
 
 private func applyShortcutsCustomOrder(_ items: [ShortcutsDisplayItem]) -> [ShortcutsDisplayItem] {
@@ -502,7 +405,7 @@ func flatOrderID(for entry: ShortcutEntry) -> String {
     return "shortcut.\(entry.stableKey)"
 }
 
-private func desktopJumpTarget(from command: String) -> Int? {
+func desktopJumpTarget(from command: String) -> Int? {
     let c = FeatureCommandNormalizer.desktopEquivalent(command).lowercased()
     guard !c.contains("yabai -m window --space") else { return nil }
     guard let range = c.range(of: "yabai -m space --focus ") else { return nil }
@@ -511,7 +414,7 @@ private func desktopJumpTarget(from command: String) -> Int? {
     return Int(digits)
 }
 
-private func desktopMoveTarget(from command: String) -> Int? {
+func desktopMoveTarget(from command: String) -> Int? {
     let c = FeatureCommandNormalizer.desktopEquivalent(command).lowercased()
     guard let range = c.range(of: "yabai -m window --space ") else { return nil }
     let suffix = c[range.upperBound...]
@@ -528,10 +431,6 @@ func pinnedContextOrderID(_ item: PinnedShortcutContextItem) -> String {
     case .shortcut(let entry):
         return flatOrderID(for: entry)
     }
-}
-
-func flatShortcutsOrderRankByID() -> [String: Int] {
-    cachedFlatShortcutsOrderRankByID
 }
 
 func buildFlatShortcutsOrderRankByID() -> [String: Int] {
@@ -563,10 +462,6 @@ private func nonFeatureRowSignature(_ row: FeatureControlRow) -> String {
     let action = row.actionID?.rawValue ?? ""
     let command = row.shortcutEntry?.command ?? row.preferredCommand ?? ""
     return "\(row.group.rawValue)|\(row.title)|\(combo)|\(action)|\(command)"
-}
-
-var pinnedFeatureControlRows: [FeatureControlRow] {
-    cachedPinnedFeatureControlRows
 }
 
 func buildPinnedFeatureControlRows(orderRank: [String: Int]) -> [FeatureControlRow] {
@@ -616,4 +511,16 @@ func toggleFeaturePinned(_ featureID: FeatureControlID) {
     rebuildShortcutPresentationCaches()
     lastErrorMessage = nil
 }
+}
+
+private extension String {
+    /// A single letter or digit has to stand alone, so "option d" finds the D key and not every
+    /// name with a d in it.
+    func containsEvery(_ words: [String]) -> Bool {
+        let tokens = Set(split { !$0.isLetter && !$0.isNumber })
+        return words.allSatisfy { word in
+            if word.count == 1, word.allSatisfy({ $0.isLetter || $0.isNumber }) { return tokens.contains(Substring(word)) }
+            return contains(word)
+        }
+    }
 }

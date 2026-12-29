@@ -136,7 +136,7 @@ extension AppModel {
     }
 
     func workSetActivationDisabledReason(_ workSet: WorkSet) -> String? {
-        if let runtimeReason = yabaiRuntimeControlDisabledReason, !canRunYabaiRuntimeCommands {
+        if let runtimeReason = windowControlDisabledReason {
             return runtimeReason
         }
         guard !workSet.members.isEmpty else {
@@ -149,10 +149,6 @@ extension AppModel {
             return "Make Desktop \(workSet.scopeKey.spaceIndex) on \(workSet.sourceDisplayName) visible to activate this Work Set."
         }
         return nil
-    }
-
-    func workSetResolvedMembers(for workSet: WorkSet) -> [WorkSetResolvedMember] {
-        workSetResolvedMembers(for: workSet, in: currentDesktopWorkSetContext)
     }
 
     func workSetResolvedMembers(for workSet: WorkSet, in context: WorkSetDesktopContext?) -> [WorkSetResolvedMember] {
@@ -184,7 +180,7 @@ extension AppModel {
     }
 
     func cycleWorkSetsDisabledReason() -> String? {
-        if let runtimeReason = yabaiRuntimeControlDisabledReason, !canRunYabaiRuntimeCommands {
+        if let runtimeReason = windowControlDisabledReason {
             return runtimeReason
         }
         guard currentDesktopWorkSetContext != nil else {
@@ -307,7 +303,6 @@ extension AppModel {
         if removedActiveTiledWorkSet {
             savedWindowFramesBeforeTiledWorkSetByScope.removeValue(forKey: workSet.scopeKey)
         }
-        lastWorkSetOwnedLayoutSyncSignatureByScope.removeValue(forKey: workSet.scopeKey.id)
         persistActiveWorkSetIDsByScope()
         persistWorkSets()
         if removedActiveTiledWorkSet {
@@ -540,45 +535,9 @@ extension AppModel {
         rebuildShortcutPresentationCaches()
     }
 
-    func currentDesktopWorkSetContext(in snapshot: LiveStateSnapshot?) -> WorkSetDesktopContext? {
-        guard let snapshot,
-              snapshot.source == .yabai,
-              !snapshot.degraded,
-              let spaceIndex = activeSpaceIndex(in: snapshot),
-              let space = snapshot.spaces.first(where: { $0.index == spaceIndex }) else {
-            return nil
-        }
-
-        return workSetContext(
-            for: WorkSetScopeKey(displayID: space.displayId, spaceIndex: spaceIndex),
-            in: snapshot
-        )
-    }
-
     func workSetContext(for scopeKey: WorkSetScopeKey) -> WorkSetDesktopContext? {
         rebuildWorkSetRuntimeCachesIfNeeded()
         return cachedWorkSetContextByScopeKey[scopeKey]
-    }
-
-    func workSetContext(for scopeKey: WorkSetScopeKey, in snapshot: LiveStateSnapshot?) -> WorkSetDesktopContext? {
-        guard let snapshot,
-              snapshot.source == .yabai,
-              !snapshot.degraded,
-              let space = snapshot.spaces.first(where: { $0.index == scopeKey.spaceIndex && $0.displayId == scopeKey.displayID }) else {
-            return nil
-        }
-
-        let displaysByID = Dictionary(uniqueKeysWithValues: snapshot.displays.map { ($0.id, $0) })
-        let eligibleWindowsBySpace = Dictionary(
-            grouping: eligibleWindowsForWorkSets(in: snapshot),
-            by: \.space
-        )
-        return workSetContext(
-            for: scopeKey,
-            space: space,
-            displaysByID: displaysByID,
-            eligibleWindowsBySpace: eligibleWindowsBySpace
-        )
     }
 
     func rebuildWorkSetRuntimeCachesIfNeeded() {
@@ -592,7 +551,7 @@ extension AppModel {
 
     func rebuildWorkSetRuntimeCaches(using snapshot: LiveStateSnapshot?, contentSignature: String? = nil) {
         guard let snapshot,
-              snapshot.source == .yabai,
+              snapshot.source == .live,
               !snapshot.degraded else {
             clearWorkSetRuntimeCaches()
             return
@@ -663,7 +622,7 @@ extension AppModel {
 
     private func workSetAssignableWindow(windowID: Int?, reportErrors: Bool = true) -> WindowState? {
         guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot,
-              snapshot.source == .yabai,
+              snapshot.source == .live,
               !snapshot.degraded else {
             if reportErrors {
                 lastErrorMessage = "Current desktop data is unavailable right now."
@@ -720,27 +679,6 @@ extension AppModel {
         return resolvedWindow
     }
 
-    func visibleWorkSetContexts(in snapshot: LiveStateSnapshot?) -> [WorkSetDesktopContext] {
-        guard let snapshot,
-              snapshot.source == .yabai,
-              !snapshot.degraded else {
-            return []
-        }
-
-        rebuildWorkSetRuntimeCaches(using: snapshot)
-        return cachedWorkSetVisibleContexts
-    }
-
-    func eligibleWindowsForWorkSets(in snapshot: LiveStateSnapshot, spaceIndex: Int) -> [WindowState] {
-        eligibleWindowsForWorkSets(in: snapshot)
-            .filter { $0.space == spaceIndex }
-    }
-
-    func eligibleWindowsForWorkSets(in snapshot: LiveStateSnapshot?) -> [WindowState] {
-        guard let snapshot else { return [] }
-        return eligibleWindowsForWorkSets(in: snapshot)
-    }
-
     func eligibleWindowsForWorkSets(in snapshot: LiveStateSnapshot) -> [WindowState] {
         snapshot.windows.filter {
             $0.isVisible &&
@@ -783,7 +721,7 @@ extension AppModel {
     @discardableResult
     func reconcileWorkSetScopesIfNeeded(using snapshot: LiveStateSnapshot?, contentSignature: String? = nil) -> Bool {
         guard let snapshot,
-              snapshot.source == .yabai,
+              snapshot.source == .live,
               !snapshot.degraded,
               !workSets.isEmpty else {
             lastWorkSetScopeReconciliationSignature = nil
@@ -998,9 +936,6 @@ extension AppModel {
         if let savedFrames = savedWindowFramesBeforeTiledWorkSetByScope.removeValue(forKey: oldScopeKey) {
             savedWindowFramesBeforeTiledWorkSetByScope[newScopeKey] = savedFrames
         }
-        if let signature = lastWorkSetOwnedLayoutSyncSignatureByScope.removeValue(forKey: oldScopeKey.id) {
-            lastWorkSetOwnedLayoutSyncSignatureByScope[newScopeKey.id] = signature
-        }
     }
 
     func orderedWorkSetCandidateWindows(from windows: [WindowState]) -> [WindowState] {
@@ -1201,7 +1136,7 @@ extension AppModel {
     func workSetBackdropAnchorWindow(scopeKey: WorkSetScopeKey, excluding activeWindowIDs: Set<Int>) -> WindowState? {
         let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         guard let snapshot,
-              snapshot.source == .yabai,
+              snapshot.source == .live,
               !snapshot.degraded else {
             return nil
         }

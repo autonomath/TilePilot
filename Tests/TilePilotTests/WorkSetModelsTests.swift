@@ -355,7 +355,7 @@ final class WorkSetModelsTests: XCTestCase {
             isHidden: false,
             hasWindowServerMatch: true,
             windowServerOrderIndex: windowServerOrderIndex,
-            source: .yabai,
+            source: .live,
             lastUpdatedAt: Date()
         )
     }

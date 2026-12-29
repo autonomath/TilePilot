@@ -125,7 +125,7 @@ extension AppModel {
 
         let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         guard let snapshot,
-              snapshot.source == .yabai,
+              snapshot.source == .live,
               let space = snapshot.spaces.first(where: { $0.index == spaceIndex }),
               let display = snapshot.displays.first(where: { $0.id == space.displayId }) else {
             return
@@ -153,7 +153,6 @@ extension AppModel {
             megamapCaptureRecordsByDesktopID[desktopID] = record
             megamapDesktopMessagesByID[desktopID] = nil
             megamapLastCaptureDateByDesktopID[desktopID] = now
-            megamapLastCapturedDesktopID = desktopID
             setMegamapCacheArmed(true)
             if isMegamapVisible {
                 rebuildMegamapSections()
@@ -180,13 +179,13 @@ extension AppModel {
         }
 
         var snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
-        if snapshot == nil || snapshot?.source != .yabai || snapshot?.degraded == true {
+        if snapshot == nil || snapshot?.source != .live || snapshot?.degraded == true {
             await refreshLiveState()
             snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         }
 
         guard let snapshot,
-              snapshot.source == .yabai,
+              snapshot.source == .live,
               !snapshot.degraded,
               let space = snapshot.spaces.first(where: { $0.index == spaceIndex }),
               let display = snapshot.displays.first(where: { $0.id == space.displayId }) else {
@@ -242,7 +241,6 @@ extension AppModel {
             megamapCaptureRecordsByDesktopID[desktopID] = record
             megamapDesktopMessagesByID[desktopID] = nil
             megamapLastCaptureDateByDesktopID[desktopID] = record.capturedAt
-            megamapLastCapturedDesktopID = desktopID
             setMegamapCacheArmed(true)
             megamapLastActionMessage = "Desktop \(spaceIndex) refreshed."
             megamapLastErrorMessage = nil
@@ -281,10 +279,8 @@ extension AppModel {
     private func refreshMegamapCaptureSweep() async {
         guard !isRefreshingMegamap else { return }
         isRefreshingMegamap = true
-        megamapCaptureProgress = nil
         defer {
             isRefreshingMegamap = false
-            megamapCaptureProgress = nil
         }
 
         megamapScreenRecordingAuthorized = megamapCaptureService.screenRecordingAuthorized()
@@ -303,13 +299,13 @@ extension AppModel {
         }
 
         var snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
-        if snapshot == nil || snapshot?.source != .yabai || snapshot?.degraded == true {
+        if snapshot == nil || snapshot?.source != .live || snapshot?.degraded == true {
             await refreshLiveState()
             snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         }
 
         guard let snapshot,
-              snapshot.source == .yabai,
+              snapshot.source == .live,
               !snapshot.degraded else {
             megamapLastErrorMessage = "Live desktop data is unavailable right now, so MegaMap could not start a fresh sweep."
             megamapLastActionMessage = nil
@@ -318,7 +314,7 @@ extension AppModel {
             return
         }
 
-        let targets = await queryMegamapCaptureTargets(using: snapshot)
+        let targets = megamapCaptureTargets(using: snapshot)
 
         guard !targets.isEmpty else {
             megamapLastErrorMessage = "No multi-desktop displays are available to capture."
@@ -331,7 +327,7 @@ extension AppModel {
         let resolvedDisplaysByID = megamapCaptureService.resolveScreenDescriptors(
             for: Array(Dictionary(grouping: targets, by: { $0.display.id }).compactMap { $0.value.first?.display })
         )
-        let originalSpace = await queryCurrentFocusedSpaceIndex() ?? activeSpaceIndex(in: snapshot)
+        let originalSpace = activeDesktopIndex ?? activeSpaceIndex(in: snapshot)
         var successCount = 0
         var failureCount = 0
         var updatedCaptureRecordsByDesktopID = megamapCaptureRecordsByDesktopID
@@ -423,7 +419,6 @@ extension AppModel {
         megamapDesktopMessagesByID = updatedDesktopMessagesByID
         for (desktopID, record) in updatedCaptureRecordsByDesktopID {
             megamapLastCaptureDateByDesktopID[desktopID] = record.capturedAt
-            megamapLastCapturedDesktopID = desktopID
         }
         replacedCapturePaths.forEach {
             megamapCaptureService.removeCapture(at: $0)
@@ -519,7 +514,7 @@ extension AppModel {
     func rebuildMegamapSections() {
         let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot
         let previewDisplays: [OverviewDisplayPreview]
-        if let snapshot, snapshot.source == .yabai, !snapshot.degraded {
+        if let snapshot, snapshot.source == .live, !snapshot.degraded {
             previewDisplays = buildOverviewPreviews(from: snapshot)
         } else {
             previewDisplays = []
@@ -615,49 +610,19 @@ extension AppModel {
         "megamap-\(displayID)-\(desktopIndex)"
     }
 
-    private func queryMegamapCaptureTargets(using snapshot: LiveStateSnapshot) async -> [(display: DisplayState, desktopIndex: Int)] {
-        let query = await doctorService.runSupportCommand(
-            yabaiCommand(["-m", "query", "--spaces"], timeout: 1.5)
-        )
-        appendCommandLog(from: query)
-
-        func parseInt(_ value: Any?) -> Int? {
-            if let int = value as? Int { return int }
-            if let number = value as? NSNumber { return number.intValue }
-            if let string = value as? String { return Int(string) }
-            return nil
-        }
+    private func megamapCaptureTargets(using snapshot: LiveStateSnapshot) -> [(display: DisplayState, desktopIndex: Int)] {
         let orderedDisplays = snapshot.displays.sorted { lhs, rhs in
             if lhs.focused != rhs.focused { return lhs.focused && !rhs.focused }
             return lhs.id < rhs.id
         }
 
-        guard query.isSuccess,
-              let data = query.stdout.data(using: .utf8),
-              let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-            return orderedDisplays.flatMap { display -> [(display: DisplayState, desktopIndex: Int)] in
-                let spaces = snapshot.spaces
-                    .filter { $0.displayId == display.id }
-                    .sorted { $0.index < $1.index }
-                guard spaces.count > 1 else { return [] }
-                return spaces.map { (display: display, desktopIndex: $0.index) }
-            }
-        }
-
-        let spacesByDisplayID = Dictionary(grouping: rows.compactMap { row -> (displayID: Int, index: Int)? in
-            guard let displayID = parseInt(row["display"]),
-                  let index = parseInt(row["index"]) else {
-                return nil
-            }
-            return (displayID, index)
-        }, by: \.displayID)
-
+        // Desktops may have come or gone since the snapshot.
+        let desktops = WindowServer.desktops()?.spaces.map { ($0.displayIndex, $0.index) }
+            ?? snapshot.spaces.map { ($0.displayId, $0.index) }
         return orderedDisplays.flatMap { display -> [(display: DisplayState, desktopIndex: Int)] in
-            let spaces = (spacesByDisplayID[display.id] ?? [])
-                .map(\.index)
-                .sorted()
-            guard spaces.count > 1 else { return [] }
-            return spaces.map { (display: display, desktopIndex: $0) }
+            let indexes = desktops.filter { $0.0 == display.id }.map(\.1).sorted()
+            guard indexes.count > 1 else { return [] }
+            return indexes.map { (display: display, desktopIndex: $0) }
         }
     }
 

@@ -146,8 +146,8 @@ extension AppModel {
             runningApps: keyboardLayerRunningApps,
             installedApps: installedApps,
             appleShortcuts: appleShortcuts,
-            skhdShortcuts: shortcutEntries.map {
-                KeyboardLayerActionCatalog.SkhdShortcut(title: shortcutTitle($0), combo: $0.combo, command: $0.command)
+            ownShortcuts: shortcutEntries.map {
+                KeyboardLayerActionCatalog.OwnShortcut(title: shortcutTitle($0), combo: $0.combo, command: $0.command)
             },
             appExists: { FileManager.default.fileExists(atPath: $0) },
             unmetNote: { keyboardLayerUnmetNote($0) }

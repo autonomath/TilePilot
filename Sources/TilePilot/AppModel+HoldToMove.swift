@@ -126,11 +126,9 @@ extension AppModel {
 
     /// A tiled window would be put back in its tile, so it floats before it moves.
     private func floatWindowForHoldToMove(_ windowID: Int) async {
-        guard canRunYabaiRuntimeCommands,
-              let snapshot = liveStateSnapshot,
+        guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot, snapshot.tilingIsLive,
               let window = snapshot.windows.first(where: { $0.id == windowID }),
-              !window.floating,
-              (snapshot.spaces.first(where: { $0.index == window.space })?.layout?.lowercased() ?? "float") != "float" else {
+              isTiled(window, in: snapshot.spaces) else {
             return
         }
         let result = await doctorService.runSupportCommand(

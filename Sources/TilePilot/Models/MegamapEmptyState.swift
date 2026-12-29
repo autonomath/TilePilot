@@ -11,7 +11,7 @@ enum MegamapEmptyState: Equatable {
             self = .loading
             return
         }
-        guard snapshot.source == .yabai, !snapshot.degraded else {
+        guard snapshot.source == .live, !snapshot.degraded else {
             self = .desktopDataUnavailable
             return
         }
@@ -39,7 +39,7 @@ enum MegamapEmptyState: Equatable {
         case .loading:
             "MegaMap will appear here when desktop data is ready."
         case .desktopDataUnavailable:
-            "Check TilePilot’s System tab for the connection to yabai, then try Refresh."
+            "macOS isn’t sharing its list of desktops right now. Try Refresh in a moment."
         case .needsMultipleDesktops:
             "Add another desktop to a display in Mission Control, then choose Refresh."
         case .noDesktops:

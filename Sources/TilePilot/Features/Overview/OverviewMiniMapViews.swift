@@ -346,8 +346,8 @@ private struct OverviewMiniWindowIconButton: View {
             inset: iconInset,
             in: canvasSize
         )
-        let runtimeEnabled = model.canRunYabaiRuntimeCommands
-        let runtimeDisabledReason = model.yabaiRuntimeControlDisabledReason ?? "Unavailable"
+        let runtimeEnabled = model.canControlWindows
+        let runtimeDisabledReason = model.windowControlDisabledReason ?? "Unavailable"
         let hoverTitle = window.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? window.app : window.title
 
         Button {

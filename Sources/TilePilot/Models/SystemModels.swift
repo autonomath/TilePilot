@@ -6,24 +6,12 @@ enum CapabilityStatus: String, Codable, CaseIterable, Sendable {
     case blocked
     case unsupported
     case unknown
-
-    var severityRank: Int {
-        switch self {
-        case .available: return 0
-        case .unknown: return 1
-        case .degraded: return 2
-        case .unsupported: return 3
-        case .blocked: return 4
-        }
-    }
 }
 
 struct CapabilityState: Identifiable, Codable, Sendable {
     let key: String
     let status: CapabilityStatus
-    let reasonCode: String?
     let message: String
-    let remediationSteps: [String]
 
     var id: String { key }
 }
@@ -107,29 +95,11 @@ private struct MissionControlChecklistDefinition {
     }
 }
 
-struct SystemProfile: Codable, Sendable {
-    let macOSVersion: String
-    let macOSBuild: String?
-    let arch: String
-    let yabaiVersion: String?
-    let skhdVersion: String?
-    let detectedAt: Date
-}
-
 enum HealthBadgeLevel: String, Codable, Sendable {
     case healthy
     case warning
     case degraded
     case blocked
-
-    var symbolName: String {
-        switch self {
-        case .healthy: return "checkmark.circle.fill"
-        case .warning: return "exclamationmark.circle.fill"
-        case .degraded: return "minus.circle.fill"
-        case .blocked: return "xmark.circle.fill"
-        }
-    }
 
     var title: String {
         rawValue.capitalized
@@ -138,10 +108,8 @@ enum HealthBadgeLevel: String, Codable, Sendable {
 
 struct DoctorSnapshot: Codable, Sendable {
     let generatedAt: Date
-    let systemProfile: SystemProfile
     let capabilities: [CapabilityState]
     let missionControlChecks: [MissionControlCheck]
-    let compatibilityWarnings: [String]
     let healthBadge: HealthBadgeLevel
 }
 
@@ -182,14 +150,6 @@ struct CommandLogEntry: Identifiable, Codable, Sendable {
     let errorType: CommandErrorType
 }
 
-struct DiagnosticsReport: Codable, Sendable {
-    let generatedAt: Date
-    let systemProfile: SystemProfile
-    let health: DoctorSnapshot
-    let capabilities: [CapabilityState]
-    let recentCommands: [CommandLogEntry]
-}
-
 enum SetupCheckState: String, Codable, Sendable {
     case installed
     case missing
@@ -207,7 +167,6 @@ struct SetupCheckItem: Identifiable, Codable, Sendable {
 struct SetupBootstrapSnapshot: Codable, Sendable {
     let generatedAt: Date
     let items: [SetupCheckItem]
-    let brewPrefix: String?
 }
 
 enum SetupGuideStepCategory: String, Sendable {
@@ -331,17 +290,15 @@ struct HelperMigrationPromptState: Identifiable, Sendable {
     }
 
     var title: String {
-        "Existing Helper Install Detected"
+        "Existing Tools Found"
     }
 
     var message: String {
         let details = installs.map(\.summaryLine).joined(separator: "\n")
         return """
-        TilePilot found an existing yabai/skhd setup.
-
         \(details)
 
-        Choose whether to keep using that install or replace it with TilePilot-managed local components. Replacing stops it and moves its launch files to TilePilot's Backups folder, so it no longer starts at login.
+        TilePilot can leave these alone, or stop them and use its own. A shortcut tool you keep can take keys before TilePilot does. If you replace them, the files that start them at login move to TilePilot's Backups folder.
         """
     }
 }
@@ -353,21 +310,11 @@ enum SetupNextAction: String, Codable, Sendable {
     case recheck
     case ready
 
-    var buttonTitle: String {
-        switch self {
-        case .installHelpers: return "Retry Component Install"
-        case .reviewAccessibility: return "Review Accessibility"
-        case .startHelperServices: return "Start Window Control"
-        case .recheck: return "Recheck Setup"
-        case .ready: return "Ready"
-        }
-    }
-
     var summaryTitle: String {
         switch self {
-        case .installHelpers: return "Preparing Window Control"
-        case .reviewAccessibility: return "Accessibility Review Needed"
-        case .startHelperServices: return "Window Control Not Running"
+        case .installHelpers: return "Preparing Tiling"
+        case .reviewAccessibility: return "Accessibility Access Needed"
+        case .startHelperServices: return "Tiling Not Running"
         case .recheck: return "Setup Needs Recheck"
         case .ready: return "Ready"
         }
@@ -403,7 +350,9 @@ enum SystemCheckAction: String, Sendable, Hashable {
     case installDependencies
     case useBundledHelpers
     case startYabai
-    case startSkhd
+    case listenWithTilePilot
+    case listenWithSkhdZig
+    case stopOtherListener
     case runGuidedSetup
     case enableStartAtLogon
     case openLoginItemsSettings
@@ -415,7 +364,6 @@ enum SystemCheckAction: String, Sendable, Hashable {
     case openMissionControlSettings
     case openMissionControlKeyboardShortcuts
     case restartYabai
-    case restartSkhd
     case checkForUpdates
     case openLatestReleasePage
     case recheck
@@ -425,7 +373,9 @@ enum SystemCheckAction: String, Sendable, Hashable {
         case .installDependencies: return "Install Components"
         case .useBundledHelpers: return "Use TilePilot's Copies"
         case .startYabai: return "Start yabai"
-        case .startSkhd: return "Start skhd"
+        case .listenWithTilePilot: return "Let TilePilot Listen"
+        case .listenWithSkhdZig: return "Use skhd.zig Instead"
+        case .stopOtherListener: return "Stop the Other Tool"
         case .runGuidedSetup: return "Run Guided Setup"
         case .enableStartAtLogon: return "Enable"
         case .openLoginItemsSettings: return "Login Items"
@@ -437,7 +387,6 @@ enum SystemCheckAction: String, Sendable, Hashable {
         case .openMissionControlSettings: return "Mission Control"
         case .openMissionControlKeyboardShortcuts: return "Keyboard Shortcuts"
         case .restartYabai: return "Restart yabai"
-        case .restartSkhd: return "Restart skhd"
         case .checkForUpdates: return "Check for Updates"
         case .openLatestReleasePage: return "Open Release Page"
         case .recheck: return "Recheck"

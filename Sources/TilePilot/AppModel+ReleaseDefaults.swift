@@ -87,7 +87,7 @@ extension AppModel {
         let previousPolicy = (try? await yabaiRulesConfigService.loadConfigDocument())?.policy ?? originalWindowBehaviorPolicy
 
         do {
-            _ = try await configService.saveManagedSection(body: profile.configState.managedSkhdSectionBody)
+            try await configService.saveManagedSection(body: profile.configState.managedShortcuts)
         } catch {
             lastErrorMessage = "Applying release defaults failed while saving skhdrc: \(error.localizedDescription)"
             lastActionMessage = nil
@@ -95,7 +95,7 @@ extension AppModel {
         }
 
         do {
-            _ = try await yabaiRulesConfigService.saveWindowBehaviorPolicy(profile.configState.windowBehaviorPolicy)
+            try await yabaiRulesConfigService.saveWindowBehaviorPolicy(profile.configState.windowBehaviorPolicy)
         } catch {
             lastErrorMessage = "Applying release defaults failed while saving yabairc: \(error.localizedDescription)"
             lastActionMessage = nil
@@ -109,8 +109,8 @@ extension AppModel {
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsAppliedVersionDefaultsKey)
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)
 
-        await runBestEffortSkhdRestart(afterConfigChange: false)
-        if canRunYabaiRuntimeCommands {
+        await applySavedShortcuts()
+        if RunningYabai.isRunning {
             await applyWindowBehaviorRuntime(previous: previousPolicy, current: profile.configState.windowBehaviorPolicy)
         } else {
             await refreshWindowBehaviorConfig()
@@ -136,6 +136,7 @@ extension AppModel {
         pinnedDirectionalGroupIDs = Array(NSOrderedSet(array: state.pinnedDirectionalGroupIDs)) as? [String] ?? state.pinnedDirectionalGroupIDs
         shortcutsCustomOrderIDs = Array(NSOrderedSet(array: state.shortcutsCustomOrderIDs)) as? [String] ?? state.shortcutsCustomOrderIDs
         windowLayoutTemplates = state.windowLayoutTemplates
+        floatingGridGap = state.floatingGridGap
         workSets = state.workSets
         activeWorkSetIDsByScope = state.activeWorkSetIDsByScope
         pinnedShortcutKeys = []
@@ -164,6 +165,7 @@ extension AppModel {
         persistDesktopScrubSettings()
         refreshDesktopScrubConfiguration()
         applyHoldToMoveSettings(state.holdToMove)
+        soloWindowSettings = state.soloWindow
         raiseOnFloatToggleEnabled = state.raiseOnFloatToggleEnabled
         UserDefaults.standard.set(raiseOnFloatToggleEnabled, forKey: AppModel.raiseOnFloatToggleDefaultsKey)
         performancePreset = state.performanceSettings.preset

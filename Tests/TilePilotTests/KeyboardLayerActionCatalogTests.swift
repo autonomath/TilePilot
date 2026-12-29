@@ -38,6 +38,28 @@ final class KeyboardLayerActionCatalogTests: XCTestCase {
         XCTAssertTrue(titles("take a break").contains("Run “Take a Break”"))
     }
 
+    func testSearchRanksTitlesAcrossCategoriesAndPreservesCatalogOrderForTies() throws {
+        let items = sampleItems()
+        // Window actions mention "desktop" in their titles. The named desktop action comes first.
+        XCTAssertEqual(KeyboardLayerActionCatalog.search(items, query: "next desktop").first?.id, "desktop.next")
+        let left = KeyboardLayerActionCatalog.search(items, query: " left ")
+        let focus = try XCTUnwrap(left.firstIndex { $0.title == "Focus Left" })
+        let swap = try XCTUnwrap(left.firstIndex { $0.title == "Swap Left" })
+        XCTAssertLessThan(focus, swap)
+        XCTAssertEqual(KeyboardLayerActionCatalog.search(items, query: "SLH").first?.title, "Snap Left Half")
+        XCTAssertEqual(KeyboardLayerActionCatalog.search(items, query: "launch Safari").first?.title, "Safari")
+        XCTAssertEqual(KeyboardLayerActionCatalog.search(items, query: "  "), items)
+        XCTAssertTrue(KeyboardLayerActionCatalog.search(items, query: "no such action").isEmpty)
+    }
+
+    func testSnapPreviewsUseTheSameBoundsAsTheAction() {
+        for action in KeyboardLayerActionCatalog.builtIns {
+            if case .snap(let slot?) = action.work {
+                XCTAssertEqual(action.pickerIcon, .placement(slot), action.id)
+            }
+        }
+    }
+
     func testARunningAppIsListedOnceUnderRunning() {
         let items = sampleItems()
 
@@ -45,16 +67,23 @@ final class KeyboardLayerActionCatalogTests: XCTestCase {
         XCTAssertEqual(items.filter { $0.title == "Notes" }.map(\.section), ["All Apps"])
     }
 
+    func testSoloWindowComesFirstAndApartFromTheFocusKeys() {
+        let items = sampleItems()
+
+        XCTAssertEqual(items.first?.title, "Solo Window")
+        XCTAssertEqual(items.filter { $0.section == "Focus" }.map(\.title), ["Focus Left"])
+    }
+
     func testRequirementsMatchWhatEachActionNeeds() {
-        XCTAssertEqual(KeyboardLayerActionCatalog.builtIn(id: "window.desktop.3")?.requirement, .scriptingAddition)
-        XCTAssertEqual(KeyboardLayerActionCatalog.builtIn(id: "window.swap.left")?.requirement, .yabai)
-        XCTAssertEqual(KeyboardLayerActionCatalog.builtIn(id: "desktop.go.2")?.requirement, .yabai)
+        XCTAssertEqual(KeyboardLayerActionCatalog.builtIn(id: "window.desktop.3")?.requirement, .windowControl)
+        XCTAssertEqual(KeyboardLayerActionCatalog.builtIn(id: "window.swap.left")?.requirement, .tiling)
+        XCTAssertEqual(KeyboardLayerActionCatalog.builtIn(id: "desktop.go.2")?.requirement, .windowControl)
         XCTAssertEqual(KeyboardLayerActionCatalog.builtIn(id: "macos.lock")?.requirement, KeyboardLayerRequirement.none)
 
         // An unmet requirement keeps the row selectable, with a note.
-        let items = sampleItems(unmet: [.scriptingAddition])
-        XCTAssertEqual(items.first { $0.id == "window.desktop.3" }?.note, "Needs yabai’s scripting addition")
-        XCTAssertNil(items.first { $0.id == "window.swap.left" }?.note)
+        let items = sampleItems(unmet: [.tiling])
+        XCTAssertEqual(items.first { $0.id == "window.swap.left" }?.note, "Needs a tiled desktop")
+        XCTAssertNil(items.first { $0.id == "window.desktop.3" }?.note)
     }
 
     func testSnapSlotsAndCenterLandInsideTheArea() {
@@ -98,8 +127,8 @@ final class KeyboardLayerActionCatalogTests: XCTestCase {
         XCTAssertEqual(KeyboardLayerEditorDraft(setting: .url, text: " example.com ").action, .openURL("example.com"))
         XCTAssertEqual(KeyboardLayerEditorDraft(setting: .command, text: "ls").action, .runCommand(command: "ls", title: nil))
         XCTAssertEqual(KeyboardLayerEditorDraft(.typeText("Hi")), KeyboardLayerEditorDraft(setting: .text, text: "Hi"))
-        // skhd entries are list rows, not typed commands.
-        XCTAssertNil(KeyboardLayerEditorDraft(.runCommand(command: "ls", title: "From skhd")))
+        // Shortcuts from skhdrc are list rows, not typed commands.
+        XCTAssertNil(KeyboardLayerEditorDraft(.runCommand(command: "ls", title: "From skhdrc")))
         XCTAssertEqual(KeyboardLayerActionCatalog.normalizedURL("example.com"), "https://example.com")
         XCTAssertEqual(KeyboardLayerActionCatalog.preview("First line\nSecond"), "First line…")
     }
@@ -109,18 +138,19 @@ final class KeyboardLayerActionCatalogTests: XCTestCase {
     private func sampleItems(unmet: Set<KeyboardLayerRequirement> = []) -> [KeyboardLayerPickerItem] {
         KeyboardLayerActionCatalog.items(
             features: [
-                .init(id: "action.focus-left", title: "Focus Left", group: .focus),
-                .init(id: "app.open-megamap", title: "Open MegaMap", group: .other),
+                .init(id: "action.focus-left", title: "Focus Left", group: .keyboardTiling),
+                .init(id: "action.solo-window", title: "Solo Window", group: .soloWindow),
+                .init(id: "app.open-megamap", title: "Open MegaMap", group: .desktops),
                 .init(id: "layout.balance", title: "Balance", group: .tilingLayout),
             ],
             runningApps: [safari],
             installedApps: [notes, safari],
             appleShortcuts: ["Take a Break"],
-            skhdShortcuts: [.init(title: "Focus West", combo: "alt - h", command: "yabai -m window --focus west")],
+            ownShortcuts: [.init(title: "Focus West", combo: "alt - h", command: "yabai -m window --focus west")],
             appExists: { _ in true },
             unmetNote: { requirement in
                 guard unmet.contains(requirement) else { return nil }
-                return requirement == .scriptingAddition ? "Needs yabai’s scripting addition" : "Needs yabai running"
+                return requirement == .tiling ? "Needs a tiled desktop" : "Needs Accessibility access for TilePilot"
             }
         )
     }

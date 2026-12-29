@@ -43,14 +43,7 @@ extension AppModel {
 
     func openEditableFile(path: String, line: Int?) async {
         if !editableFiles.contains(where: { $0.path == path }) {
-            let dynamic = EditableConfigFile(
-                path: path,
-                displayName: URL(fileURLWithPath: path).lastPathComponent,
-                kind: inferredEditableFileKind(for: path),
-                exists: FileManager.default.fileExists(atPath: path),
-                isDiscovered: true
-            )
-            editableFiles.append(dynamic)
+            editableFiles.append(EditableConfigFile(path: path))
             editableFiles.sort { lhs, rhs in
                 editableFileSortRank(lhs) < editableFileSortRank(rhs) ||
                     (editableFileSortRank(lhs) == editableFileSortRank(rhs) && lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending)
@@ -119,7 +112,7 @@ extension AppModel {
 
                 if kind == .skhdrc {
                     await self.refreshShortcuts()
-                    await self.runBestEffortSkhdRestartAfterRawFileSave()
+                    self.applyShortcutsAfterRawFileSave()
                 } else if kind == .yabairc {
                     await self.refreshWindowBehaviorConfig()
                     await self.refreshDoctor()
@@ -155,8 +148,7 @@ extension AppModel {
             guard let self else { return }
             defer { Task { @MainActor in self.isRestoringEditableFile = false } }
             do {
-                _ = try await self.configFilesService.restoreBackup(filePath: path, backupPath: backupToRestore.path)
-                let reloaded = try await self.configFilesService.loadDocument(path: path)
+                let reloaded = try await self.configFilesService.restoreBackup(filePath: path, backupPath: backupToRestore.path)
                 await MainActor.run {
                     self.selectedEditableFileBackups = reloaded.backups
                     self.selectedEditableFileExists = reloaded.file.exists
@@ -172,7 +164,7 @@ extension AppModel {
                 }
                 if kind == .skhdrc {
                     await self.refreshShortcuts()
-                    await self.runBestEffortSkhdRestartAfterRawFileSave()
+                    self.applyShortcutsAfterRawFileSave()
                 } else if kind == .yabairc {
                     await self.refreshWindowBehaviorConfig()
                     await self.refreshDoctor()
@@ -196,10 +188,7 @@ extension AppModel {
 
     func restartYabaiAfterRawFileEdit() {
         guard selectedEditableFileKind == .yabairc else { return }
-        runSupportCommand(
-            yabaiCommand(["--restart-service"], timeout: 2.0),
-            successMessage: "Requested yabai service restart."
-        )
+        restartYabaiBestEffort()
     }
 
     func rebuildSelectedEditableFileCache() {
@@ -208,17 +197,6 @@ extension AppModel {
             return
         }
 
-        if let discovered = editableFiles.first(where: { $0.path == path }) {
-            cachedSelectedEditableFile = discovered
-            return
-        }
-
-        cachedSelectedEditableFile = EditableConfigFile(
-            path: path,
-            displayName: URL(fileURLWithPath: path).lastPathComponent,
-            kind: selectedEditableFileKind,
-            exists: selectedEditableFileExists,
-            isDiscovered: true
-        )
+        cachedSelectedEditableFile = editableFiles.first { $0.path == path } ?? EditableConfigFile(path: path)
     }
 }

@@ -46,30 +46,7 @@ struct SystemDashboardView: View {
             } message: {
                 Text("This restores TilePilot app settings and the TilePilot-managed sections of skhdrc and yabairc to their default values. Any non-managed lines stay unchanged.")
             }
-            .confirmationDialog(
-                model.helperMigrationPrompt?.title ?? "Existing Helper Install Detected",
-                isPresented: Binding(
-                    get: { model.helperMigrationPrompt != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            model.dismissHelperMigrationPrompt()
-                        }
-                    }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button("Use Existing Install") {
-                    model.keepExistingHelperInstall()
-                }
-                Button("Replace With TilePilot Components", role: .destructive) {
-                    model.replaceWithManagedHelpers()
-                }
-                Button("Cancel", role: .cancel) {
-                    model.dismissHelperMigrationPrompt()
-                }
-            } message: {
-                Text(model.helperMigrationPrompt?.message ?? "")
-            }
+            .helperMigrationDialog(model)
         }
     }
 

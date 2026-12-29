@@ -2,9 +2,10 @@ import CoreGraphics
 import Foundation
 
 enum StateSourceQuality: String, Codable, Sendable {
-    case yabai
+    /// Windows and desktops as macOS has them.
+    case live
+    /// Only how many windows each monitor shows.
     case fallback
-    case stale
 }
 
 struct DisplayState: Identifiable, Codable, Sendable, Equatable {
@@ -31,6 +32,10 @@ struct SpaceState: Identifiable, Codable, Sendable, Equatable {
     let windowCount: Int
     let source: StateSourceQuality
     let lastUpdatedAt: Date
+    var isFullScreen: Bool? = nil
+    /// macOS's own names for it, which yabai passes on to scripts.
+    var macOSID: UInt64? = nil
+    var uuid: String? = nil
 
     var id: Int { index }
 }
@@ -224,13 +229,11 @@ struct LiveStateSnapshot: Codable, Sendable, Equatable {
     let lastUpdatedAt: Date
     let degraded: Bool
     let degradedReason: String?
-    let yabaiWindowTotal: Int?
-    let fallbackWindowTotal: Int?
-    let consecutiveMismatchSamples: Int
-    let consecutiveHealthySamples: Int
     let lastErrorMessage: String?
     /// Mission Control, App Exposé, or Show Desktop is showing windows away from their real frames.
     var windowServerLooksTransformed = false
+    /// yabai answered, so floating flags and layouts are its own. Otherwise nothing is tiled.
+    var tilingIsLive = false
 }
 
 struct OverviewDisplayPreview: Identifiable, Sendable, Equatable {
@@ -299,8 +302,6 @@ struct RuntimeDiagnostics: Sendable, Equatable {
     var runtimeActivityMode: String = "Idle"
     var currentPollingIntervalSeconds: Double = 0
     var currentKeepOnTopIntervalSeconds: Double = 0
-    var performanceMode: String = "Full"
-    var performanceModeDetail: String = ""
     var recentLiveStateRefreshCount: Int = 0
     var recentLiveStatePublishedCount: Int = 0
     var recentLiveStateUnchangedPollCount: Int = 0
