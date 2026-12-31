@@ -290,3 +290,88 @@
     if (opener) opener.focus();
   });
 })();
+
+// Focus Modes share a stack of sample windows. Backdrop changes only the cover's depth.
+(() => {
+  const demo = document.querySelector('.focus-demo');
+  if (!demo) return;
+  const screen = demo.querySelector('.focus-screen');
+  const stage = demo.querySelector('.focus-stage');
+  const cover = demo.querySelector('.focus-cover');
+  const controls = demo.querySelector('.focus-controls');
+  const caption = demo.querySelector('figcaption');
+  const counter = demo.querySelector('#focus-count');
+  const modes = demo.querySelectorAll('.focus-switch button');
+  const steps = controls.querySelectorAll('[data-step]');
+  // Front to back, using the same sample apps as the layout demo.
+  const windows = [
+    ['browser', 9, 17, 45, 60],
+    ['notes', 57, 8, 30, 33],
+    ['terminal', 57, 45, 36, 34],
+    ['editor', 3, 5, 47, 87],
+    ['calc', 76, 25, 21, 46],
+  ];
+  for (const [index, [name, x, y, w, h]] of windows.entries()) {
+    const sample = document.querySelector('#stage [data-win="' + name + '"]');
+    if (!sample) return;
+    const win = sample.cloneNode(true);
+    win.dataset.state = 'floating';
+    const z = (windows.length - index) * 2;
+    for (const [key, value] of Object.entries({ x, y, w, h, z })) win.style.setProperty('--' + key, value);
+    stage.append(win);
+  }
+
+  let count = 3;
+  function show(mode, depth = 1) {
+    count = depth;
+    screen.dataset.mode = mode;
+    for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    cover.hidden = mode === 'desktop';
+    cover.style.zIndex = (windows.length - count) * 2 + 1;
+    controls.hidden = mode !== 'backdrop';
+    counter.textContent = count === 1 ? '1 window' : count + ' windows';
+    for (const button of steps) {
+      const next = count + Number(button.dataset.step);
+      button.disabled = next < 1 || next > windows.length;
+    }
+    if (mode === 'solo') {
+      caption.textContent = 'Browser is centered at its original size. Click the background or press Esc to return.';
+    } else if (mode === 'desktop') {
+      caption.textContent = 'All five windows are back. Choose Backdrop and press + twice to keep three in view.';
+    } else if (count === 1) {
+      caption.textContent = 'Browser stays in place. Press + twice to reveal Notes and Terminal.';
+    } else if (count === 2) {
+      caption.textContent = 'Notes is now beside Browser. Press + to reveal Terminal.';
+    } else if (count === 3) {
+      caption.textContent = 'Three windows in view. Try − to cover Terminal or + to reveal Editor.';
+    } else if (count === 4) {
+      caption.textContent = 'Editor is visible behind Browser. Press + to reveal Calculator.';
+    } else {
+      caption.textContent = 'All five windows are in front. Press − to cover Calculator.';
+    }
+  }
+
+  function exit() {
+    show('desktop');
+    demo.querySelector('[data-mode="desktop"]').focus({ preventScroll: true });
+  }
+  for (const button of modes) {
+    button.addEventListener('click', () => {
+      button.focus({ preventScroll: true });
+      show(button.dataset.mode);
+    });
+  }
+  for (const button of steps) {
+    button.addEventListener('click', () => {
+      show('backdrop', count + Number(button.dataset.step));
+      if (button.disabled) controls.querySelector('button:enabled').focus({ preventScroll: true });
+    });
+  }
+  controls.querySelector('[data-close]').addEventListener('click', exit);
+  cover.addEventListener('click', () => { if (screen.dataset.mode === 'solo') exit(); });
+  demo.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && screen.dataset.mode === 'solo') exit();
+  });
+  show('backdrop', 3);
+  demo.hidden = false;
+})();

@@ -189,7 +189,7 @@ kbd {
   opacity: 0; transition: opacity 0.5s;
 }
 .stage[data-layout="template"] .slot { opacity: 1; }
-/* Sample windows, shared by both demos. Sizes follow the screen's width (cqw), so a phone shows
+/* Sample windows, shared by the demos. Sizes follow the screen's width (cqw), so a phone shows
    the same window, only smaller. */
 .win {
   position: absolute;
@@ -627,6 +627,73 @@ html:has(.viewer[open]) { overflow: hidden; }
 .wa-actions small { font-size: 13px; color: var(--dim); }
 .wa-actions button[aria-pressed="true"] { background: rgba(124, 192, 255, 0.09); border-color: rgba(124, 192, 255, 0.6); }
 .wa-demo figcaption { margin-top: 14px; text-align: center; font-family: var(--mono); font-size: 13px; color: var(--dim); min-height: 3.2em; }
+
+/* Focus Modes. The control stays in one corner as the cover passes between the windows. */
+.focus-modes {
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  grid-template-areas: "intro demo" "guide demo"; column-gap: clamp(36px, 5vw, 72px);
+  padding: 90px 0 20px;
+}
+.focus-intro { grid-area: intro; }
+.focus-intro .lede { margin-bottom: 26px; }
+.focus-guide { grid-area: guide; }
+.focus-guide h3 { display: flex; align-items: center; gap: 14px; margin: 0 0 8px; font: 650 23px/1.2 var(--display); }
+.focus-guide kbd { font-size: 14px; }
+.focus-guide p { color: var(--muted); margin: 0 0 24px; font-size: 16px; }
+.focus-guide b { color: var(--text); }
+.focus-guide .focus-settings { font-size: 14.5px; margin: 0; }
+.focus-demo { grid-area: demo; align-self: center; margin: 0; }
+.focus-switch {
+  display: flex; width: fit-content; max-width: 100%; margin: 0 auto 20px; padding: 4px; gap: 3px;
+  border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-raised);
+}
+.focus-demo button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+.focus-switch button {
+  border-radius: 8px; color: var(--muted); white-space: nowrap; padding: 0 clamp(7px, 2vw, 22px);
+  min-height: 38px; font-size: clamp(13px, 3.5vw, 15px); font-weight: 600;
+}
+.focus-switch button:hover { color: var(--text); }
+.focus-switch button[aria-pressed="true"] { color: #04101f; background: var(--tile); }
+.focus-screen { isolation: isolate; width: 100%; aspect-ratio: 16 / 10; min-height: 244px; }
+.focus-stage { position: absolute; inset: 0; }
+.focus-stage .win { transition-duration: 0.36s; }
+.focus-stage .win-bar { height: clamp(14px, 3.2cqw, 24px); }
+.focus-stage .win-bar span { display: block; font-size: clamp(7px, 1.6cqw, 12px); line-height: clamp(14px, 3.2cqw, 24px); }
+.focus-stage .term { font-size: clamp(5px, 1.28cqw, 11px); }
+.focus-cover { position: absolute; inset: 0; background: #1c1f24; }
+.focus-screen[data-mode="solo"] .win-browser { left: 27.5%; top: 20%; }
+.focus-screen[data-mode="solo"] .focus-cover { cursor: pointer; }
+.focus-controls {
+  position: absolute; right: 10px; bottom: 10px; z-index: 12; display: flex; align-items: center;
+  padding: 2px 4px; border-radius: 30px; color: white; background: rgba(5, 6, 8, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.34); font: 600 13px/1.2 var(--body); font-variant-numeric: tabular-nums;
+}
+.focus-controls[hidden] { display: none; }
+.focus-controls span { min-width: 82px; text-align: center; }
+.focus-controls button { width: 38px; height: 38px; font: 500 22px/1 var(--body); border-radius: 50%; }
+.focus-controls button:hover:enabled { background: rgba(255, 255, 255, 0.16); }
+.focus-controls button:disabled { color: #737d8a; cursor: default; }
+.focus-controls [data-close] { position: relative; margin-left: 9px; }
+.focus-controls [data-close]::before { content: ""; position: absolute; left: -5px; top: 9px; height: 20px; border-left: 1px solid #58616a; }
+.focus-demo figcaption { margin-top: 16px; text-align: center; font-size: 15px; color: var(--muted); min-height: 3.2em; }
+@media (max-width: 1220px) {
+  .header-inner { gap: 14px; }
+  .nav { gap: 12px; font-size: 14px; }
+}
+@media (max-width: 1020px) {
+  .nav a[href="#trust"], .nav a[href="#install"] { display: none; }
+}
+@media (max-width: 900px) {
+  .nav a[href="#move"], .nav a[href="#work-area"] { display: none; }
+}
+@media (max-width: 990px) {
+  .focus-modes { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "demo" "guide"; padding-top: 60px; }
+  .focus-guide { margin-top: 20px; max-width: 680px; }
+}
+@media (max-width: 480px) {
+  .focus-controls { bottom: 5px; right: 5px; }
+  .focus-stage .win-terminal { top: 44%; height: 31%; }
+}
 
 /* Responsive */
 @media (max-width: 1020px) {

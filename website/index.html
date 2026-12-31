@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TilePilot — Tiling windows for macOS, with a GUI that teaches the keys</title>
-  <meta name="description" content="TilePilot is a free Mac app for tiling and floating windows from the keyboard. Apply exact layout templates, save Work Sets, center one window at a time, and turn Tab or the right mouse button into a second keyboard of one-key shortcuts.">
+  <meta name="description" content="TilePilot is a free Mac app for tiling and floating windows from the keyboard. Apply exact layout templates, save Work Sets, focus on one or more windows, and turn Tab or the right mouse button into a second keyboard of one-key shortcuts.">
   <meta name="theme-color" content="#0a111d">
   <link rel="canonical" href="https://autonomath.github.io/TilePilot/">
   <link rel="icon" type="image/png" sizes="64x64" href="assets/icon-64.png">
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="TilePilot">
   <meta property="og:title" content="TilePilot — Tile your Mac like i3. Learn it like a Mac app.">
-  <meta property="og:description" content="A free macOS app for tiling, floating layouts, templates, Work Sets, keyboard layers, and shortcuts you learn as you go.">
+  <meta property="og:description" content="A free macOS app for tiling, floating layouts, Focus Modes, templates, Work Sets, keyboard layers, and shortcuts you learn as you go.">
   <meta property="og:url" content="https://autonomath.github.io/TilePilot/">
   <meta property="og:image" content="https://autonomath.github.io/TilePilot/assets/og.png">
   <meta property="og:image:width" content="1200">
@@ -30,7 +30,7 @@
     "name": "TilePilot",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "macOS 13 or later on Apple silicon",
-    "description": "A native macOS app for tiling and floating windows from the keyboard, with layout templates, Work Sets, keyboard layers, and a shortcut learning surface.",
+    "description": "A native macOS app for tiling and floating windows from the keyboard, with Focus Modes, layout templates, Work Sets, keyboard layers, and a shortcut learning surface.",
     "softwareVersion": "0.6.1",
     "downloadUrl": "https://github.com/autonomath/TilePilot/releases/download/v0.6.1/TilePilot-v0.6.1.dmg",
     "url": "https://autonomath.github.io/TilePilot/",
@@ -49,6 +49,7 @@
         <span>TilePilot</span>
       </a>
       <nav class="nav" aria-label="Primary">
+        <a href="#focus-modes">Focus Modes</a>
         <a href="#move">Move &amp; Resize</a>
         <a href="#layers">Keyboard Layers</a>
         <a href="#work-area">Work Area</a>
@@ -66,7 +67,7 @@
     <section class="hero">
       <div class="shell">
         <div class="hero-copy">
-          <a class="announce" href="#shortcut-options"><span class="new-tag">New</span>Shortcuts you can press twice, limit to some apps, or put on a mouse button</a>
+          <a class="announce" href="#focus-modes"><span class="new-tag">New</span>Try Backdrop, the new way to focus on several windows</a>
           <p class="eyebrow">Free · macOS 13 or later · Apple silicon</p>
           <h1>Tile your Mac like i3.<br><em>Learn it like a Mac app.</em></h1>
           <p class="lede">Tile, float, and arrange windows from a clear, native interface while you learn the shortcuts. Once the keys become habit, you can leave the mouse alone.</p>
@@ -136,6 +137,40 @@
           </div>
           <figcaption id="demo-caption"><span id="demo-status">Five floating windows, stacked wherever they were last dropped.</span></figcaption>
         </figure>
+      </div>
+    </section>
+
+    <section id="focus-modes" class="focus-modes shell" aria-labelledby="focus-title">
+      <div class="focus-intro">
+        <h2 id="focus-title" class="section-title">Focus Modes</h2>
+        <p class="lede">Keep a few windows in place or bring one to the center. Right-click TilePilot in the menu bar to choose.</p>
+        <p class="soon" data-until="v0.7.0">Backdrop arrives in TilePilot 0.7.0.</p>
+      </div>
+
+      <figure class="focus-demo" hidden aria-label="Try Focus Modes on a sample desktop">
+        <div class="focus-switch" role="group" aria-label="Preview a focus mode">
+          <button type="button" data-mode="desktop" aria-pressed="false">Desktop</button>
+          <button type="button" data-mode="backdrop" aria-pressed="true">Backdrop</button>
+          <button type="button" data-mode="solo" aria-pressed="false">Solo Window</button>
+        </div>
+        <div class="demo-screen focus-screen" data-mode="backdrop">
+          <div class="focus-stage" aria-hidden="true"><div class="focus-cover"></div></div>
+          <div class="focus-controls" role="group" aria-label="Adjust the sample backdrop">
+            <button type="button" data-step="-1" aria-label="Cover one window" title="Cover one window">−</button>
+            <span id="focus-count">3 windows</span>
+            <button type="button" data-step="1" aria-label="Reveal one window" title="Reveal one window">+</button>
+            <button type="button" data-close aria-label="Remove backdrop" title="Remove backdrop">×</button>
+          </div>
+        </div>
+        <figcaption aria-live="polite" aria-atomic="true"></figcaption>
+      </figure>
+
+      <div class="focus-guide">
+        <h3>Backdrop <kbd>⌃⇧⌥C</kbd></h3>
+        <p>Click each of the three windows you want to keep in view. Choose Backdrop, then click <b>+</b> twice in the corner. Each click reveals one more window without moving it. Use <b>−</b> to cover one again or <b>×</b> to remove the backdrop.</p>
+        <h3>Solo Window <kbd>⌃⌥F</kbd></h3>
+        <p>Center one window at its current size. Hold <b>Option</b> to peek behind it. Press <b>Esc</b> or click the background to put it back.</p>
+        <p class="focus-settings">Set each mode’s color and opacity in <b>Appearance</b>. Updating? Search for <b>Focus Modes</b> in Actions &amp; Shortcuts to assign the <a href="#focus-keys">default keys</a> or your own.</p>
       </div>
     </section>
 
@@ -462,10 +497,17 @@
             <div><dt><kbd>⌥O</kbd></dt><dd>Focus the <b>o</b>ther display</dd></div>
             <div><dt><kbd>⇧⌥O</kbd></dt><dd>Send the window to the <b>o</b>ther display</dd></div>
           </dl>
+          <h3 id="focus-keys">Focus Modes</h3>
+          <p class="key-why"><a href="#focus-modes">Try the two modes.</a> With Backdrop on, hold Control, Shift, and Option and press ↓ or ↑ to move the cover.</p>
+          <dl class="key-table">
+            <div><dt><kbd>⌃⇧⌥C</kbd></dt><dd>Turn Backdrop on or off</dd></div>
+            <div><dt><kbd>⌃⇧⌥↓</kbd></dt><dd>Move Backdrop Back<small>Reveal one more window, just like +.</small></dd></div>
+            <div><dt><kbd>⌃⇧⌥↑</kbd></dt><dd>Move Backdrop Forward<small>Cover one more window, just like −.</small></dd></div>
+            <div><dt><kbd>⌃⌥F</kbd></dt><dd>Turn Solo Window on or off<small>Hold ⌥ to peek. Press Esc to return.</small></dd></div>
+          </dl>
           <h3>Big keys for what you do most</h3>
           <dl class="key-table">
             <div><dt><kbd>⇧⌥Space</kbd></dt><dd>Switch the window between floating and tiled<small>Shift because this window changes. Space because it's the biggest key, for the switch you'll flip most.</small></dd></div>
-            <div><dt><kbd>⌃⌥F</kbd></dt><dd>Solo Window: center this one over a backdrop<small>F for focus. Esc puts it back, and holding ⌥ lets you peek behind it.</small></dd></div>
             <div><dt><kbd>⌃⌥↩</kbd></dt><dd>Fill the Work Area with the floating window<small>Control because it's a resize. Return because it goes big, the same keys Rectangle and Magnet use to maximize.</small></dd></div>
             <div><dt><kbd>⌥0</kbd></dt><dd>Even out the sizes of tiled windows<small>Zero size difference left. It's on Option alone because you'll press it after most changes.</small></dd></div>
           </dl>
