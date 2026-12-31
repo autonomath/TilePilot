@@ -322,6 +322,49 @@ def picker(desk):
 
 
 @check
+def backdrop(desk):
+    """Moving only the backdrop through the first three windows, then dismissing it."""
+    display = active_desktop()["display"]
+    rect = next([d["frame"][k] for k in "xywh"] for d in query("displays") if d["index"] == display)
+    candidates = {w["id"] for w in query("windows") if w["space"] == desk.index and w["is-visible"]
+                  and not w["is-minimized"] and w["subrole"] in ("", "AXStandardWindow")}
+    stacked = order(candidates)
+    if len(stacked) < 3 or stacked[0] != desk.focused:
+        return print("--    needs three ordinary windows with the first focused")
+    start = frames(candidates)
+    x, y, width, height = rect
+
+    def stack():
+        """One read of the stack, ignoring click-through outlines."""
+        windows = screen_windows()
+        layer = next((w["id"] for w in windows if w["app"] == "TilePilot" and w["layer"] == 0 and w["frame"] == rect), None)
+        control = any(w["app"] == "TilePilot" and w["layer"] == 3 and w["frame"][2:] in ([192, 34], [20, 20])
+                      and x <= w["frame"][0] < x + width and y <= w["frame"][1] < y + height for w in windows)
+        ids = [w["id"] for w in windows if w["id"] in candidates or w["id"] == layer]
+        return (ids[:ids.index(layer)] if layer else None, control)
+
+    # A second toggle would dismiss the user's own backdrop.
+    if stack() != (None, False) or any(w["app"] == "TilePilot" and w["layer"] == 0 and w["frame"][0] == x
+                                      and w["frame"][2] == width and w["frame"][3] >= height - 100 for w in screen_windows()):
+        return print("--    a backdrop or full-sized TilePilot window is already there")
+    try:
+        feature("action.toggle-backdrop")
+        if not expect_soon(lambda: stack() == (stacked[:1], True), "starts behind the focused window with corner controls", 3):
+            return
+        feature("action.backdrop-back")
+        feature("action.backdrop-back")
+        expect_soon(lambda: stack() == (stacked[:3], True), "two quick steps reveal the next two windows", 3)
+        feature("action.backdrop-forward")
+        expect_soon(lambda: stack() == (stacked[:2], True), "one step forward covers one window", 3)
+        expect(same(frames(candidates), start) and order(candidates) == stacked, "frames and stacking stay the same")
+        expect(focused() == desk.focused, "the keyboard stays with the same window")
+    finally:
+        if stack()[1]:
+            feature("action.toggle-backdrop")
+    expect_soon(lambda: stack() == (None, False), "both panels disappear", 3)
+
+
+@check
 def switches(desk):
     """Quick Settings by link, which is how their shortcuts run them."""
     for name, key in [("window-outlines", "showWindowOutlineOverlay"), ("window-badges", "showWindowBadgeOverlay"),
@@ -381,15 +424,17 @@ def main():
         for name in wanted:
             print(f"\n{name}: {CHECKS[name].__doc__}", flush=True)
             stop_if_used()
-            CHECKS[name](desk)
-            desk.put_back()
+            if name == "backdrop":
+                # This test only creates and removes panels. Restoring a layout would change focus.
+                backdrop(desk)
+            else:
+                try:
+                    CHECKS[name](desk)
+                finally:
+                    desk.put_back()
     except Stop as reason:
         print(f"\nStopped. {reason}")
-        desk.put_back()
         sys.exit(3)
-    except BaseException:
-        desk.put_back()
-        raise
     expect(same(settle(desk.ids), desk.frames), "\nevery window is back where it was")
     print(f"\n{failures} failed" if failures else "\nAll fine")
     sys.exit(1 if failures else 0)

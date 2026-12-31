@@ -38,6 +38,18 @@ private func performFeatureControl(_ featureID: FeatureControlID, appContext: St
         soloWindow.toggle()
         return
     }
+    if featureID == Self.backdropFeatureID {
+        backdrop.toggle()
+        return
+    }
+    if featureID == Self.backdropBackFeatureID {
+        backdrop.move(.back)
+        return
+    }
+    if featureID == Self.backdropForwardFeatureID {
+        backdrop.move(.forward)
+        return
+    }
     if featureID.rawValue == "app.keep-on-top-when-floating" {
         let selectedApp = appContext?.trimmingCharacters(in: .whitespacesAndNewlines)
         let focusedApp = focusedAppName
@@ -278,7 +290,7 @@ func suggestShortcutAlternatives(for combo: String) -> [String] {
     let used = Set(shortcutEntries.map { normalizedShortcutCombo($0.combo) })
     // Keys the release defaults leave free: Hyper + digit, then unused ⌃⇧⌥ letters.
     let pool = (1...9).map { "ctrl + shift + alt + cmd - \($0)" }
-        + ["d", "e", "x", "y", "c", "h", "q"].map { "ctrl + shift + alt - \($0)" }
+        + ["d", "e", "x", "y", "h", "q", "w"].map { "ctrl + shift + alt - \($0)" }
     let normalizedCurrent = normalizedShortcutCombo(combo)
     return pool.filter { candidate in
         let normalizedCandidate = normalizedShortcutCombo(candidate)

@@ -42,6 +42,7 @@ Two tests need a real desktop. Run them after changes to tiling, desktop switchi
 ```bash
 scripts/live_test.py --wait
 scripts/live_test.py undo picker   # only these checks
+scripts/live_test.py --wait backdrop   # move the backdrop only, checking order, frames and focus
 ```
 
 `LiveShortcutTapTests` presses ⌥F14 and checks that no app sees it:

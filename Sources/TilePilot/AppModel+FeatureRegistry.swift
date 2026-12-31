@@ -3,6 +3,9 @@ import Foundation
 @MainActor
 extension AppModel {
     static let soloWindowFeatureID: FeatureControlID = "action.solo-window"
+    static let backdropFeatureID = TilePilotTool.backdrop.featureID
+    static let backdropForwardFeatureID: FeatureControlID = "action.backdrop-forward"
+    static let backdropBackFeatureID: FeatureControlID = "action.backdrop-back"
 
     struct FeatureDefinition: Sendable {
         let id: FeatureControlID
@@ -346,6 +349,39 @@ extension AppModel {
                 commandMatchers: [tilePilotFeatureURL(Self.soloWindowFeatureID)],
                 matchAllCommandMatchers: false,
                 preferredCommand: tilePilotFeatureCommand(Self.soloWindowFeatureID),
+                actionID: nil
+            ),
+            FeatureDefinition(
+                id: Self.backdropFeatureID,
+                group: .tools,
+                title: "Backdrop",
+                description: "Focus on one or more windows in place. Use + and − to choose how many stay in front.",
+                capabilityGate: .none,
+                commandMatchers: [tilePilotFeatureURL(Self.backdropFeatureID)],
+                matchAllCommandMatchers: false,
+                preferredCommand: tilePilotFeatureCommand(Self.backdropFeatureID),
+                actionID: nil
+            ),
+            FeatureDefinition(
+                id: Self.backdropBackFeatureID,
+                group: .tilingLayout,
+                title: "Move Backdrop Back",
+                description: "Shows one more window in front of the backdrop.",
+                capabilityGate: .none,
+                commandMatchers: [tilePilotFeatureURL(Self.backdropBackFeatureID)],
+                matchAllCommandMatchers: false,
+                preferredCommand: tilePilotFeatureCommand(Self.backdropBackFeatureID),
+                actionID: nil
+            ),
+            FeatureDefinition(
+                id: Self.backdropForwardFeatureID,
+                group: .tilingLayout,
+                title: "Move Backdrop Forward",
+                description: "Covers one more window with the backdrop.",
+                capabilityGate: .none,
+                commandMatchers: [tilePilotFeatureURL(Self.backdropForwardFeatureID)],
+                matchAllCommandMatchers: false,
+                preferredCommand: tilePilotFeatureCommand(Self.backdropForwardFeatureID),
                 actionID: nil
             ),
             FeatureDefinition(

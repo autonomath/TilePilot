@@ -27,12 +27,15 @@ final class BackdropPanel: NSPanel {
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+        // An adjustable backdrop stays between its windows even if someone clicks an empty spot.
+        override func shouldDelayWindowOrdering(for event: NSEvent) -> Bool { onClick == nil }
+
         override func mouseDown(with event: NSEvent) {
-            onClick?()
+            if let onClick { onClick() } else { NSApp.preventWindowOrdering() }
         }
     }
 
-    init(onClick: @escaping () -> Void) {
+    init(onClick: (() -> Void)? = nil) {
         let frame = NSRect(origin: .zero, size: NSSize(width: 600, height: 400))
         super.init(
             contentRect: frame,

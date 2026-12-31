@@ -1,8 +1,8 @@
-# TilePilot - Product Requirements Document (v1.4)
+# TilePilot - Product Requirements Document (v1.5)
 
 ## Document Control
-- Version: 1.4
-- Date: 2026-12-28
+- Version: 1.5
+- Date: 2026-12-31
 - Status: Active development
 - Platform: macOS (direct distribution, non-App-Store)
 
@@ -206,7 +206,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 - Action names are short, never sentences. What an action does shows while the pointer is over its row.
 - What the user has pinned to the right-click menu comes first. It is their own selection and not a category, so it looks different and is always in view, in the menu's order, where pins can be moved, removed, and added.
 - Actions are grouped into categories that open and close. Category headings are larger than the rows inside.
-- Features with their own window or mode share the first category, `Tools`, with equal weight: Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move & Resize. It starts open, the others closed.
+- The first category, `Tools`, groups Solo Window, Backdrop, Window Picker, MegaMap, Work Area, and Hold to Move & Resize. It starts open, the others closed.
 - Direction keys for focus, move, swap, and resize are one category, `Keyboard-Only Tiling`, with one row each.
 - The menu bar icon's menu is one list the user controls. Below it are only contextual Undo & Redo and the TilePilot controls.
 - Switches in that list are pins like any other. `Quick Settings` is their category: tiling, Desktop Scrub, both focus settings, badges, outlines, and the Work Area menu bar. All start pinned, and each can have a shortcut or a layer key. The tiling switch names the one desktop it affects.
@@ -261,6 +261,21 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 - Acts on the latest arrangement among the desktops in view, so nothing changes out of sight.
 - The keyboard stays with the window in use.
 - Undoing is itself undoable with `Redo Arrangement`.
+
+## 3.5.3 Focus Modes
+
+Both modes are available from the menu bar icon and window badges. Searching for `Focus Modes` in Actions & Shortcuts shows both tools and the two actions that move the backdrop. Upgrades preserve existing shortcuts.
+
+### Solo Window
+- Center the focused window at its current size and cover the rest. Hold Option to peek. Escape, a click on the background, or a second invocation returns the window.
+- Keep its own appearance, peek, follow-focus, and display preferences. The default shortcut is ⌃⌥F.
+
+### Backdrop
+- Use ⌃⇧⌥C to toggle the backdrop, ⌃⇧⌥↓ to reveal another window, and ⌃⇧⌥↑ to cover one. Starting behind the front window and moving back twice must keep the front three windows visible.
+- Place an opaque layer behind the window in use on this desktop. Keep the windows in place, with their stacking order, keyboard focus, and tiled or floating state intact.
+- Move the layer back or forward by one ordinary window per press. Keep at least one window in front. The number in the corner follows the live stack.
+- Provide assignable actions and corner buttons for showing one more window, covering one, and dismissing the layer. Clicking the blank area leaves it in place.
+- Each desktop keeps its own backdrop. Clear it when the last window in front disappears or a new layout takes over. Color and opacity have their own settings in Appearance.
 
 ## 3.6 Behaviors and Appearance
 - `Behaviors` owns behavior semantics:

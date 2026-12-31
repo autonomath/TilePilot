@@ -226,6 +226,14 @@ Mini-map details:
 - Messages appear below the list so rows don't move under the pointer.
 - First-class actions include dynamic template apply actions and Work Set actions.
 
+### Focus Modes
+
+Both tools appear together under Tools. A search for “Focus Modes” also finds Move Backdrop Back and Move Backdrop Forward in Arrange Windows. Each mode has separate color and opacity controls in Appearance.
+
+- Solo Window centers one window. Escape or a click on the backdrop restores it. Holding Option lets the user peek.
+- Backdrop leaves the windows in place. Its corner control shows the number of windows in front. + reveals one, − covers one, and × dismisses the layer. The buttons stay put under the pointer. With every corner occupied, the control collapses to a stack icon until hovered.
+- The adjustable backdrop consumes clicks without taking keyboard focus. Each desktop keeps its own layer.
+
 ### Window Picker
 
 - Separate compact panel, not a full tab.
@@ -287,7 +295,7 @@ Mini-map details:
 
 ### Appearance
 
-- Two columns: a 400 pt settings column (Overlays, Tiling Spacing) and a live preview that redraws badges, outlines, colors, padding, and gaps as they change. Spacing is drawn to scale for a 1440 pt wide display.
+- Two columns: a 400 pt settings column (Overlays, Solo Window, Backdrop, Window Spacing) and a live preview that redraws badges, outlines, colors, padding, and gaps as they change. Spacing is drawn to scale for a 1440 pt wide display.
 - Units are explicit, currently `px` and `pt`.
 - Compact numeric controls are preferred over long sliders for small integer-like settings.
 

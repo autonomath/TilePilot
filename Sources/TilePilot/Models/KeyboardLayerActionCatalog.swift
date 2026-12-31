@@ -380,6 +380,8 @@ enum KeyboardLayerActionCatalog {
         case "action.focus-down": return .symbol("arrow.down")
         case "screen.undo-arrangement": return .symbol("arrow.uturn.backward")
         case "screen.redo-arrangement": return .symbol("arrow.uturn.forward")
+        case "action.backdrop-back": return .symbol("square.3.layers.3d.bottom.filled")
+        case "action.backdrop-forward": return .symbol("square.3.layers.3d.top.filled")
         case "screen.fill-work-area": return .placement(CGRect(x: 0, y: 0, width: 1, height: 1))
         default: return .symbol(fallback)
         }
@@ -396,6 +398,8 @@ enum KeyboardLayerActionCatalog {
             return (.windows, "State")
         case "app.keep-on-top-when-floating", "app.never-auto-tile":
             return (.apps, "Front App")
+        case "action.backdrop-back", "action.backdrop-forward":
+            return (.windows, "Tools")
         default:
             break
         }

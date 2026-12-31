@@ -177,10 +177,7 @@ final class SoloWindowController {
               menuTarget == nil || menuTarget == SoloMenuTarget(windowID: window.id, pid: window.pid),
               let display = state.displays.first(where: { $0.id == window.display }),
               let space = state.spaces.first(where: { $0.index == window.space && $0.visible }),
-              let screen = NSScreen.screens.first(where: {
-                  if let uuid = display.uuid, AppModel.workAreaScreenUUID($0) == uuid.uppercased() { return true }
-                  return $0.displayID.map(CGDisplayBounds) == model.workAreaDisplayFrame(for: display)
-              }) else {
+              let screen = model.screen(showing: display) else {
             fail("Solo Window needs a focused, visible app window on this desktop.")
             return
         }

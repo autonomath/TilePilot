@@ -16,6 +16,8 @@ extension AppModel {
         await tilingSettles()
         var before: WindowArrangement?
         if let index {
+            // What it covers is about to move, too.
+            backdrop.end(onDesktop: index)
             await endZoom(spaceIndex: index)
             if let state = await windowsNow() { before = await arrangement(name, desktop: index, in: state) }
         }
@@ -65,6 +67,7 @@ extension AppModel {
             // Someone who put the windows back by hand means the arrangement before.
             if arrangement.matches(state, surroundings: surroundings(of: desktop)) { continue }
 
+            backdrop.end(onDesktop: desktop.index)
             let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Undo")
             defer { ProcessInfo.processInfo.endActivity(activity) }
             if var now = await self.arrangement(arrangement.name, desktop: desktop.index, in: state) {

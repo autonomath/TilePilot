@@ -115,6 +115,16 @@ extension AppModel {
         return false
     }
 
+    func isBackdropSurfaceWindow(_ window: WindowState, in snapshot: LiveStateSnapshot) -> Bool {
+        isBackdropSurfaceWindow(
+            window,
+            normalizedTitle: window.title.trimmingCharacters(in: .whitespacesAndNewlines),
+            normalizedRole: window.role.trimmingCharacters(in: .whitespacesAndNewlines),
+            normalizedSubrole: window.subrole.trimmingCharacters(in: .whitespacesAndNewlines),
+            in: snapshot
+        )
+    }
+
     func isBackdropSurfaceWindow(
         _ window: WindowState,
         normalizedTitle: String,

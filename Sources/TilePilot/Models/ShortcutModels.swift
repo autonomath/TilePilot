@@ -174,6 +174,7 @@ protocol CatalogTool: Sendable {
 /// A feature with its own window or mode, in the order Tools lists them. Raw values are feature IDs.
 enum TilePilotTool: String, CaseIterable, CatalogTool {
     case soloWindow = "action.solo-window"
+    case backdrop = "action.toggle-backdrop"
     case windowPicker = "screen.pick-windows-to-tile"
     case megamap = "app.open-megamap"
     case workArea = "app.toggle-work-area"
@@ -189,6 +190,7 @@ enum TilePilotTool: String, CaseIterable, CatalogTool {
     var summary: String {
         switch self {
         case .soloWindow: return "Centers one window and covers the rest"
+        case .backdrop: return "Keeps the front windows visible and covers the rest"
         case .windowPicker: return "Arranges only the windows you choose"
         case .megamap: return "Shows every desktop at once"
         case .workArea: return "Keeps windows in part of a display"
@@ -199,6 +201,7 @@ enum TilePilotTool: String, CaseIterable, CatalogTool {
     var systemImage: String {
         switch self {
         case .soloWindow: return "rectangle.center.inset.filled"
+        case .backdrop: return "square.3.layers.3d.middle.filled"
         case .windowPicker: return "checklist"
         case .megamap: return "map"
         case .workArea: return "rectangle.inset.filled"
@@ -209,6 +212,7 @@ enum TilePilotTool: String, CaseIterable, CatalogTool {
     var helpTopic: ContextHelpTopic? {
         switch self {
         case .soloWindow: return .soloWindow
+        case .backdrop: return .backdrop
         case .windowPicker: return .windowPicker
         case .megamap: return .megamap
         case .workArea: return .workArea
@@ -218,7 +222,7 @@ enum TilePilotTool: String, CaseIterable, CatalogTool {
 
     var settingsTab: TilePilotTab? {
         switch self {
-        case .soloWindow: return .appearance
+        case .soloWindow, .backdrop: return .appearance
         case .windowPicker, .megamap: return nil
         case .workArea: return .workArea
         case .holdToMove: return .windowBehavior

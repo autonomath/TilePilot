@@ -100,7 +100,8 @@ final class KeepOnTopCoordinator {
 
         var raisedCount = 0
         let isAutomaticReason = (reason == .autoTransition || reason == .autoEnforce || reason == .floatToggle)
-        for window in candidates {
+        // A window someone covered with a backdrop stays covered.
+        for window in isAutomaticReason ? model.backdrop.uncovered(candidates) : candidates {
             if isAutomaticReason {
                 let isOccluded = isWindowLikelyOccluded(window)
                 let wasOccluded = keepOnTopOcclusionActiveByWindowID[window.id] ?? false

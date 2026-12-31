@@ -185,7 +185,8 @@ extension AppModel {
         case .focusWindow:
             return finish(await focusWindowWithRestore(windowID: window.id, knownWindow: window) ? nil : "Could not focus \(window.app).")
         case .focusToward(let direction):
-            if windowIsTiled {
+            // yabai would go to tiles behind a backdrop, too.
+            if windowIsTiled, !backdrop.isOn(desktop: window.space) {
                 let result = await askYabai()
                 if result.isSuccess { return result }
             }
@@ -266,8 +267,7 @@ extension AppModel {
     }
 
     func neighbor(of window: WindowState, toward direction: WindowCommand.Direction, in state: LiveStateService.State) -> WindowState? {
-        let visible = state.windows
-            .filter { $0.isVisible && !$0.isMinimized && !$0.isHidden && $0.hasWindowServerMatch }
+        let visible = backdrop.uncovered(state.windows.filter { $0.isVisible && !$0.isMinimized && !$0.isHidden && $0.hasWindowServerMatch })
             .sorted(by: workSetWindowSort)
         let side: DirectionalShortcutDirection = switch direction {
         case .west: .left

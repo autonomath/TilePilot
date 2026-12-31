@@ -8,6 +8,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
     case appRules
     case holdToMove
     case soloWindow
+    case backdrop
     case megamap
     case focusAndCursor
     case desktopScrub
@@ -30,6 +31,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .appRules: return "App Rules"
         case .holdToMove: return "Hold to Move & Resize"
         case .soloWindow: return "Solo Window"
+        case .backdrop: return "Backdrop"
         case .megamap: return "MegaMap"
         case .focusAndCursor: return "Focus and Cursor"
         case .desktopScrub: return "Desktop Scrub"
@@ -51,7 +53,9 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .megamap:
             return "Every desktop on every display in one large view, so you can see what is where and go there."
         case .soloWindow:
-            return "Use your shortcut or pin Solo Window to the right-click menu. It centers the window you were using before the menu opened. Press Esc, click the backdrop, or run Solo Window again to return."
+            return "This focus mode centers the window you were using before you opened the menu. Press Esc, click the backdrop, or run Solo Window again to return. To focus on several windows in place, use Backdrop."
+        case .backdrop:
+            return "This focus mode keeps your windows in place. To work with three windows, click each one in turn. Right-click TilePilot in the menu bar, choose Backdrop, then click + twice."
         case .desktopAutoTiling:
             return "Each desktop either tiles its windows or leaves them floating. The desktop decides first: with tiling Off, every window there floats. With tiling On, app rules pick the apps that stay out."
         case .appRules:
@@ -101,6 +105,16 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
                 .init("A window you resize stays floating if its original tile no longer fits.", systemImage: "arrow.up.left.and.arrow.down.right"),
                 .init("Hold Option alone to see the windows behind it. Release to cover them again.", systemImage: "eye"),
                 .init("With Follow Focus on, switching windows puts the previous one back and brings the next one into Solo.", systemImage: "arrow.left.arrow.right"),
+            ]
+        case .backdrop:
+            return [
+                .init("In the corner, + shows one more window, − covers one, and × removes the backdrop. If you see a small stack, point at it to show the buttons.", systemImage: "plus.forwardslash.minus"),
+                .init("Search for Backdrop in Actions & Shortcuts to set keys for all three controls", systemImage: "keyboard"),
+                .init("A window you open or switch to comes in front by itself", systemImage: "macwindow.on.rectangle"),
+                .init("Clicking the backdrop does nothing, so you can't hide it by accident", systemImage: "cursorarrow.click"),
+                .init("The Focus keys and Keep on Top leave covered windows alone", systemImage: "square.stack.3d.up"),
+                .init("It stays on its desktop. Tiling, a grid, a template, or a Work Set there hides it", systemImage: "rectangle.3.group"),
+                .init("Moving it back also works on the backdrop of the Window Picker or a Work Set", systemImage: "checklist"),
             ]
         case .desktopAutoTiling:
             return [
@@ -228,7 +242,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         switch self {
         case .desktopAutoTiling, .appRules, .focusAndCursor, .desktopScrub, .rightClickMenu, .layoutOutcomes:
             return true
-        case .soloWindow, .megamap, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
+        case .soloWindow, .backdrop, .megamap, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
             return false
         }
     }
@@ -334,7 +348,7 @@ struct ContextHelpCard: View {
             RightClickMenuExplainerDiagram()
         case .layoutOutcomes:
             LayoutOutcomeExplainerDiagram()
-        case .soloWindow, .megamap, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
+        case .soloWindow, .backdrop, .megamap, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
             EmptyView()
         }
     }

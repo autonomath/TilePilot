@@ -25,6 +25,7 @@ struct ReleaseDefaultsUserState: Sendable {
     let desktopScrubInvertDirection: Bool
     let holdToMove: HoldToMoveSettings
     var soloWindow = SoloWindowSettings()
+    var backdrop = BackdropSettings()
     let raiseOnFloatToggleEnabled: Bool
     let appForegroundPolicyByName: [String: AppForegroundPolicy]
     let performanceSettings: PerformanceSettings

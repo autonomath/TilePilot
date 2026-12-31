@@ -190,6 +190,7 @@ final class StatusBarController: NSObject {
     private let onQuit: () -> Void
     private let statusItem: NSStatusItem
     private var menuWindow: Task<SoloMenuTarget?, Never>?
+    private var menuBackdropDesktop: UInt64?
     private var menuAppName: String?
     private var cancellables: Set<AnyCancellable> = []
 
@@ -291,6 +292,8 @@ final class StatusBarController: NSObject {
     }
 
     func buildQuickMenu() -> NSMenu {
+        // Tracking a menu on a different display can change which desktop macOS calls active.
+        menuBackdropDesktop = model.isFeaturePinned(AppModel.backdropFeatureID) ? model.desktopForQuickMenu()?.id : nil
         menuWindow = model.isFeaturePinned(AppModel.soloWindowFeatureID) && model.soloWindowID == nil
             ? model.soloWindow.captureMenuTarget() : nil
         model.rebuildShortcutPresentationCaches()
@@ -657,6 +660,8 @@ final class StatusBarController: NSObject {
             onOpenTilePilot()
         } else if id == AppModel.soloWindowFeatureID, let menuWindow {
             Task { model.runPinnedFeature(id, target: await menuWindow.value) }
+        } else if id == AppModel.backdropFeatureID {
+            model.backdrop.toggle(on: menuBackdropDesktop)
         } else {
             model.runPinnedFeature(id, appContext: menuAppName)
         }
@@ -809,15 +814,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.acknowledgeInitialStatusIfNeeded()
             // Opening a window must not wait for helper queries. MegaMap refreshes
             // its content after presenting and can explain unavailable desktop data.
-            if featureRaw == "app.open-megamap" || featureRaw == AppModel.changeShortcutFeatureID.rawValue
-                || featureRaw == AppModel.soloWindowFeatureID.rawValue {
-                model.runFeatureControl(FeatureControlID(rawValue: featureRaw))
+            // Solo Window and the backdrop take a look of their own.
+            let feature = FeatureControlID(rawValue: featureRaw)
+            if ["app.open-megamap", AppModel.changeShortcutFeatureID, AppModel.soloWindowFeatureID,
+                AppModel.backdropFeatureID, AppModel.backdropBackFeatureID, AppModel.backdropForwardFeatureID].contains(feature) {
+                model.runFeatureControl(feature)
                 return
             }
             Task { [weak self] in
                 guard let self else { return }
                 await self.model.refreshLiveState()
-                self.model.runFeatureControl(FeatureControlID(rawValue: featureRaw))
+                self.model.runFeatureControl(feature)
             }
         case "internal":
             let actionRaw = routeRaw

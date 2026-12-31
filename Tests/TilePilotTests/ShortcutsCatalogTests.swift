@@ -20,7 +20,7 @@ final class ShortcutsCatalogTests: XCTestCase {
         let sections = model.shortcutsCatalogSections()
 
         XCTAssertEqual(sections.map(\.group), [.tools, .tilingLayout, .focusedWindow, .workSets, .desktops, .keyboardTiling, .quickSettings, .tilePilot])
-        XCTAssertEqual(titles(sections[0]), ["Solo Window", "Window Picker", "MegaMap", "Work Area", "Hold to Move & Resize"])
+        XCTAssertEqual(titles(sections[0]), ["Solo Window", "Backdrop", "Window Picker", "MegaMap", "Work Area", "Hold to Move & Resize"])
         // Focus stays when keys are missing, so they can be recorded. Swap and Resize have none here.
         XCTAssertEqual(rowIDs(try section(.keyboardTiling, in: model)), ["directional.focusWindow", "directional.moveWindow"])
     }
@@ -214,7 +214,7 @@ final class ShortcutsCatalogTests: XCTestCase {
         model.rebuildShortcutPresentationCaches()
 
         let pins = model.pinnedShortcutContextItems.map(\.id)
-        XCTAssertEqual(Array(pins.prefix(5)), TilePilotTool.allCases.map { "feature.\($0.rawValue)" })
+        XCTAssertEqual(Array(pins.prefix(TilePilotTool.allCases.count)), TilePilotTool.allCases.map { "feature.\($0.rawValue)" })
         XCTAssertEqual(Array(pins.suffix(7)), QuickSetting.allCases.map { "feature.\($0.rawValue)" })
     }
 

@@ -12,6 +12,7 @@ struct AppearanceDashboardView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         overlaysCard
                         soloWindowCard
+                        backdropCard
                         spacingCard
                     }
                     .frame(width: 400)
@@ -96,19 +97,7 @@ struct AppearanceDashboardView: View {
     private var soloWindowCard: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Backdrop")
-                    colorPicker("Solo backdrop", color: model.soloWindowSettings.color) {
-                        model.soloWindowSettings.color = $0
-                    }
-                    Slider(value: $model.soloWindowSettings.opacity, in: 0.1 ... 1, step: 0.05) {
-                        Text("Backdrop opacity")
-                    }
-                    .labelsHidden()
-                    Text(model.soloWindowSettings.opacity, format: .percent.precision(.fractionLength(0)))
-                        .monospacedDigit()
-                        .frame(width: 48, alignment: .trailing)
-                }
+                colorAndOpacity("Backdrop", color: $model.soloWindowSettings.color, opacity: $model.soloWindowSettings.opacity)
                 Toggle("Cover other displays", isOn: $model.soloWindowSettings.allDisplays)
                 Toggle("Hold ⌥ to peek behind the window", isOn: $model.soloWindowSettings.peek)
                 Toggle("Follow focus on this desktop", isOn: $model.soloWindowSettings.followFocus)
@@ -116,6 +105,29 @@ struct AppearanceDashboardView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
             HelpSectionLabel(title: "Solo Window", systemImage: "rectangle.center.inset.filled", topic: .soloWindow)
+        }
+    }
+
+    private var backdropCard: some View {
+        GroupBox {
+            colorAndOpacity("Color", color: $model.backdropSettings.color, opacity: $model.backdropSettings.opacity)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            HelpSectionLabel(title: "Backdrop", systemImage: TilePilotTool.backdrop.systemImage, topic: .backdrop)
+        }
+    }
+
+    private func colorAndOpacity(_ title: String, color: Binding<OverlayAccentColor>, opacity: Binding<Double>) -> some View {
+        HStack {
+            Text(title)
+            colorPicker("Backdrop color", color: color.wrappedValue) { color.wrappedValue = $0 }
+            Slider(value: opacity, in: 0.1 ... 1, step: 0.05) {
+                Text("Backdrop opacity")
+            }
+            .labelsHidden()
+            Text(opacity.wrappedValue, format: .percent.precision(.fractionLength(0)))
+                .monospacedDigit()
+                .frame(width: 48, alignment: .trailing)
         }
     }
 

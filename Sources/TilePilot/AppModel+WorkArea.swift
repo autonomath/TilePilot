@@ -97,6 +97,13 @@ extension AppModel {
         return (CFUUIDCreateString(nil, uuid) as String).uppercased()
     }
 
+    func screen(showing display: DisplayState) -> NSScreen? {
+        NSScreen.screens.first {
+            if let uuid = display.uuid, Self.workAreaScreenUUID($0) == uuid.uppercased() { return true }
+            return $0.displayID.map(CGDisplayBounds) == workAreaDisplayFrame(for: display)
+        }
+    }
+
     /// The effective Work Area in yabai coordinates, or nil when the display has none enabled.
     /// When the System Bar sits inside the area, this is the part left for windows.
     func resolvedWorkArea(for display: DisplayState) -> CGRect? {

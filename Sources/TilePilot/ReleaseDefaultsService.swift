@@ -1,7 +1,7 @@
 import Foundation
 
 final class ReleaseDefaultsService: @unchecked Sendable {
-    static let currentProfileVersion = "v0.6.1-defaults.1"
+    static let currentProfileVersion = "v0.7.0-defaults.1"
     static let defaultToolPins = TilePilotTool.allCases.map(\.rawValue)
     static let defaultSettingPins = QuickSetting.allCases.map(\.rawValue)
 
@@ -86,6 +86,7 @@ final class ReleaseDefaultsService: @unchecked Sendable {
             "TilePilot.desktopScrubInvertDirection",
             "TilePilot.holdToMove",
             SoloWindowSettings.defaultsKey,
+            BackdropSettings.defaultsKey,
             "TilePilot.raiseOnFloatToggle",
             "TilePilot.appForegroundPolicyByName",
             "TilePilot.desktopTilingPreferencesBySpaceIndex",
@@ -172,6 +173,12 @@ enum DefaultShortcutProfile {
         ctrl + shift + alt - u : \(featureCommand("screen.bring-floating-front"))
         # TILEPILOT_FEATURE screen.undo-arrangement
         ctrl + shift + alt - z : \(featureCommand("screen.undo-arrangement"))
+        # TILEPILOT_FEATURE action.toggle-backdrop
+        ctrl + shift + alt - c : \(featureCommand("action.toggle-backdrop"))
+        # TILEPILOT_FEATURE action.backdrop-back
+        ctrl + shift + alt - down : \(featureCommand("action.backdrop-back"))
+        # TILEPILOT_FEATURE action.backdrop-forward
+        ctrl + shift + alt - up : \(featureCommand("action.backdrop-forward"))
         # TILEPILOT_FEATURE screen.balance-current-desktop
         alt - 0 : yabai -m space --balance
 

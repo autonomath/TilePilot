@@ -431,10 +431,20 @@ final class AppModel: ObservableObject {
             soloWindow.settingsChanged()
         }
     }
+    @Published var backdropSettings = BackdropSettings.load() {
+        didSet {
+            backdropSettings.save()
+            backdrop.settingsChanged()
+        }
+    }
     @Published var soloWindowID: Int? {
-        didSet { windowBadgeOverlayRefreshSubject.send() }
+        didSet {
+            windowBadgeOverlayRefreshSubject.send()
+            backdrop.soloWindowChanged()
+        }
     }
     lazy var soloWindow = SoloWindowController(model: self)
+    lazy var backdrop = BackdropController(model: self)
     /// Why Hold to Move & Resize isn't running, when it should be.
     @Published var holdToMoveStatusMessage: String?
     @Published var keyboardLayers: [KeyboardLayer] = AppModel.loadKeyboardLayers()
@@ -896,6 +906,7 @@ final class AppModel: ObservableObject {
         let snapshot = makeLiveStateSnapshot(from: poll)
         latestLiveStateSnapshot = snapshot
         if soloWindowID != nil { soloWindow.reconcile(snapshot) }
+        backdrop.reconcile(snapshot)
         let contentSignature = liveStateContentSignature(for: snapshot)
         _ = reconcileWorkSetScopesIfNeeded(using: snapshot, contentSignature: contentSignature)
         rebuildWorkSetRuntimeCaches(using: snapshot, contentSignature: contentSignature)
@@ -1287,7 +1298,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func makeLiveStateSnapshot(from poll: LiveStatePollResult) -> LiveStateSnapshot {
+    func makeLiveStateSnapshot(from poll: LiveStatePollResult) -> LiveStateSnapshot {
         if let state = poll.state {
             return LiveStateSnapshot(
                 displays: state.displays,

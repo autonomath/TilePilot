@@ -191,6 +191,8 @@ func featureControlRowSortPriority(_ row: FeatureControlRow) -> Int {
         case "screen.set-floating-all-visible": return 10
         case "screen.set-tiled-all-visible": return 20
         case "screen.bring-floating-front": return 25
+        case Self.backdropBackFeatureID.rawValue: return 26
+        case Self.backdropForwardFeatureID.rawValue: return 27
         case "screen.grid-floating": return 30
         case "screen.grid-auto-tiled": return 40
         case "screen.undo-arrangement": return 46
@@ -250,6 +252,9 @@ private func shortcutsCatalogText(for item: ShortcutsDisplayItem) -> String {
     switch item {
     case .featureRow(let row):
         parts.append(row.title)
+        if let id = row.featureID, [Self.soloWindowFeatureID, Self.backdropFeatureID, Self.backdropBackFeatureID, Self.backdropForwardFeatureID].contains(id) {
+            parts.append("focus modes")
+        }
         if row.featureID == nil, let command = row.shortcutEntry?.command { parts.append(command) }
         entries = [row.shortcutEntry].compactMap { $0 } + (row.featureID.map(otherShortcutEntries(for:)) ?? [])
     case .directionalFamily(let directions, let bindings):

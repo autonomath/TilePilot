@@ -4,6 +4,7 @@ import Foundation
 extension AppModel {
     private static let toolPinsConvertedKey = "TilePilot.convertedFixedToolsToPins"
     private static let quickSettingPinsConvertedKey = "TilePilot.convertedQuickSettingsToPins"
+    private static let backdropPinnedKey = "TilePilot.pinnedBackdropOnce"
 
     var releaseDefaultsResetButtonTitle: String {
         "Restore All Default Settings"
@@ -24,6 +25,7 @@ extension AppModel {
                 defaults.set(true, forKey: AppModel.releaseDefaultsInitializedDefaultsKey)
                 convertFixedToolsToPins()
                 convertQuickSettingsToPins()
+                pinBackdropOnce()
                 defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)
                 return
             }
@@ -33,6 +35,7 @@ extension AppModel {
 
         convertFixedToolsToPins()
         convertQuickSettingsToPins()
+        pinBackdropOnce()
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)
     }
 
@@ -69,6 +72,26 @@ extension AppModel {
         persistShortcutsCustomOrderIDs()
         rebuildShortcutPresentationCaches()
         defaults.set(true, forKey: Self.quickSettingPinsConvertedKey)
+    }
+
+    /// Tools start pinned, and this one is newer than most saved pins. It joins the others once, right after
+    /// Solo Window or else at the end. A menu that has no tools left stays that way.
+    func pinBackdropOnce() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: Self.backdropPinnedKey) else { return }
+        defaults.set(true, forKey: Self.backdropPinnedKey)
+        guard !isFeaturePinned(Self.backdropFeatureID), pinnedFeatureControlIDs.contains(where: { TilePilotTool(rawValue: $0) != nil }) else { return }
+        let id = "feature.\(Self.backdropFeatureID.rawValue)", solo = "feature.\(Self.soloWindowFeatureID.rawValue)"
+        let pins = Set(pinnedFeatureControlIDs.map { "feature.\($0)" } + pinnedDirectionalGroupIDs.map { "directional.\($0)" }
+            + pinnedShortcutKeys.map { "shortcut.\($0)" })
+        var order = shortcutsCustomOrderIDs.filter { $0 != id }
+        let neighbor = pins.contains(solo) ? order.firstIndex(of: solo) : order.lastIndex(where: pins.contains)
+        order.insert(id, at: neighbor.map { $0 + 1 } ?? order.count)
+        pinnedFeatureControlIDs.append(Self.backdropFeatureID.rawValue)
+        shortcutsCustomOrderIDs = order
+        persistPinnedFeatureControlIDs()
+        persistShortcutsCustomOrderIDs()
+        rebuildShortcutPresentationCaches()
     }
 
     /// Up to 0.5.0, every version left a copy of its defaults on disk, which nothing read.
@@ -143,6 +166,7 @@ extension AppModel {
         let defaults = UserDefaults.standard
         defaults.set(true, forKey: Self.toolPinsConvertedKey)
         defaults.set(true, forKey: Self.quickSettingPinsConvertedKey)
+        defaults.set(true, forKey: Self.backdropPinnedKey)
         defaults.set(true, forKey: AppModel.releaseDefaultsInitializedDefaultsKey)
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsAppliedVersionDefaultsKey)
         defaults.set(profile.profileVersion, forKey: AppModel.releaseDefaultsSeenVersionDefaultsKey)
@@ -203,6 +227,7 @@ extension AppModel {
         refreshDesktopScrubConfiguration()
         applyHoldToMoveSettings(state.holdToMove)
         soloWindowSettings = state.soloWindow
+        backdropSettings = state.backdrop
         raiseOnFloatToggleEnabled = state.raiseOnFloatToggleEnabled
         UserDefaults.standard.set(raiseOnFloatToggleEnabled, forKey: AppModel.raiseOnFloatToggleDefaultsKey)
         performancePreset = state.performanceSettings.preset

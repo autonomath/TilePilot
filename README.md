@@ -31,6 +31,7 @@ TilePilot is not trying to be a literal i3 clone on macOS. It is a practical tra
 - scrub between desktops with the mouse by holding a trigger and moving left or right
 - switch windows between floating and tiled states without losing track of what happened
 - rebuild a messy desktop into a usable tiled layout quickly
+- use [Focus Modes](#focus-modes) to center one window or keep a few in place and cover the rest
 - pick recent windows, preview the result, reorder them, and tile only that set
 - undo an arrangement you don't like and get every window back where it was
 - set app-level exceptions such as `Never Auto-Tile App` or `Keep App on Top`
@@ -67,7 +68,7 @@ If you want to use TilePilot the way it is intended, the path looks like this:
 - `Actions & Shortcuts`
   - the action catalog and shortcut learning surface
   - `Right-Click Menu`, at the top, shows what you've pinned in the menu's order. Drag a pin to move it, click it to see its shortcut, take it out with the ×, or pin more with **Add** or the pin beside any action. Tools and Quick Settings start pinned
-  - below it, every action in categories that open and close. `Tools` has the features with their own window or mode: Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move & Resize. `Quick Settings` has the switches, such as Desktop Scrub and window outlines. The i3-style direction keys are under Keyboard-Only Tiling
+  - below it, every action in categories that open and close. `Tools` includes Solo Window, Backdrop, Window Picker, MegaMap, Work Area, and Hold to Move & Resize. `Quick Settings` has the switches, such as Desktop Scrub and window outlines. The i3-style direction keys are under Keyboard-Only Tiling
   - record and edit shortcuts. `Shortcut Settings`, at the end, apply to all of them
 - `Keyboard Layers`
   - hold a trigger such as Tab or the right mouse button and press a second key to run an action
@@ -75,6 +76,7 @@ If you want to use TilePilot the way it is intended, the path looks like this:
   - each key opens a searchable action picker: windows, desktops, layouts, apps, macOS controls, URLs and files, typed text, Apple Shortcuts, and shell commands
 - `Appearance`
   - previews window badges, outlines, colors, and tiled spacing
+  - sets the color and opacity of each focus mode independently
   - sets separate gaps for tiled windows and Floating Grid
 - `Templates`
   - manages exact floating layouts for the current display shape
@@ -177,13 +179,40 @@ Right-click the TilePilot icon in the menu bar. An empty box means off and a che
 - **Undo & Redo** appears when there’s a change you can reverse. Pinned Undo or Redo stays in its chosen position.
 - **TilePilot** gives you access to the app, updates, and Quit even if you remove all your pins.
 
-## Solo Window
+## Focus Modes
 
-Choose **Solo Window** from the TilePilot icon’s right-click menu to center the window you were using before the menu opened, or right-click its badge. It keeps its size. Press **Esc**, click the backdrop, or use the action again to return. New installs and resets use **⌃⌥F** (F for Focus). Existing setups can assign it in **Actions & Shortcuts → Tools** or **Keyboard Layers → Windows → Tools**.
+Right-click the TilePilot menu bar icon to choose a focus mode. **Backdrop** keeps a few windows where you put them. **Solo Window** centers one window for reading. [Try both on a sample desktop](https://autonomath.github.io/TilePilot/#focus-modes).
 
-Hold **⌥** to peek. Switching windows on the same desktop puts the previous window back and brings the next one into Solo. **Appearance → Solo Window** controls these options, the backdrop color and opacity, and whether to cover other displays.
+### Backdrop
 
-Floating windows return to their original position and keep manual size changes. On a split desktop, TilePilot temporarily reserves the tile while you read. If it cannot reserve the tile, the window stays in place with the backdrop. If you resize the window so it no longer fits its original tile, it stays floating.
+Suppose you have a browser, notes, and a terminal spread across a large display. You want to keep that layout and cover everything behind it.
+
+1. Click the three windows in turn, ending with the one you want to type in.
+2. Choose **Backdrop**. A solid layer appears behind the front window.
+3. Click **+** twice in the corner. The count goes from **1 window** to **3 windows**.
+
+Each **+** moves the layer back by one window. **−** covers the rearmost window still in front. **×** removes the layer. When all four corners are occupied, point at the small stack in the bottom-right corner to show the controls.
+
+Only the backdrop moves. Your windows keep their sizes, positions, and tiled or floating state. The count follows the stacking order, so a window you bring forward can join the group. Clicking the blank area leaves the backdrop in place. Each desktop can have its own. **Appearance → Backdrop** changes the color and opacity.
+
+### Solo Window
+
+Choose **Solo Window** to center the window you were using at its current size. Hold **⌥** to peek behind it. Press **Esc**, click the backdrop, or run Solo Window again to put it back. With **Follow Focus** on, switching windows on the same desktop returns the previous one and centers the next.
+
+Floating windows keep any size changes you make. On a split desktop, TilePilot reserves the original tile when possible. If it cannot reserve the tile, the window stays in place. A resized window that no longer fits its tile stays floating when you exit.
+
+**Appearance → Solo Window** controls peeking, following focus, covering other displays, and the color and opacity of Solo Window’s backdrop.
+
+### Default shortcuts for Focus Modes
+
+| Action | Shortcut | Result |
+| --- | --- | --- |
+| Backdrop | **⌃⇧⌥C** | Show or remove the cover |
+| Move Backdrop Back | **⌃⇧⌥↓** | Reveal one more window (+) |
+| Move Backdrop Forward | **⌃⇧⌥↑** | Cover one more window (−) |
+| Solo Window | **⌃⌥F** | Center one window or return it |
+
+These defaults apply to new installs and resets. Updates preserve your keyboard shortcuts. Search for **Focus Modes** in **Actions & Shortcuts** to assign any of the four actions. They are also available in **Keyboard Layers → Windows → Tools**.
 
 ## Hold to Move & Resize
 

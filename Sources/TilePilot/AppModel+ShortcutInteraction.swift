@@ -130,6 +130,7 @@ func pinnedMenuTitle(_ row: FeatureControlRow, appName: String? = nil) -> String
     }
     switch TilePilotTool(row.featureID) {
     case .soloWindow where soloWindowID != nil: return "Exit Solo Window"
+    case .backdrop where backdrop.isOnDesktopInUse: return "Hide Backdrop"
     case .workArea where workAreas.isEmpty: return "Set Up Work Area…"
     case .workArea, .holdToMove: return row.shortTitle ?? row.title
     default: return row.title
