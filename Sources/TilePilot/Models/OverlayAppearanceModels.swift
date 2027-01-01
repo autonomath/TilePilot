@@ -9,7 +9,7 @@ struct OverlayAccentColor: Codable, Sendable, Equatable, Hashable {
 
     static let tiledDefault = OverlayAccentColor(red: 0.20, green: 0.50, blue: 0.95, alpha: 1.0)
     static let floatingDefault = OverlayAccentColor(red: 1.0, green: 0.55, blue: 0.0, alpha: 1.0)
-    static let workSetBackdropDefault = OverlayAccentColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1.0)
+    static let coverDefault = OverlayAccentColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1.0)
     static let workAreaBackgroundDefault = OverlayAccentColor(red: 0, green: 0, blue: 0, alpha: 1)
 
     var swiftUIColor: Color {

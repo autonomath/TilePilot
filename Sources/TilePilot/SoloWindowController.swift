@@ -303,7 +303,7 @@ final class SoloWindowController {
             let panel = panels[screen] ?? BackdropPanel { [weak self] in self?.leave() }
             if panels[screen] == nil { panel.alphaValue = 0 }
             panels[screen] = panel
-            panel.configure(frame: screen.frame, color: settings.color.nsColor.withAlphaComponent(1))
+            panel.configure(frame: screen.frame, color: model.coverColor.nsColor.withAlphaComponent(1))
             if screen == session.screen {
                 panel.order(.below, relativeTo: session.window.id)
             } else {

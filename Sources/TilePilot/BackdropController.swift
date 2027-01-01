@@ -329,7 +329,7 @@ final class BackdropController {
     }
 
     private func color(_ session: Session) {
-        let color = session.color ?? model.backdropSettings.color
+        let color = session.color ?? model.coverColor
         session.panel.configure(frame: session.panel.frame, color: color.nsColor.withAlphaComponent(1))
     }
 

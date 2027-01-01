@@ -226,6 +226,7 @@ extension AppModel {
         persistDesktopScrubSettings()
         refreshDesktopScrubConfiguration()
         applyHoldToMoveSettings(state.holdToMove)
+        coverColor = state.coverColor
         soloWindowSettings = state.soloWindow
         backdropSettings = state.backdrop
         raiseOnFloatToggleEnabled = state.raiseOnFloatToggleEnabled

@@ -128,21 +128,7 @@ struct RecentWindowTilerPickerView: View {
             .toggleStyle(.checkbox)
             .controlSize(.small)
             .fixedSize()
-
-            ColorPicker(
-                "",
-                selection: Binding(
-                    get: { state.backdropColor.swiftUIColor },
-                    set: { newColor in
-                        guard let color = OverlayAccentColor.from(swiftUIColor: newColor) else { return }
-                        model.setRecentWindowTilerBackdropColor(color)
-                    }
-                ),
-                supportsOpacity: false
-            )
-            .labelsHidden()
-            .frame(width: 32)
-            .help("Backdrop color")
+            .help("Covers the windows you didn’t pick. Its color is in the Focus tab.")
         }
     }
 
@@ -639,7 +625,7 @@ private struct RecentWindowTilerCandidateRow: View {
                     .frame(width: 22, height: 22)
                     .background(isSelected ? Color.blue : Color.secondary.opacity(0.13), in: Circle())
 
-                Image(nsImage: appIcon(pid: candidate.pid))
+                Image(nsImage: appIcon(of: candidate))
                     .resizable()
                     .frame(width: 22, height: 22)
                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -730,11 +716,11 @@ private struct RecentWindowTilerCandidateRow: View {
             .foregroundStyle(tint.opacity(0.9))
     }
 
-    private func appIcon(pid: Int) -> NSImage {
-        if let icon = NSRunningApplication(processIdentifier: pid_t(pid))?.icon {
-            return icon
-        }
-        return NSImage(systemSymbolName: "app.dashed", accessibilityDescription: "App") ?? NSImage(size: NSSize(width: 28, height: 28))
+    private func appIcon(of candidate: RecentWindowTilerCandidate) -> NSImage {
+        NSRunningApplication(processIdentifier: pid_t(candidate.pid))?.icon
+            ?? AppIconResolver.shared.icon(forAppNamed: candidate.app, size: 22)
+            ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: "App")
+            ?? NSImage(size: NSSize(width: 28, height: 28))
     }
 }
 

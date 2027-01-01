@@ -18,6 +18,7 @@ struct FocusDashboardView: View {
                     if showsShortcutFeedback {
                         ShortcutFeedback()
                     }
+                    coverColorCard
                     outlinesCard
                 }
                 .padding()
@@ -35,10 +36,7 @@ struct FocusDashboardView: View {
     private var soloWindowCard: some View {
         modeCard(.soloWindow) {
             shortcutRow("Start or end it", AppModel.soloWindowFeatureID)
-            GridRow {
-                Text("Cover")
-                colorAndOpacity(color: $model.soloWindowSettings.color, opacity: $model.soloWindowSettings.opacity)
-            }
+            opacityRow($model.soloWindowSettings.opacity)
         } options: {
             Toggle("Cover other displays", isOn: $model.soloWindowSettings.allDisplays)
             Toggle("Hold ⌥ to peek behind the window", isOn: $model.soloWindowSettings.peek)
@@ -51,10 +49,7 @@ struct FocusDashboardView: View {
             shortcutRow("Show or remove it", AppModel.backdropFeatureID)
             shortcutRow("Show one more window", AppModel.backdropBackFeatureID)
             shortcutRow("Cover one more window", AppModel.backdropForwardFeatureID)
-            GridRow {
-                Text("Cover")
-                colorAndOpacity(color: $model.backdropSettings.color, opacity: $model.backdropSettings.opacity)
-            }
+            opacityRow($model.backdropSettings.opacity)
         } options: {
             EmptyView()
         }
@@ -92,17 +87,34 @@ struct FocusDashboardView: View {
         }
     }
 
-    private func colorAndOpacity(color: Binding<OverlayAccentColor>, opacity: Binding<Double>) -> some View {
-        HStack {
-            colorPicker("Cover color", color: color.wrappedValue) { color.wrappedValue = $0 }
-            Slider(value: opacity, in: 0.1 ... 1, step: 0.05) {
-                Text("Cover opacity")
+    private func opacityRow(_ opacity: Binding<Double>) -> some View {
+        GridRow {
+            Text("Cover opacity")
+            HStack {
+                Slider(value: opacity, in: 0.1 ... 1, step: 0.05) {
+                    Text("Cover opacity")
+                }
+                .labelsHidden()
+                .frame(maxWidth: 220)
+                Text(opacity.wrappedValue, format: .percent.precision(.fractionLength(0)))
+                    .monospacedDigit()
+                    .frame(width: 48, alignment: .trailing)
             }
-            .labelsHidden()
-            .frame(maxWidth: 220)
-            Text(opacity.wrappedValue, format: .percent.precision(.fractionLength(0)))
-                .monospacedDigit()
-                .frame(width: 48, alignment: .trailing)
+        }
+    }
+
+    /// One color for everything that covers windows for a while.
+    private var coverColorCard: some View {
+        GroupBox {
+            HStack(spacing: 12) {
+                colorPicker("Cover color", color: model.coverColor) { model.coverColor = $0 }
+                Text("Solo Window, Backdrop, and the Window Picker use this color. New Work Sets start with it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+        } label: {
+            Label("Cover Color", systemImage: "paintpalette")
         }
     }
 

@@ -154,7 +154,7 @@ struct WorkSet: Identifiable, Codable, Hashable, Sendable {
         linkedTemplateID: UUID? = nil,
         launchMissingApps: Bool = false,
         backdropEnabled: Bool = false,
-        backdropColor: OverlayAccentColor = .workSetBackdropDefault
+        backdropColor: OverlayAccentColor = .coverDefault
     ) {
         self.id = id
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -194,7 +194,7 @@ struct WorkSet: Identifiable, Codable, Hashable, Sendable {
         linkedTemplateID = try container.decodeIfPresent(UUID.self, forKey: .linkedTemplateID)
         launchMissingApps = try container.decodeIfPresent(Bool.self, forKey: .launchMissingApps) ?? false
         backdropEnabled = try container.decodeIfPresent(Bool.self, forKey: .backdropEnabled) ?? false
-        backdropColor = try container.decodeIfPresent(OverlayAccentColor.self, forKey: .backdropColor) ?? .workSetBackdropDefault
+        backdropColor = try container.decodeIfPresent(OverlayAccentColor.self, forKey: .backdropColor) ?? .coverDefault
     }
 
     func with(

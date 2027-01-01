@@ -3,7 +3,6 @@ import AppKit
 struct SoloWindowSettings: Codable, Equatable, Sendable {
     static let defaultsKey = "TilePilot.soloWindow"
 
-    var color = OverlayAccentColor.workSetBackdropDefault
     var opacity = 1.0
     var allDisplays = false
     var peek = true

@@ -147,7 +147,7 @@ final class SoloWindowTests: XCTestCase {
         let suite = "SoloWindowTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let custom = SoloWindowSettings(color: .tiledDefault, opacity: 0.65, allDisplays: true, peek: false, followFocus: false)
+        let custom = SoloWindowSettings(opacity: 0.65, allDisplays: true, peek: false, followFocus: false)
         custom.save(to: defaults)
         XCTAssertEqual(SoloWindowSettings.load(from: defaults), custom)
         ReleaseDefaultsService().currentProfile().userState.soloWindow.save(to: defaults)

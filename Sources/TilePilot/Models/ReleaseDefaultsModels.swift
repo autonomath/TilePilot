@@ -24,6 +24,7 @@ struct ReleaseDefaultsUserState: Sendable {
     let desktopScrubSensitivity: Double
     let desktopScrubInvertDirection: Bool
     let holdToMove: HoldToMoveSettings
+    var coverColor = OverlayAccentColor.coverDefault
     var soloWindow = SoloWindowSettings()
     var backdrop = BackdropSettings()
     let raiseOnFloatToggleEnabled: Bool

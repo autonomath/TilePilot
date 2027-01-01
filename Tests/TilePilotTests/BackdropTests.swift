@@ -166,7 +166,7 @@ final class BackdropTests: XCTestCase {
         XCTAssertEqual(model.pinnedMenuTitle(row), "Backdrop")
 
         let scope = WorkSetScopeKey(displayID: 2, spaceIndex: 2)
-        model.recentWindowTilerBackdropPresentations[scope] = .init(workSetID: UUID(), display: display, color: .workSetBackdropDefault, anchorWindow: nil)
+        model.recentWindowTilerBackdropPresentations[scope] = .init(workSetID: UUID(), display: display, color: .coverDefault, anchorWindow: nil)
         model.backdropWindowNumbers[scope] = 500
         XCTAssertEqual(model.pinnedMenuTitle(row), "Hide Backdrop")
     }
@@ -207,7 +207,7 @@ final class BackdropTests: XCTestCase {
         // Solo Window has an opacity of its own.
         SoloWindowSettings(opacity: 0.6).save(to: defaults)
         XCTAssertEqual(BackdropSettings.load(from: defaults).opacity, 1)
-        let custom = BackdropSettings(color: .workAreaBackgroundDefault, opacity: 0.8)
+        let custom = BackdropSettings(opacity: 0.8)
         custom.save(to: defaults)
         XCTAssertEqual(BackdropSettings.load(from: defaults), custom)
         XCTAssertEqual(SoloWindowSettings.load(from: defaults).opacity, 0.6)

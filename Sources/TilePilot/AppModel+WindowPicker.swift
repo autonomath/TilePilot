@@ -52,7 +52,6 @@ extension AppModel {
             let backdropEnabled = UserDefaults.standard.bool(
                 forKey: AppModel.recentWindowTilerBackdropEnabledDefaultsKey
             )
-            let backdropColor = self.recentWindowTilerBackdropColor()
             let prepared = self.preparedRecentWindowTilerCandidates(
                 candidates,
                 mode: defaultMode,
@@ -65,7 +64,6 @@ extension AppModel {
                 selectedWindowIDs: prepared.selectedWindowIDs,
                 mode: defaultMode,
                 backdropEnabled: backdropEnabled,
-                backdropColor: backdropColor,
                 targetSpaceIndex: state.spaceIndex,
                 targetDisplayID: state.display?.id,
                 targetOptions: state.targetOptions,
@@ -263,7 +261,6 @@ extension AppModel {
             selectedWindowIDs: selectedWindowIDs,
             mode: mode,
             backdropEnabled: existingState.backdropEnabled,
-            backdropColor: existingState.backdropColor,
             targetSpaceIndex: targetState.spaceIndex,
             targetDisplayID: targetState.display?.id,
             targetOptions: targetState.targetOptions,
@@ -306,16 +303,6 @@ extension AppModel {
         guard var state = recentWindowTilerState, state.backdropEnabled != enabled else { return }
         state.backdropEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: AppModel.recentWindowTilerBackdropEnabledDefaultsKey)
-        recentWindowTilerState = state
-    }
-
-    func setRecentWindowTilerBackdropColor(_ color: OverlayAccentColor) {
-        guard var state = recentWindowTilerState, state.backdropColor != color else { return }
-        state.backdropColor = color
-        UserDefaults.standard.set(
-            color.userDefaultsArray,
-            forKey: AppModel.recentWindowTilerBackdropColorDefaultsKey
-        )
         recentWindowTilerState = state
     }
 
@@ -368,7 +355,6 @@ extension AppModel {
             orderedWindowIDs: state.orderedSelectedWindowIDs,
             mode: state.mode,
             backdropEnabled: state.backdropEnabled,
-            backdropColor: state.backdropColor,
             templateID: state.selectedTemplateID,
             templateSlotWindowIDs: state.mode == .template ? state.templateSlotWindowIDs : [],
             targetSpaceIndex: state.targetSpaceIndex,
@@ -380,7 +366,6 @@ extension AppModel {
         orderedWindowIDs: [Int],
         mode: RecentWindowTilerMode,
         backdropEnabled: Bool = false,
-        backdropColor: OverlayAccentColor = .workSetBackdropDefault,
         templateID: UUID? = nil,
         templateSlotWindowIDs: [Int?] = [],
         targetSpaceIndex: Int? = nil,
@@ -412,7 +397,6 @@ extension AppModel {
                         orderedWindowIDs: orderedWindowIDs,
                         mode: mode,
                         backdropEnabled: backdropEnabled,
-                        backdropColor: backdropColor,
                         templateID: templateID,
                         templateSlotWindowIDs: templateSlotWindowIDs,
                         targetSpaceIndex: targetSpaceIndex,
@@ -490,14 +474,6 @@ extension AppModel {
 
     private func persistRecentWindowTilerLastTemplateID(_ templateID: UUID) {
         UserDefaults.standard.set(templateID.uuidString, forKey: AppModel.recentWindowTilerLastTemplateIDDefaultsKey)
-    }
-
-    private func recentWindowTilerBackdropColor() -> OverlayAccentColor {
-        OverlayAccentColor.from(
-            userDefaultsArray: UserDefaults.standard.array(
-                forKey: AppModel.recentWindowTilerBackdropColorDefaultsKey
-            ) as? [Double]
-        ) ?? .workSetBackdropDefault
     }
 
     private func recentWindowTilerPreferredSelectionCount() -> Int {
@@ -596,7 +572,6 @@ extension AppModel {
         orderedWindowIDs: [Int],
         mode: RecentWindowTilerMode,
         backdropEnabled: Bool,
-        backdropColor: OverlayAccentColor,
         templateID: UUID?,
         templateSlotWindowIDs: [Int?],
         targetSpaceIndex: Int?,
@@ -708,7 +683,6 @@ extension AppModel {
         case .tiled:
             showRecentWindowTilerBackdropIfEnabled(
                 backdropEnabled,
-                color: backdropColor,
                 display: state.display,
                 spaceIndex: state.spaceIndex,
                 selectedWindows: selectedWindows
@@ -721,7 +695,6 @@ extension AppModel {
         case .floatingGrid:
             showRecentWindowTilerBackdropIfEnabled(
                 backdropEnabled,
-                color: backdropColor,
                 display: state.display,
                 spaceIndex: state.spaceIndex,
                 selectedWindows: selectedWindows
@@ -751,7 +724,6 @@ extension AppModel {
 
             showRecentWindowTilerBackdropIfEnabled(
                 backdropEnabled,
-                color: backdropColor,
                 display: display,
                 spaceIndex: state.spaceIndex,
                 selectedWindows: selectedWindows
@@ -823,7 +795,6 @@ extension AppModel {
 
     private func showRecentWindowTilerBackdropIfEnabled(
         _ enabled: Bool,
-        color: OverlayAccentColor,
         display: DisplayState?,
         spaceIndex: Int,
         selectedWindows: [WindowState]
@@ -832,7 +803,6 @@ extension AppModel {
         showRecentWindowTilerBackdrop(
             scopeKey: WorkSetScopeKey(displayID: display.id, spaceIndex: spaceIndex),
             display: display,
-            color: color,
             excluding: Set(selectedWindows.map(\.id))
         )
     }

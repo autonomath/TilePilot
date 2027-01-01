@@ -213,7 +213,7 @@ final class WorkSetModelsTests: XCTestCase {
         let decoded = try JSONDecoder().decode(WorkSet.self, from: Data(json.utf8))
 
         XCTAssertFalse(decoded.backdropEnabled)
-        XCTAssertEqual(decoded.backdropColor, .workSetBackdropDefault)
+        XCTAssertEqual(decoded.backdropColor, .coverDefault)
         XCTAssertFalse(decoded.launchMissingApps)
     }
 

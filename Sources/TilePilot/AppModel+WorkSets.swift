@@ -977,7 +977,8 @@ extension AppModel {
             sourceDisplayHeight: sourceDisplay.frameH,
             sourceDisplayShapeKey: DisplayShapeKey.from(width: sourceDisplay.frameW, height: sourceDisplay.frameH),
             scopeKey: scopeKey,
-            members: members
+            members: members,
+            backdropColor: coverColor
         )
         workSets.append(workSet)
         persistWorkSets()
@@ -1079,18 +1080,24 @@ extension AppModel {
     func showRecentWindowTilerBackdrop(
         scopeKey: WorkSetScopeKey,
         display: DisplayState,
-        color: OverlayAccentColor,
         excluding activeWindowIDs: Set<Int>
     ) {
         recentWindowTilerBackdropPresentations[scopeKey] = WorkSetBackdropPresentation(
             workSetID: UUID(),
             display: display,
-            color: color,
+            color: coverColor,
             anchorWindow: workSetBackdropAnchorWindow(
                 scopeKey: scopeKey,
                 excluding: activeWindowIDs
             )
         )
+    }
+
+    /// A picker's backdrop on screen changes along with the color.
+    func recolorPickerBackdrops() {
+        recentWindowTilerBackdropPresentations = recentWindowTilerBackdropPresentations.mapValues {
+            WorkSetBackdropPresentation(workSetID: $0.workSetID, display: $0.display, color: coverColor, anchorWindow: $0.anchorWindow)
+        }
     }
 
     func hideRecentWindowTilerBackdrop(for scopeKey: WorkSetScopeKey) {

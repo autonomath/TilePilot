@@ -85,6 +85,7 @@ final class ReleaseDefaultsService: @unchecked Sendable {
             "TilePilot.desktopScrubSensitivity",
             "TilePilot.desktopScrubInvertDirection",
             "TilePilot.holdToMove",
+            CoverColor.defaultsKey,
             SoloWindowSettings.defaultsKey,
             BackdropSettings.defaultsKey,
             "TilePilot.raiseOnFloatToggle",

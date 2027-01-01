@@ -84,7 +84,6 @@ final class AppModel: ObservableObject {
     static let recentWindowTilerLastModeDefaultsKey = "TilePilot.recentWindowTiler.lastMode"
     static let recentWindowTilerLastTemplateIDDefaultsKey = "TilePilot.recentWindowTiler.lastTemplateID"
     static let recentWindowTilerBackdropEnabledDefaultsKey = "TilePilot.recentWindowTiler.backdropEnabled"
-    static let recentWindowTilerBackdropColorDefaultsKey = "TilePilot.recentWindowTiler.backdropColor"
     static let appUpdateAutomaticChecksEnabledInfoKey = "TilePilotEnableAutomaticUpdateChecks"
 
     private static func loadAppForegroundPolicyByName() -> [String: AppForegroundPolicy] {
@@ -425,6 +424,15 @@ final class AppModel: ObservableObject {
     @Published var desktopScrubStatusMessage: String?
     @Published var desktopScrubStatusIsError = false
     @Published var holdToMoveSettings: HoldToMoveSettings = AppModel.loadHoldToMoveSettings()
+    /// Loaded before the settings below, which used to hold it.
+    @Published var coverColor = CoverColor.load() {
+        didSet {
+            CoverColor.save(coverColor)
+            soloWindow.settingsChanged()
+            backdrop.settingsChanged()
+            recolorPickerBackdrops()
+        }
+    }
     @Published var soloWindowSettings = SoloWindowSettings.load() {
         didSet {
             soloWindowSettings.save()

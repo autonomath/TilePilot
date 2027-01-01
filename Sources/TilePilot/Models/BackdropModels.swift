@@ -4,7 +4,6 @@ import Foundation
 struct BackdropSettings: Codable, Equatable, Sendable {
     static let defaultsKey = "TilePilot.backdrop"
 
-    var color = OverlayAccentColor.workSetBackdropDefault
     var opacity = 1.0
 
     static func load(from defaults: UserDefaults = .standard) -> Self {
