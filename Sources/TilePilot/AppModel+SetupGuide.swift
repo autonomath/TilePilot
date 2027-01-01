@@ -171,7 +171,7 @@ extension AppModel {
                     : "Turn this on only if you want MegaMap to show real screenshots of your desktops. Without it, MegaMap draws each desktop as a wireframe with app icons.",
                 whyItMatters: "MegaMap is the full-screen map of every desktop (Open MegaMap in the menu bar). Screen Recording lets it show what each desktop really looks like, and lets the System Bar show the real menu bar icons. Screenshots stay in memory and are never saved to disk.",
                 whatToDo: "Click Enable Screen Recording. If macOS asks, choose Open System Settings, then turn on TilePilot under Screen Recording. If macOS offers Quit & Reopen, accept it.",
-                detail: screenRecordingOn ? nil : "Not using MegaMap? Skip this. You can turn it on later from MegaMap or the System tab.",
+                detail: screenRecordingOn ? nil : "Not using MegaMap? Skip this. You can turn it on later from MegaMap or TilePilot’s Settings tab.",
                 verificationText: "TilePilot rechecks when you come back from System Settings.",
                 status: screenRecordingOn ? .good : .notice,
                 isBlocking: false,
@@ -240,7 +240,7 @@ extension AppModel {
             return current.summary
         }
         if incompleteSetupGuideSteps.isEmpty {
-            return "All required steps are complete. Optional permissions can still be reviewed later from System or Guided Setup."
+            return "All required steps are complete. You can review optional permissions later in TilePilot’s Settings tab or Guided Setup."
         }
         return "The essential setup is complete. Optional and recommended steps can still improve how TilePilot works."
     }

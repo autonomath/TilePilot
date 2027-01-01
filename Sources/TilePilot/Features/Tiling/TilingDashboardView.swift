@@ -1,7 +1,11 @@
 import SwiftUI
 
-struct NowDashboardView: View {
+/// Which desktops tile and which apps stay out of it. A live map of the desktops comes first, with a
+/// tiling switch on each, then app rules, what tiled windows do, and a list to float or tile a single
+/// window.
+struct TilingDashboardView: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage("TilePilot.showsWindowList") private var showsWindowList = false
     @State private var selectedWindowID: Int?
     /// Width available to the mini-map, so desktop cards can grow to use it.
     @State private var miniMapWidth: CGFloat = 0
@@ -27,9 +31,6 @@ struct NowDashboardView: View {
                                     HStack {
                                         Button("Float New Windows by Default") { model.enableManualTilingMode() }
                                         Button("Disable Hover Focus") { model.disableHoverFocus() }
-                                        Button("Open Behaviors") {
-                                            model.openWindowBehaviorSettings()
-                                        }
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -46,8 +47,7 @@ struct NowDashboardView: View {
                             }
 
                             if snapshot.source == .live {
-                                desktopPreviewCard(scrollProxy: scrollProxy)
-                                windowMapCard
+                                desktopsCard(snapshot, scrollProxy: scrollProxy)
                             } else {
                                 degradedBanner(reason: snapshot.lastErrorMessage ?? "TilePilot can’t read your desktops right now.")
                                 fallbackMapCard(snapshot)
@@ -58,6 +58,17 @@ struct NowDashboardView: View {
                                 systemImage: "rectangle.3.group",
                                 message: "Loading your windows and desktops."
                             )
+                        }
+
+                        Group {
+                            AppRulesCard()
+                            TiledWindowsCard()
+                        }
+                        // Only the map moves along with the windows.
+                        .transaction { $0.animation = nil }
+
+                        if model.liveStateSnapshot?.source == .live {
+                            windowListCard
                         }
                     }
                     .padding()
@@ -70,6 +81,7 @@ struct NowDashboardView: View {
                     await model.refreshLiveState()
                     model.ensureOverviewCachesIfNeeded()
                 }
+                .task { await model.refreshWindowBehaviorConfig() }
                 .onAppear {
                     model.ensureOverviewCachesIfNeeded()
                 }
@@ -110,14 +122,21 @@ struct NowDashboardView: View {
         }
     }
 
-    private func desktopPreviewCard(scrollProxy: ScrollViewProxy) -> some View {
+    // MARK: - Desktops
+
+    private func desktopsCard(_ snapshot: LiveStateSnapshot, scrollProxy: ScrollViewProxy) -> some View {
         let previews = model.overviewDisplayPreviews
         let maxDisplayArea = previews
             .map { max($0.frameW, 1) * max($0.frameH, 1) }
             .max() ?? 1
         let cardScale = miniMapCardScale(previews: previews, maxDisplayArea: maxDisplayArea)
+        let blocker = snapshot.spaces.compactMap { model.desktopTilingDisabledReason(spaceIndex: $0.index) }.first
         return GroupBox {
             VStack(alignment: .leading, spacing: 10) {
+                Text("On tiles the windows on that desktop. Off leaves them floating.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 if previews.isEmpty {
                     Text("No preview available for current displays.")
                         .font(.caption)
@@ -137,6 +156,7 @@ struct NowDashboardView: View {
                                         desktop: desktop,
                                         displayAspectRatio: display.aspectRatio,
                                         selectedWindowID: selectedWindowID,
+                                        tilingDisabledReason: model.desktopTilingDisabledReason(spaceIndex: desktop.desktopIndex),
                                         onDesktopSelect: { desktopIndex in
                                             model.focusDesktop(index: desktopIndex)
                                         },
@@ -160,6 +180,12 @@ struct NowDashboardView: View {
                         }
                     }
                 }
+
+                if let blocker {
+                    Label(blocker, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
@@ -171,8 +197,12 @@ struct NowDashboardView: View {
             )
         } label: {
             HStack(spacing: 8) {
-                Label("Desktop Mini-map", systemImage: "square.grid.3x3")
+                HelpSectionLabel(title: "Desktops", systemImage: "rectangle.3.group", topic: .desktopAutoTiling)
                 Spacer(minLength: 8)
+                if snapshot.spaces.count > 1 {
+                    allDesktopsSwitch(snapshot, disabledReason: blocker)
+                        .padding(.trailing, 8)
+                }
                 Button("Open MegaMap") {
                     model.presentMegamap()
                 }
@@ -180,6 +210,22 @@ struct NowDashboardView: View {
                 .controlSize(.small)
                 .help("See every desktop as a real screenshot.")
             }
+        }
+    }
+
+    /// Neither side is chosen while only some desktops tile.
+    private func allDesktopsSwitch(_ snapshot: LiveStateSnapshot, disabledReason: String?) -> some View {
+        let states = snapshot.spaces.map { space in
+            model.desktopTilingEnabled(spaceIndex: space.index) ?? (((space.layout ?? "").lowercased()) != "float")
+        }
+        return HStack(spacing: 8) {
+            Text("Tiling on all desktops")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            TilingToggle(isOn: Set(states).count == 1 ? states[0] : nil) { model.setAllDesktopTilingEnabled(enabled: $0) }
+                .frame(width: 92)
+                .disabled(disabledReason != nil)
+                .help(disabledReason ?? "")
         }
     }
 
@@ -256,85 +302,98 @@ struct NowDashboardView: View {
         )
     }
 
-    private var windowMapCard: some View {
-        let runtimeEnabled = model.canControlWindows
-        let runtimeDisabledReason = model.windowControlDisabledReason ?? "Unavailable"
+    // MARK: - Windows
+
+    private var windowListCard: some View {
         let sections = model.overviewDisplaySections
-
+        let windowCount = sections.reduce(0) { $0 + $1.totalWindowCount }
         return GroupBox {
-            VStack(alignment: .leading, spacing: 12) {
-                if sections.isEmpty {
-                    Text("No displays found.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(sections) { displaySection in
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Label(displaySection.display.name, systemImage: displaySection.display.focused ? "display.and.arrow.down" : "display")
-                                    .font(.headline)
-                                Spacer()
-                                Text(windowCountText(visible: displaySection.visibleWindowCount, total: displaySection.totalWindowCount))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            if displaySection.spaces.isEmpty {
-                                Text("No desktops returned for this display.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                ForEach(displaySection.spaces) { spaceSection in
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        HStack {
-                                            Button {
-                                                model.focusDesktop(index: spaceSection.space.index)
-                                            } label: {
-                                                Text(spaceTitle(spaceSection.space))
-                                                    .font(.subheadline.weight(.semibold))
-                                            }
-                                            .buttonStyle(.plain)
-                                            .help("Switch to Desktop \(spaceSection.space.index).")
-                                            statusPill(spaceSection.tilingEnabled ? "Tiling On" : "Tiling Off", color: spaceSection.tilingEnabled ? .blue : .orange)
-                                            Spacer()
-                                            Text(windowCountText(visible: spaceSection.visibleWindowCount, total: spaceSection.totalWindowCount))
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-
-                                        if spaceSection.totalWindowCount == 0 {
-                                            Text("No windows on this desktop.")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        } else {
-                                            if spaceSection.visibleWindowCount == 0 {
-                                                Text("No visible windows on this desktop (Total: \(spaceSection.totalWindowCount)).")
-                                                    .font(.caption)
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                            ForEach(spaceSection.windows) { window in
-                                                windowControlRow(
-                                                    window: window,
-                                                    desktopTilingEnabled: spaceSection.tilingEnabled,
-                                                    runtimeEnabled: runtimeEnabled,
-                                                    runtimeDisabledReason: runtimeDisabledReason
-                                                )
-                                            }
-                                        }
-                                    }
-                                    .padding(8)
-                                    .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-                                }
-                            }
-                        }
-                        .padding(10)
-                        .background(Color.blue.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
-                    }
-                }
+            DisclosureGroup(isExpanded: $showsWindowList) {
+                windowList(sections)
+                    .padding(.top, 8)
+            } label: {
+                Text("Float, tile, or go to one of your \(windowCount) windows")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
-            Label("Displays and Desktops", systemImage: "rectangle.grid.3x2")
+            Label("Windows", systemImage: "macwindow.on.rectangle")
         }
+    }
+
+    private func windowList(_ sections: [OverviewDisplaySection]) -> some View {
+        let runtimeEnabled = model.canControlWindows
+        let runtimeDisabledReason = model.windowControlDisabledReason ?? "Unavailable"
+
+        return VStack(alignment: .leading, spacing: 12) {
+            if sections.isEmpty {
+                Text("No displays found.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(sections) { displaySection in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label(displaySection.display.name, systemImage: displaySection.display.focused ? "display.and.arrow.down" : "display")
+                                .font(.headline)
+                            Spacer()
+                            Text(windowCountText(visible: displaySection.visibleWindowCount, total: displaySection.totalWindowCount))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        if displaySection.spaces.isEmpty {
+                            Text("No desktops returned for this display.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(displaySection.spaces) { spaceSection in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Button {
+                                            model.focusDesktop(index: spaceSection.space.index)
+                                        } label: {
+                                            Text(spaceTitle(spaceSection.space))
+                                                .font(.subheadline.weight(.semibold))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .help("Switch to Desktop \(spaceSection.space.index).")
+                                        statusPill(spaceSection.tilingEnabled ? "Tiling On" : "Tiling Off", color: spaceSection.tilingEnabled ? .blue : .orange)
+                                        Spacer()
+                                        Text(windowCountText(visible: spaceSection.visibleWindowCount, total: spaceSection.totalWindowCount))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+
+                                    if spaceSection.totalWindowCount == 0 {
+                                        Text("No windows on this desktop.")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    } else {
+                                        if spaceSection.visibleWindowCount == 0 {
+                                            Text("No visible windows on this desktop (Total: \(spaceSection.totalWindowCount)).")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        ForEach(spaceSection.windows) { window in
+                                            windowControlRow(
+                                                window: window,
+                                                desktopTilingEnabled: spaceSection.tilingEnabled,
+                                                runtimeEnabled: runtimeEnabled,
+                                                runtimeDisabledReason: runtimeDisabledReason
+                                            )
+                                        }
+                                    }
+                                }
+                                .padding(8)
+                                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                            }
+                        }
+                    }
+                    .padding(10)
+                    .background(Color.blue.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func fallbackMapCard(_ snapshot: LiveStateSnapshot) -> some View {
@@ -415,7 +474,7 @@ struct NowDashboardView: View {
             }
             if appRule != .useDefault {
                 statusPill(appRule.displayName, color: .secondary)
-                    .help("App rule for \(window.app). Change it from this row's menu or in Behaviors.")
+                    .help("App rule for \(window.app). Change it in this row’s menu or under App Rules.")
             }
 
             Button {

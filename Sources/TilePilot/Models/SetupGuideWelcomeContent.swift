@@ -27,62 +27,59 @@ struct SetupGuideWelcomePage: Identifiable, Equatable, Sendable {
 }
 
 enum SetupGuideWelcomeContent {
+    /// The tabs first, by name, so they are familiar when the window opens. Then what each does, with the
+    /// features most people haven't met before.
     static let pages: [SetupGuideWelcomePage] = [
         SetupGuideWelcomePage(
             id: "welcome",
             symbolName: "sparkles",
             title: "Welcome to TilePilot",
-            subtitle: "Tiled desktops, floating layouts, and keyboard-driven window control for your Mac, all from one menu bar app.",
-            highlights: [
-                .init(id: "tiling", symbolName: "square.grid.2x2", title: "Tiled desktops", detail: "Windows arrange themselves into a clean layout as you open and close them."),
-                .init(id: "templates", symbolName: "rectangle.3.offgrid", title: "Floating templates", detail: "Save favorite window arrangements and reapply them with one action."),
-                .init(id: "shortcuts", symbolName: "keyboard", title: "Global shortcuts", detail: "Jump between desktops, move windows, and change focus without the mouse."),
-                .init(id: "maps", symbolName: "map", title: "Desktop maps", detail: "See every desktop and window at a glance, and jump straight to any of them."),
-            ],
+            subtitle: "Arrange your windows, focus on a few of them, and do more with your keys and mouse. Here is what each tab is for.",
+            highlights: TilePilotTab.allCases.map(highlight),
             permission: .none,
-            permissionExplanation: "The next screens show what each feature does and which macOS permission it uses. TilePilot requests nothing until you click a Start or Enable button yourself."
+            permissionExplanation: nil
         ),
         SetupGuideWelcomePage(
-            id: "window-control",
-            symbolName: "macwindow",
-            title: "Window Control",
-            subtitle: "TilePilot moves windows itself. When you want tiled desktops, a small bundled helper called yabai arranges them.",
+            id: "windows",
+            symbolName: "macwindow.on.rectangle",
+            title: "Arrange Your Windows",
+            subtitle: "Let TilePilot do it, or decide where everything goes yourself.",
             highlights: [
-                .init(id: "auto-tiling", symbolName: "square.grid.2x2", title: "Automatic tiling", detail: "Pick which desktops tile automatically and which stay free-form."),
-                .init(id: "behaviors", symbolName: "hand.raised.square", title: "Per-app behaviors", detail: "Keep chosen apps floating so dialogs and utilities are never squeezed into the grid."),
-                .init(id: "worksets", symbolName: "square.stack.3d.up", title: "Work Sets", detail: "Group the exact windows for a task and bring them back in order."),
-                .init(id: "local", symbolName: "lock.shield", title: "Runs locally", detail: "Everything runs inside your user account. Nothing phones home."),
+                .init(id: "tiling", symbolName: "square.split.2x2", title: "Tiling", detail: "Windows on a desktop share the screen and make room when one opens or closes."),
+                .init(id: "templates", symbolName: "rectangle.3.offgrid", title: "Templates", detail: "Save where windows go, then send windows back to those spots."),
+                .init(id: "work-sets", symbolName: "square.stack.3d.up", title: "Work Sets", detail: "Save which windows belong together, then bring them all forward at once."),
+                .init(id: "work-area", symbolName: "rectangle.inset.filled", title: "Work Area", detail: "Draw a rectangle on a big screen, and windows stay inside it."),
             ],
             permission: .required(name: "Accessibility access for TilePilot"),
-            permissionExplanation: "The next part asks for Accessibility access, so TilePilot can move your windows. If you turn on tiling later, yabai asks for it too. Nothing starts before you say so."
+            permissionExplanation: "A later step asks for Accessibility access, so TilePilot can move your windows. If you turn on tiling, its helper yabai asks for it too. TilePilot asks for nothing until you click a button for it."
         ),
         SetupGuideWelcomePage(
-            id: "shortcuts",
+            id: "keys-and-mouse",
             symbolName: "keyboard",
-            title: "Keyboard Shortcuts",
-            subtitle: "Drive desktops and windows entirely from the keyboard. Every shortcut is visible and re-recordable in Actions & Shortcuts.",
+            title: "Keys and Mouse",
+            subtitle: "Reach a window or a desktop without hunting for it.",
             highlights: [
-                .init(id: "jump", symbolName: "arrow.right.circle", title: "Jump to any desktop", detail: "Option plus a number switches desktops instantly."),
-                .init(id: "move", symbolName: "arrow.up.left.and.arrow.down.right", title: "Move and resize", detail: "Send the focused window to another tile, desktop, or display."),
-                .init(id: "layout", symbolName: "circle.grid.2x2", title: "Shape the layout", detail: "Rotate, balance, and swap tiles without touching the mouse."),
-                .init(id: "custom", symbolName: "command", title: "Yours to change", detail: "Record different key combos any time; TilePilot keeps the config file tidy."),
+                .init(id: "shortcuts", symbolName: "command", title: "Shortcuts", detail: "Option and a number goes to that desktop. You can change every key."),
+                .init(id: "keyboard-layers", symbolName: "keyboard", title: "Keyboard Layers", detail: "Hold a key such as Tab and press another to run an action, like Tab + C to open Chrome."),
+                .init(id: "hold-to-move", symbolName: "hand.point.up.left", title: "Hold to Move & Resize", detail: "Hold fn, and the window under the pointer follows it. Hold Shift to resize that window."),
+                .init(id: "desktop-scrub", symbolName: "arrow.left.and.right", title: "Desktop Scrub", detail: "Hold a few keys and move the mouse left or right to slide between desktops."),
             ],
             permission: .none,
-            permissionExplanation: "TilePilot listens for shortcuts itself, which needs no permission of its own."
+            permissionExplanation: "All of these use the Accessibility access from the last screen."
         ),
         SetupGuideWelcomePage(
-            id: "maps",
-            symbolName: "map",
-            title: "Mini-map & MegaMap",
-            subtitle: "A live overview of your desktops. Click a window to jump to it, even when it is buried behind everything else.",
+            id: "focus",
+            symbolName: "rectangle.center.inset.filled",
+            title: "Focus and Find",
+            subtitle: "Cover what you don’t need, and get to what is buried.",
             highlights: [
-                .init(id: "minimap", symbolName: "map", title: "Mini-map", detail: "The Overview tab shows each desktop as a wireframe with app icons."),
-                .init(id: "megamap", symbolName: "photo", title: "MegaMap", detail: "A full-screen map of every desktop, with real screenshots when Screen Recording is on."),
-                .init(id: "find", symbolName: "eye", title: "Find hidden windows", detail: "Spot a window under a pile and bring it to the front with one click."),
-                .init(id: "on-demand", symbolName: "camera", title: "Captures on demand", detail: "Screenshots happen only when you refresh MegaMap or switch desktops with TilePilot."),
+                .init(id: "solo-window", symbolName: "rectangle.center.inset.filled", title: "Solo Window", detail: "Centers the window you’re using and covers the rest."),
+                .init(id: "backdrop", symbolName: "square.3.layers.3d.middle.filled", title: "Backdrop", detail: "Leaves your front windows where they are and covers everything behind them."),
+                .init(id: "outlines", symbolName: "rectangle", title: "Outlines & Badges", detail: "Show where a window ends, and whether it is tiled or floating."),
+                .init(id: "megamap", symbolName: "map", title: "MegaMap", detail: "Shows every desktop at once. Click a window to go to it."),
             ],
             permission: .optional(name: "Screen Recording for MegaMap screenshots"),
-            permissionExplanation: "Only needed if you want real screenshots in MegaMap; without it, MegaMap shows wireframes. The setup checklist offers it as an optional step, and macOS asks only when you click Enable Screen Recording. Screenshots stay in memory and are never saved."
+            permissionExplanation: "Only needed if you want real screenshots in MegaMap. Without it, MegaMap shows wireframes. The setup checklist offers it as an optional step, and macOS asks only when you click Enable Screen Recording. Screenshots stay in memory and are never saved."
         ),
         SetupGuideWelcomePage(
             id: "finish",
@@ -90,15 +87,28 @@ enum SetupGuideWelcomeContent {
             title: "A Few Quick Checks",
             subtitle: "Next is a short checklist that confirms this Mac is ready. The required part takes under a minute.",
             highlights: [
-                .init(id: "login", symbolName: "power", title: "Start at login", detail: "Recommended so tiling is ready right after you sign in."),
-                .init(id: "screen-recording", symbolName: "photo", title: "MegaMap screenshots", detail: "Optional Screen Recording so MegaMap shows real screenshots of your desktops."),
-                .init(id: "mission-control", symbolName: "rectangle.on.rectangle", title: "Mission Control review", detail: "Optional settings check that makes desktop switching more predictable."),
-                .init(id: "return", symbolName: "questionmark.circle", title: "Come back anytime", detail: "Reopen Guided Setup from the menu bar or the System tab whenever you like."),
+                .init(id: "login", symbolName: "power", title: "Start at login", detail: "Recommended, so your shortcuts work right after you sign in."),
+                .init(id: "screen-recording", symbolName: "photo", title: "MegaMap screenshots", detail: "Optional Screen Recording, so MegaMap shows what your desktops look like."),
+                .init(id: "mission-control", symbolName: "rectangle.on.rectangle", title: "Mission Control review", detail: "An optional look at two settings that make desktop switching more predictable."),
+                .init(id: "return", symbolName: "questionmark.circle", title: "Come back anytime", detail: "Reopen Guided Setup from the menu bar or the Settings tab."),
             ],
             permission: .none,
             permissionExplanation: nil
         ),
     ]
+
+    private static func highlight(_ tab: TilePilotTab) -> SetupGuideWelcomePage.FeatureHighlight {
+        let (symbol, detail): (String, String) = switch tab {
+        case .tiling: ("square.split.2x2", "Choose the desktops where windows line up side by side.")
+        case .layouts: ("rectangle.3.offgrid", "Save where windows go or which ones belong together, and bring that back later.")
+        case .workArea: ("rectangle.inset.filled", "Use only part of a big screen.")
+        case .focus: ("rectangle.center.inset.filled", "Keep one window or a few in view and cover the rest.")
+        case .mouse: ("cursorarrow.motionlines", "Move windows and switch desktops by holding a key and pointing.")
+        case .shortcuts: ("keyboard", "Set keys for every action, and choose what the right-click menu shows.")
+        case .settings: ("gearshape", "Permissions, updates, and config files.")
+        }
+        return .init(id: tab.title, symbolName: symbol, title: tab.title, detail: detail)
+    }
 
     static func page(at index: Int) -> SetupGuideWelcomePage? {
         guard pages.indices.contains(index) else { return nil }

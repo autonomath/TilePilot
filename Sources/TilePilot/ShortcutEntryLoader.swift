@@ -8,7 +8,7 @@ struct ShortcutLoadResult: Sendable {
     var wasRead = true
 }
 
-/// Reads skhdrc into the rows Actions & Shortcuts lists.
+/// Reads skhdrc into the rows the Shortcuts tab lists.
 final class ShortcutEntryLoader: Sendable {
     func loadShortcuts() async -> ShortcutLoadResult {
         await withCheckedContinuation { continuation in

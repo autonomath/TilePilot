@@ -5,35 +5,33 @@ import XCTest
 @testable import TilePilot
 
 final class TilePilotTabTests: XCTestCase {
-    func testTabOrderAndTitlesStayStable() {
-        XCTAssertEqual(
-            TilePilotTab.allCases.map(\.title),
-            [
-                "Overview",
-                "Behaviors",
-                "Work Area",
-                "Actions & Shortcuts",
-                "Keyboard Layers",
-                "Templates",
-                "Work Sets",
-                "Appearance",
-                "Config Files",
-                "System",
-            ]
-        )
+    func testSevenTabsInOrder() {
+        XCTAssertEqual(TilePilotTab.allCases.map(\.title), ["Tiling", "Layouts", "Work Area", "Focus", "Mouse", "Shortcuts", "Settings"])
+    }
+
+    func testEveryPageHasItsTabAndTabsHaveAtMostTwo() {
+        XCTAssertEqual(TilePilotTab.allCases.flatMap(\.pages), TilePilotPage.allCases, "Pages follow the order of the tabs")
+        XCTAssertEqual(TilePilotTab.layouts.pages.map(\.title), ["Templates", "Work Sets"])
+        XCTAssertEqual(TilePilotTab.shortcuts.pages.map(\.title), ["All Actions", "Keyboard Layers"])
+        XCTAssertEqual(TilePilotTab.settings.pages.map(\.title), ["General", "Config Files"])
+        for tab in TilePilotTab.allCases { XCTAssertTrue((1...2).contains(tab.pages.count), tab.title) }
+    }
+
+    func testLocationNamesThePageOnlyWhereATabHasTwo() {
+        XCTAssertEqual(TilePilotPage.focus.location, "Focus")
+        XCTAssertEqual(TilePilotPage.workSets.location, "Layouts → Work Sets")
     }
 
     func testKeyboardNavigationMovesBetweenTabsAndStopsAtBoundaries() {
-        XCTAssertEqual(TilePilotTab.now.moved(by: -1), .now)
-        XCTAssertEqual(TilePilotTab.now.moved(by: 1), .windowBehavior)
-        XCTAssertEqual(TilePilotTab.actions.moved(by: 1), .keyboardLayers)
-        XCTAssertEqual(TilePilotTab.system.moved(by: -1), .files)
-        XCTAssertEqual(TilePilotTab.system.moved(by: 1), .system)
+        XCTAssertEqual(TilePilotTab.tiling.moved(by: -1), .tiling)
+        XCTAssertEqual(TilePilotTab.tiling.moved(by: 1), .layouts)
+        XCTAssertEqual(TilePilotTab.settings.moved(by: -1), .shortcuts)
+        XCTAssertEqual(TilePilotTab.settings.moved(by: 1), .settings)
     }
 
     @MainActor
     func testHostedTabStripFitsMinimumSlotWithoutNativeSegmentedControl() {
-        let hostingView = NSHostingView(rootView: TilePilotTabStrip(selection: .constant(.now)))
+        let hostingView = NSHostingView(rootView: TilePilotTabStrip(selection: .constant(.tiling)))
         hostingView.frame = NSRect(
             x: 0,
             y: 0,

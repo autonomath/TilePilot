@@ -465,7 +465,7 @@ struct SetupGuideView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("TilePilot is ready")
                 .font(.title3.weight(.semibold))
-            Text("All required setup is complete. You can reopen Guided Setup later from System or the menu bar if you want to review optional permissions again.")
+            Text("All required setup is complete. To review optional permissions again, reopen Guided Setup from TilePilot’s Settings tab or the menu bar.")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .lineLimit(nil)

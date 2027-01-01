@@ -1,6 +1,7 @@
 import SwiftUI
 
-struct SystemDashboardView: View {
+/// Permissions, updates, performance, and a way back to the defaults.
+struct SettingsDashboardView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showManagedShortcuts = false
     @State private var showCommandLog = false
@@ -11,15 +12,17 @@ struct SystemDashboardView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    summaryCard
-                    essentialsCard
-                    appUpdateCard
-                    performanceCard
-                    advancedPanelsCard
+            PageScaffold(.general) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        summaryCard
+                        essentialsCard
+                        appUpdateCard
+                        performanceCard
+                        advancedPanelsCard
+                    }
+                    .padding()
                 }
-                .padding()
             }
             .navigationTitle("TilePilot")
             .task {

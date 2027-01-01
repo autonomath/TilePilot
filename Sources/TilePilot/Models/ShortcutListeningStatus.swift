@@ -1,6 +1,6 @@
 import Foundation
 
-/// How shortcuts reach TilePilot right now, for the System tab.
+/// How shortcuts reach TilePilot right now, for the Settings tab.
 struct ShortcutListeningStatus: Equatable, Sendable {
     /// How many shortcuts TilePilot listens for itself, and how many skhd.zig has.
     var own = 0
@@ -23,7 +23,7 @@ struct ShortcutListeningStatus: Equatable, Sendable {
         var sentences: [String] = []
         switch (own, helped) {
         case (0, 0):
-            sentences.append("You have no shortcuts yet. Set one in Actions & Shortcuts.")
+            sentences.append("You have no shortcuts yet. Set one in TilePilot’s Shortcuts tab.")
         case (_, 0):
             sentences.append("TilePilot is listening for \(Self.count(own)).")
         case (0, _):

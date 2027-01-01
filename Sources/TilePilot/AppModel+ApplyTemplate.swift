@@ -56,6 +56,7 @@ extension AppModel {
             self.lastActionMessage = nil
             return
         }
+        closeIntroAfterFirstUse(.templates)
 
         var issues: [String] = []
         let placement = placementFrame(for: display)

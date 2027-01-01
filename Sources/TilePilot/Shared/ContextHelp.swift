@@ -33,7 +33,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .soloWindow: return "Solo Window"
         case .backdrop: return "Backdrop"
         case .megamap: return "MegaMap"
-        case .focusAndCursor: return "Focus and Cursor"
+        case .focusAndCursor: return "Pointer & Focus"
         case .desktopScrub: return "Desktop Scrub"
         case .workArea: return "Work Area"
         case .workAreaMenuBar: return "Work Area Menu Bar"
@@ -77,7 +77,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .shortcutSettings:
             return "Settings for all your shortcuts at once. Each shortcut has options of its own too: point at its row and click ⋯, or right-click its keys."
         case .keyboardLayers:
-            return "Hold a trigger, such as Tab or the right mouse button, and press another key to run its action. Each trigger has its own keys, so Tab + C and Caps Lock + C can do different things. On its own, the trigger still works as usual. Layer keys are separate from the shortcuts in Actions & Shortcuts."
+            return "Hold a trigger, such as Tab or the right mouse button, and press another key to run its action. Each trigger has its own keys, so Tab + C and Caps Lock + C can do different things. On its own, the trigger still works as usual. These keys are separate from the shortcuts under All Actions."
         case .layoutOutcomes:
             return "Each layout action's name says how it ends. Some arrange windows and leave them floating; others end with the desktop tiled."
         case .templates:
@@ -109,7 +109,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
         case .backdrop:
             return [
                 .init("In the corner, + shows one more window, − covers one, and × removes the backdrop. If you see a small stack, point at it to show the buttons.", systemImage: "plus.forwardslash.minus"),
-                .init("Search for Backdrop in Actions & Shortcuts to set keys for all three controls", systemImage: "keyboard"),
+                .init("The Focus tab has keys for all three controls", systemImage: "keyboard"),
                 .init("A window you open or switch to comes in front by itself", systemImage: "macwindow.on.rectangle"),
                 .init("Clicking the backdrop does nothing, so you can't hide it by accident", systemImage: "cursorarrow.click"),
                 .init("The Focus keys and Keep on Top leave covered windows alone", systemImage: "square.stack.3d.up"),
@@ -118,7 +118,6 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
             ]
         case .desktopAutoTiling:
             return [
-                .init("The mini-map on Overview has the same switch on every desktop", systemImage: "rectangle.3.group"),
                 .init("Drag a tiled window by its title bar onto another to swap or stack them", systemImage: "arrow.left.arrow.right"),
                 .init("A helper called yabai does the tiling. It runs only while a desktop is tiled, and everything else works without it", systemImage: "gearshape.2"),
             ]
@@ -195,7 +194,7 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
                 .init("Held for a second or more and released alone, the trigger does nothing", systemImage: "timer"),
                 .init("With Right Click as the trigger, a key acts on the window under the pointer. A click alone still opens the menu, and dragging with the right button works as usual", systemImage: "computermouse"),
                 .init("The first time you press a key with the right button held, a window opens to set up that key. Close it without an action and nothing is saved. Choose Click as Usual, and the right button works as usual with that key from then on, as games need", systemImage: "slider.horizontal.3"),
-                .init("To change a key from any app, run Change a Shortcut… (in Actions & Shortcuts), then hold the trigger and press the key. It opens that key's settings without running it", systemImage: "pencil"),
+                .init("To change a key from any app, run Change a Shortcut…, which is under All Actions, then hold the trigger and press the key. It opens that key's settings without running it", systemImage: "pencil"),
                 .init("Type Text pastes the text, then puts your clipboard back a second later", systemImage: "text.cursor"),
                 .init("With ⇧, ⌃, ⌥, ⌘, or another app's Hyper Key held, the trigger keeps its usual job: Shift+Tab and ⌘Tab work as always", systemImage: "command"),
                 .init("Keys you haven't listed type as usual. Turn on Hyper and they send ⌃⌥⇧⌘ + key instead, so the trigger works as a Hyper Key, even with no keys listed", systemImage: "rectangle.3.group"),
@@ -240,9 +239,10 @@ enum ContextHelpTopic: String, CaseIterable, Identifiable {
 
     var hasDiagram: Bool {
         switch self {
-        case .desktopAutoTiling, .appRules, .focusAndCursor, .desktopScrub, .rightClickMenu, .layoutOutcomes:
+        case .desktopAutoTiling, .appRules, .focusAndCursor, .desktopScrub, .rightClickMenu, .layoutOutcomes,
+             .workArea, .templates, .workSets, .keyboardLayers:
             return true
-        case .soloWindow, .backdrop, .megamap, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
+        case .soloWindow, .backdrop, .megamap, .holdToMove, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .windowPicker:
             return false
         }
     }
@@ -299,8 +299,11 @@ struct HelpSectionLabel: View {
 
 struct ContextHelpCard: View {
     let topic: ContextHelpTopic
+    /// Off where the picture is already in view.
+    var showsDiagram = true
 
     var body: some View {
+        let showsDiagram = showsDiagram && topic.hasDiagram
         VStack(alignment: .leading, spacing: 12) {
             Text(topic.title)
                 .font(.headline)
@@ -310,8 +313,8 @@ struct ContextHelpCard: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if topic.hasDiagram {
-                diagram
+            if showsDiagram {
+                ContextHelpDiagram(topic: topic)
             }
 
             if !topic.points.isEmpty {
@@ -330,26 +333,6 @@ struct ContextHelpCard: View {
             }
         }
         .padding(16)
-        .frame(width: topic.hasDiagram ? 680 : 420, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private var diagram: some View {
-        switch topic {
-        case .desktopAutoTiling:
-            DesktopAutoTilingExplainerDiagram()
-        case .appRules:
-            AppRulesExplainerDiagram()
-        case .focusAndCursor:
-            HoverFocusExplainerDiagram()
-        case .desktopScrub:
-            DesktopScrubExplainerDiagram()
-        case .rightClickMenu:
-            RightClickMenuExplainerDiagram()
-        case .layoutOutcomes:
-            LayoutOutcomeExplainerDiagram()
-        case .soloWindow, .backdrop, .megamap, .holdToMove, .workArea, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .keyboardLayers, .templates, .workSets, .windowPicker:
-            EmptyView()
-        }
+        .frame(width: showsDiagram ? 680 : 420, alignment: .leading)
     }
 }

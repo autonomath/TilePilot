@@ -193,10 +193,10 @@ extension AppModel {
     private var actionDisabledReason: String? {
         if let windowControlDisabledReason { return windowControlDisabledReason }
         guard let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot else {
-            return "Overview is still loading. Try again in a moment."
+            return "TilePilot is still loading your windows. Try again in a moment."
         }
         guard snapshot.source == .live else {
-            return "TilePilot lost the live window view. Open Overview and wait for it to recover."
+            return "TilePilot can’t read your windows right now. Try again in a moment."
         }
         return activeActionID == nil ? nil : "Another action is already running."
     }

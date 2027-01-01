@@ -63,7 +63,7 @@ struct CommandLogView: View {
                 EmptyStateView(
                     title: "No Command Logs",
                     systemImage: "list.bullet.rectangle",
-                    message: "Run System Recheck to populate diagnostics."
+                    message: "Click Recheck above to run the checks."
                 )
             }
         }

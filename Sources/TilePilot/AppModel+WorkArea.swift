@@ -248,7 +248,7 @@ extension AppModel {
     /// Turns every saved Work Area off when any is on; otherwise turns them all back on.
     func toggleAllWorkAreas() {
         guard !workAreas.isEmpty else {
-            lastErrorMessage = "Set up a Work Area in the Work Area tab first."
+            lastErrorMessage = "Draw a Work Area in TilePilot’s Work Area tab first."
             lastActionMessage = nil
             return
         }

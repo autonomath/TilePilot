@@ -173,7 +173,7 @@ extension AppModel {
         enableStartAtLogon()
         guard startsAtLogon else { return }
         shortcutReminder.show(
-            "TilePilot now listens for your shortcuts itself, so it starts when you log in. You can change that in System.",
+            "TilePilot now listens for your shortcuts itself, so it starts when you log in. You can change that in its Settings tab.",
             systemImage: "keyboard", seconds: 12
         )
     }

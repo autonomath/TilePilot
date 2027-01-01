@@ -1,52 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// In the order the tab bar shows them.
-enum TilePilotTab: CaseIterable {
-    case now
-    case windowBehavior
-    case workArea
-    case actions
-    case keyboardLayers
-    case templates
-    case workSets
-    case appearance
-    case files
-    case system
-
-    var title: String {
-        switch self {
-        case .now:
-            return "Overview"
-        case .appearance:
-            return "Appearance"
-        case .templates:
-            return "Templates"
-        case .workSets:
-            return "Work Sets"
-        case .windowBehavior:
-            return "Behaviors"
-        case .workArea:
-            return "Work Area"
-        case .actions:
-            return "Actions & Shortcuts"
-        case .keyboardLayers:
-            return "Keyboard Layers"
-        case .system:
-            return "System"
-        case .files:
-            return "Config Files"
-        }
-    }
-
-    /// The tab this many places to the right, or the last one that way.
-    func moved(by offset: Int) -> TilePilotTab {
-        let tabs = Self.allCases
-        let index = (tabs.firstIndex(of: self) ?? 0) + offset
-        return tabs[min(max(index, 0), tabs.count - 1)]
-    }
-}
-
 @main
 struct TilePilotApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -62,8 +16,20 @@ struct TilePilotApp: App {
 
 struct TilePilotRootView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var selectedTab: TilePilotTab = .now
-    @State private var hasAppliedInitialTabSelection = false
+    @State private var page: TilePilotPage = .tiling
+    /// What each tab showed last, so going back to one finds it as it was.
+    @State private var lastPages: [TilePilotTab: TilePilotPage] = [:]
+    @State private var hasAppliedInitialPage = false
+
+    private var tabSelection: Binding<TilePilotTab> {
+        Binding(
+            get: { page.tab },
+            set: { tab in
+                guard tab != page.tab else { return }
+                page = lastPages[tab] ?? tab.pages[0]
+            }
+        )
+    }
 
     private var showSetupGuideBinding: Binding<Bool> {
         Binding(
@@ -80,32 +46,32 @@ struct TilePilotRootView: View {
         VStack(spacing: 0) {
             tabBar
             Divider()
-            selectedTabContent
+            pageContent
         }
         .frame(minWidth: 1120, minHeight: 720)
         .environment(\.controlActiveState, .key)
-        .onChange(of: model.requestedTilePilotTab) { newValue in
+        .environment(\.selectedPage, $page)
+        .onChange(of: model.requestedPage) { newValue in
             if let newValue {
-                selectedTab = newValue
-                model.currentVisibleTab = selectedTab
-                model.publishLatestLiveStateForCurrentTab(force: true)
-                _ = model.consumeRequestedTilePilotTab()
+                page = newValue
+                model.currentVisiblePage = page
+                model.publishLatestLiveStateForCurrentPage(force: true)
+                _ = model.consumeRequestedPage()
             }
         }
-        .onChange(of: selectedTab) { newValue in
-            if newValue != .appearance {
-                NSColorPanel.shared.orderOut(nil)
-            }
-            model.currentVisibleTab = newValue
-            model.publishLatestLiveStateForCurrentTab(force: true)
+        .onChange(of: page) { newValue in
+            NSColorPanel.shared.orderOut(nil)
+            lastPages[newValue.tab] = newValue
+            model.currentVisiblePage = newValue
+            model.publishLatestLiveStateForCurrentPage(force: true)
         }
         .task {
-            if !hasAppliedInitialTabSelection {
-                selectedTab = model.consumeShouldStartOnSetupTab() ? .system : model.currentVisibleTab
-                hasAppliedInitialTabSelection = true
+            if !hasAppliedInitialPage {
+                page = model.consumeShouldStartOnSetupPage() ? .general : model.currentVisiblePage
+                hasAppliedInitialPage = true
             }
-            model.currentVisibleTab = selectedTab
-            model.publishLatestLiveStateForCurrentTab(force: true)
+            model.currentVisiblePage = page
+            model.publishLatestLiveStateForCurrentPage(force: true)
             model.startIfNeeded()
             if model.doctorSnapshot == nil {
                 await model.refreshDoctor()
@@ -118,7 +84,7 @@ struct TilePilotRootView: View {
     }
 
     private var tabBar: some View {
-        TilePilotTabStrip(selection: $selectedTab)
+        TilePilotTabStrip(selection: tabSelection)
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
@@ -126,32 +92,28 @@ struct TilePilotRootView: View {
     }
 
     @ViewBuilder
-    private var selectedTabContent: some View {
-        switch selectedTab {
-        case .now:
-            NowDashboardView()
-        case .windowBehavior:
-            WindowBehaviorDashboardView()
-        case .workArea:
-            WorkAreaDashboardView()
-        case .actions:
-            ShortcutsDashboardView()
-        case .keyboardLayers:
-            ScrollView {
-                KeyboardLayersCard()
-                    .padding()
-            }
-            .navigationTitle("TilePilot")
+    private var pageContent: some View {
+        switch page {
+        case .tiling:
+            TilingDashboardView()
         case .templates:
             TemplatesDashboardView()
         case .workSets:
             WorkSetsDashboardView()
-        case .appearance:
-            AppearanceDashboardView()
-        case .files:
+        case .workArea:
+            WorkAreaDashboardView()
+        case .focus:
+            FocusDashboardView()
+        case .mouse:
+            MouseDashboardView()
+        case .actions:
+            ShortcutsDashboardView()
+        case .keyboardLayers:
+            KeyboardLayersDashboardView()
+        case .general:
+            SettingsDashboardView()
+        case .configFiles:
             FilesDashboardView()
-        case .system:
-            SystemDashboardView()
         }
     }
 }
@@ -202,7 +164,7 @@ struct TilePilotTabStrip: View {
                 .foregroundStyle(isSelected ? Color.white : Color.primary)
                 .lineLimit(1)
                 .allowsTightening(true)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 14)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
         }

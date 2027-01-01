@@ -216,7 +216,7 @@ extension AppModel {
     }
 
     func publishRuntimeDiagnosticsIfNeeded(force: Bool = false) {
-        guard force || (hasVisibleTilePilotWindow && currentVisibleTab == .system) else { return }
+        guard force || (hasVisibleTilePilotWindow && currentVisiblePage == .general) else { return }
         let now = Date()
         if !force,
            let lastRuntimeDiagnosticsPublishAt,

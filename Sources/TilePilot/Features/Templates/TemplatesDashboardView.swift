@@ -55,14 +55,18 @@ struct TemplatesDashboardView: View {
 
     var body: some View {
         NavigationStack {
-            HSplitView {
-                templatesSidebar
-                    .frame(minWidth: 270, idealWidth: 300, maxWidth: 340)
+            PageScaffold(.templates, start: IntroStart(disabledReason: importDisabledReason) { await importDesktop() }) {
+                FloatingGridGapField()
+            } content: {
+                HSplitView {
+                    templatesSidebar
+                        .frame(minWidth: 270, idealWidth: 300, maxWidth: 340)
 
-                templateDetailPane
-                    .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+                    templateDetailPane
+                        .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .padding(12)
             }
-            .padding(12)
             .navigationTitle("TilePilot")
             .task {
                 model.rebuildShortcutPresentationCaches()
@@ -103,6 +107,15 @@ struct TemplatesDashboardView: View {
                 model.stopShortcutRecording()
             }
         }
+    }
+
+    /// Saves where the windows on the chosen display are now, and shows that template.
+    private func importDesktop() async -> Bool {
+        guard let newID = await model.importCurrentDesktopWindowLayoutTemplate(displayID: selectedImportDisplayID) else { return false }
+        selectedTemplateID = newID
+        selectedSlotID = nil
+        renamingTemplateID = nil
+        return true
     }
 
     private var templatesSidebar: some View {
@@ -191,7 +204,7 @@ struct TemplatesDashboardView: View {
                     EmptyStateView(
                         title: "Select a template",
                         systemImage: "rectangle.3.offgrid",
-                        message: "Choose a template from the list, create a new one, or import the current Overview layout to start editing slots."
+                        message: "Choose a template from the list, create a new one, or import a desktop to start editing slots."
                     )
                 }
             }
@@ -216,12 +229,7 @@ struct TemplatesDashboardView: View {
                     }
 
                     Button("Import Current Desktop") {
-                        Task { @MainActor in
-                            guard let newID = await model.importCurrentDesktopWindowLayoutTemplate(displayID: selectedImportDisplayID) else { return }
-                            selectedTemplateID = newID
-                            selectedSlotID = nil
-                            renamingTemplateID = nil
-                        }
+                        Task { _ = await importDesktop() }
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
@@ -229,7 +237,7 @@ struct TemplatesDashboardView: View {
 
                     Spacer(minLength: 0)
 
-                    InfoBubbleButton(text: "Imports the currently visible desktop on the selected display using fresh live state and the same normalized layout geometry used by Overview.")
+                    InfoBubbleButton(text: "Saves where the windows on this display are right now as a new template. Each window becomes a slot for its app.")
                 }
 
                 if let importDisabledReason {
@@ -271,8 +279,6 @@ struct TemplatesDashboardView: View {
                 .disabled(templateApplyDisabled(template))
 
                 Spacer(minLength: 0)
-
-                ContextHelpButton(topic: .templates)
             }
 
             if let fitNotice {
@@ -541,23 +547,13 @@ struct TemplatesDashboardView: View {
     private func templateUsageCard(for template: WindowLayoutTemplate) -> some View {
         let featureID = model.templateFeatureID(for: template)
         let featureRow = model.featureControlRow(forID: featureID)
-        let assignedCombo = featureRow?.shortcutEntry?.combo ?? featureRow?.assignedCombo
-        let assignedShortcutExists = featureRow?.shortcutEntry != nil
         let isPinned = model.isFeaturePinned(featureID)
         let disabledReason = featureRow?.disabledReason
 
         return GroupBox {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 8) {
-                    ShortcutRecorderField(
-                        symbols: assignedCombo.map { model.displayShortcutComboSymbols(from: $0) } ?? "",
-                        spelledOut: assignedCombo.map { model.displayShortcutComboWords(from: $0) },
-                        isRecording: model.recordingFeatureID == featureID,
-                        onRecord: { model.beginShortcutRecording(for: featureID) },
-                        onCancelRecording: { model.stopShortcutRecording() },
-                        onClear: assignedShortcutExists ? { model.removeShortcut(for: featureID) } : nil,
-                        width: 220
-                    )
+                    FeatureShortcutField(featureID: featureID, width: 220)
 
                     Button("Test") {
                         model.runFeatureControl(featureID)
@@ -579,7 +575,7 @@ struct TemplatesDashboardView: View {
                 }
 
                 HStack(spacing: 8) {
-                    Text("Also appears in Actions & Shortcuts → Templates")
+                    Text("Also in Shortcuts, under Templates")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 

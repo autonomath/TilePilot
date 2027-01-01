@@ -203,7 +203,7 @@ final class AppModel: ObservableObject {
         }
     }
     var hoveredWindowIDForBadges: Int?
-    @Published private(set) var requestedTilePilotTab: TilePilotTab?
+    @Published private(set) var requestedPage: TilePilotPage?
     @Published var editPinsRequests = 0
     @Published private(set) var isCommandLogRequested = false
     @Published var appUpdateStatus: AppUpdateStatus = .idle
@@ -610,7 +610,7 @@ final class AppModel: ObservableObject {
     var windowBehaviorAutoSaveTask: Task<Void, Never>?
     let windowBehaviorAutoSaveDelayNanoseconds: UInt64 = 400_000_000
     var hasInitializedStagedAppRuleLists = false
-    var currentVisibleTab: TilePilotTab = .now
+    var currentVisiblePage: TilePilotPage = .tiling
     var isCheckingForAppUpdates = false
     var isApplyingPersistedDesktopTilingPreferences = false
     var lastDesktopTilingPreferenceApplySignature: String?
@@ -800,24 +800,24 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func requestOpenTilePilotTab(_ tab: TilePilotTab) {
-        requestedTilePilotTab = tab
+    func requestOpenPage(_ page: TilePilotPage) {
+        requestedPage = page
     }
 
     func requestOpenCommandLog() {
         isCommandLogRequested = true
-        requestedTilePilotTab = .system
+        requestedPage = .general
     }
 
     func requestOpenFile(path: String, line: Int? = nil) {
         let expanded = NSString(string: path).expandingTildeInPath
         requestedFileEditorTarget = EditorTarget(path: expanded, line: line)
-        requestedTilePilotTab = .files
+        requestedPage = .configFiles
     }
 
-    func consumeRequestedTilePilotTab() -> TilePilotTab? {
-        defer { requestedTilePilotTab = nil }
-        return requestedTilePilotTab
+    func consumeRequestedPage() -> TilePilotPage? {
+        defer { requestedPage = nil }
+        return requestedPage
     }
 
     func consumeCommandLogRequest() -> Bool {
@@ -831,7 +831,7 @@ final class AppModel: ObservableObject {
         return requestedFileEditorTarget
     }
 
-    func consumeShouldStartOnSetupTab() -> Bool {
+    func consumeShouldStartOnSetupPage() -> Bool {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: AppModel.initialSetupLandingShownDefaultsKey) {
             return false
@@ -844,7 +844,7 @@ final class AppModel: ObservableObject {
         let target = snapshot ?? latestLiveStateSnapshot
         guard hasOnScreenTilePilotWindow else { return }
         if !force {
-            guard let minimumInterval = liveStateUIPublishMinimumInterval(for: currentVisibleTab) else { return }
+            guard let minimumInterval = liveStateUIPublishMinimumInterval(for: currentVisiblePage) else { return }
             if minimumInterval > 0,
                let lastLiveStateUIPublishAt,
                Date().timeIntervalSince(lastLiveStateUIPublishAt) < minimumInterval {
@@ -856,7 +856,7 @@ final class AppModel: ObservableObject {
         lastLiveStateUIPublishAt = Date()
     }
 
-    func publishLatestLiveStateForCurrentTab(force: Bool = false) {
+    func publishLatestLiveStateForCurrentPage(force: Bool = false) {
         publishLiveStateSnapshotIfNeeded(latestLiveStateSnapshot ?? liveStateSnapshot, force: force)
     }
 
@@ -932,7 +932,7 @@ final class AppModel: ObservableObject {
         mutateRuntimeDiagnostics { $0.liveStatePublishedCount += 1 }
         updateOverviewCachesForCurrentVisibility(with: snapshot)
         publishLiveStateSnapshotIfNeeded(snapshot)
-        if currentVisibleTab == .actions, !workSets.isEmpty || !windowLayoutTemplates.isEmpty {
+        if currentVisiblePage == .actions, !workSets.isEmpty || !windowLayoutTemplates.isEmpty {
             rebuildShortcutPresentationCaches()
         }
         refreshWindowBadgesIfNeeded(contentSignature: contentSignature)
@@ -1406,14 +1406,14 @@ final class AppModel: ObservableObject {
     func ensureOverviewCachesIfNeeded() {
         publishLiveStateSnapshotIfNeeded(force: true)
         guard overviewCachesDirty, let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot else { return }
-        guard hasOnScreenTilePilotWindow, currentVisibleTab == .now else { return }
+        guard hasOnScreenTilePilotWindow, currentVisiblePage == .tiling else { return }
         rebuildOverviewCaches(from: snapshot)
     }
 
     func ensureShortcutPresentationCachesIfNeeded() {
         publishLiveStateSnapshotIfNeeded(force: true)
         guard shortcutPresentationCachesDirty else { return }
-        guard hasOnScreenTilePilotWindow, currentVisibleTab == .actions else { return }
+        guard hasOnScreenTilePilotWindow, currentVisiblePage == .actions else { return }
         rebuildShortcutPresentationCaches()
     }
 
@@ -1422,7 +1422,7 @@ final class AppModel: ObservableObject {
     }
 
     private func updateOverviewCachesForCurrentVisibility(with snapshot: LiveStateSnapshot) {
-        if hasOnScreenTilePilotWindow && currentVisibleTab == .now {
+        if hasOnScreenTilePilotWindow && currentVisiblePage == .tiling {
             rebuildOverviewCaches(from: snapshot)
         } else {
             invalidateOverviewCaches()
@@ -1544,17 +1544,13 @@ final class AppModel: ObservableObject {
         return interval
     }
 
-    private func liveStateUIPublishMinimumInterval(for tab: TilePilotTab) -> TimeInterval? {
-        switch tab {
-        case .now:
+    private func liveStateUIPublishMinimumInterval(for page: TilePilotPage) -> TimeInterval? {
+        switch page {
+        case .tiling:
             return 0
-        case .windowBehavior:
-            return 3.0
-        case .templates, .workSets:
+        case .templates, .workSets, .workArea:
             return 1.0
-        case .workArea:
-            return 1.0
-        default:
+        case .focus, .mouse, .actions, .keyboardLayers, .general, .configFiles:
             return nil
         }
     }

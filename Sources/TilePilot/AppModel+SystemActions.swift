@@ -576,21 +576,17 @@ extension AppModel {
         }
     }
 
-    func openWindowBehaviorSettings() {
-        requestOpenTilePilotTab(.windowBehavior)
-    }
+    func openTilePilotDashboard() { bringMainWindowForward(showing: .tiling) }
 
-    func openTilePilotDashboard() { bringMainWindowForward(showing: .now) }
-
-    /// Opens Actions & Shortcuts at the pins, also when it is already open further down.
+    /// Opens Shortcuts at the pins, also when it is already open further down.
     func editPins() {
         editPinsRequests += 1
         bringMainWindowForward(showing: .actions)
     }
 
-    func bringMainWindowForward(showing tab: TilePilotTab) {
+    func bringMainWindowForward(showing page: TilePilotPage) {
         acknowledgeInitialStatusIfNeeded()
-        requestOpenTilePilotTab(tab)
+        requestOpenPage(page)
         NSApp.activate(ignoringOtherApps: true)
         NSApp.windows.first { $0.styleMask.contains(.titled) && $0.title == "TilePilot" }?.makeKeyAndOrderFront(nil)
     }

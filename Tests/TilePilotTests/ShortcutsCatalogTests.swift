@@ -3,7 +3,7 @@ import AppKit
 import XCTest
 @testable import TilePilot
 
-/// The categories, rows, names, and search in Actions & Shortcuts.
+/// The categories, rows, names, and search of All Actions.
 @MainActor
 final class ShortcutsCatalogTests: XCTestCase {
     override func setUp() async throws {

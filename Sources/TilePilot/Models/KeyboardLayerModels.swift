@@ -104,7 +104,7 @@ extension KeyboardLayerApp {
 }
 
 enum KeyboardLayerAction: Codable, Hashable, Sendable {
-    /// A TilePilot feature from the Actions & Shortcuts catalog. The title is kept for display
+    /// A TilePilot feature from the catalog of all actions. The title is kept for display
     /// after the feature (a template or Work Set) is deleted.
     case feature(id: String, title: String)
     case openApp(KeyboardLayerApp)

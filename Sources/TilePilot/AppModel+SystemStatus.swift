@@ -5,7 +5,7 @@ import Foundation
 extension AppModel {
     enum RuntimeActivityMode: String {
         case idle
-        case overview
+        case map
         case overlays
         case keepOnTop
         case mixed
@@ -13,7 +13,7 @@ extension AppModel {
         var title: String {
             switch self {
             case .idle: return "Idle"
-            case .overview: return "Overview"
+            case .map: return "Desktop map"
             case .overlays: return "Overlays"
             case .keepOnTop: return "Keep-on-top"
             case .mixed: return "Mixed"
@@ -24,7 +24,7 @@ extension AppModel {
             switch self {
             case .keepOnTop, .mixed:
                 return true
-            case .idle, .overview, .overlays:
+            case .idle, .map, .overlays:
                 return false
             }
         }
@@ -57,25 +57,25 @@ extension AppModel {
 
     var runtimeActivityMode: RuntimeActivityMode {
         let tilePilotWindowVisible = hasOnScreenTilePilotWindow
-        let overviewVisible = tilePilotWindowVisible && currentVisibleTab == .now
+        let mapVisible = tilePilotWindowVisible && currentVisiblePage == .tiling
         let overlaysActive = hasActiveOverlayTargets
         let keepOnTopActive = hasActiveKeepOnTopWindows
 
-        let activeCount = [overviewVisible, overlaysActive, keepOnTopActive].filter { $0 }.count
+        let activeCount = [mapVisible, overlaysActive, keepOnTopActive].filter { $0 }.count
         switch activeCount {
         case 0:
             return .idle
         case 1:
             if keepOnTopActive { return .keepOnTop }
             if overlaysActive { return .overlays }
-            return .overview
+            return .map
         default:
             return .mixed
         }
     }
 
     func currentPollingIntervalSeconds() -> Double {
-        if hasBackgroundVisibleNowView {
+        if hasMapInBackground {
             let keepOnTopInterval = currentKeepOnTopEnforcementIntervalSeconds()
             return keepOnTopInterval > 0 ? min(2.0, keepOnTopInterval) : 2.0
         }
@@ -83,7 +83,7 @@ extension AppModel {
             return 2.0
         }
         switch runtimeActivityMode {
-        case .overview, .overlays, .keepOnTop, .mixed:
+        case .map, .overlays, .keepOnTop, .mixed:
             let baseInterval = overlayRefreshPolicy == .reduced
                 ? max(performanceForegroundPollingSeconds, 2.5)
                 : performanceForegroundPollingSeconds
@@ -199,8 +199,8 @@ extension AppModel {
         })
     }
 
-    var hasBackgroundVisibleNowView: Bool {
-        hasOnScreenTilePilotWindow && !NSApp.isActive && currentVisibleTab == .now
+    var hasMapInBackground: Bool {
+        hasOnScreenTilePilotWindow && !NSApp.isActive && currentVisiblePage == .tiling
     }
 
     var hasActiveOverlayTargets: Bool {

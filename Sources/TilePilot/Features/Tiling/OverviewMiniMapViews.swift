@@ -144,6 +144,8 @@ struct OverviewDesktopPreviewCard: View {
     let desktop: OverviewDesktopPreview
     let displayAspectRatio: Double
     let selectedWindowID: Int?
+    /// Why this desktop can't be tiled right now.
+    let tilingDisabledReason: String?
     let onDesktopSelect: (Int) -> Void
     let onDesktopTilingChange: (Int, Bool) -> Void
     let onWindowActivate: (Int, Int) -> Void
@@ -190,11 +192,13 @@ struct OverviewDesktopPreviewCard: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
-                    OverviewMiniMapTilingToggle(
+                    TilingToggle(
                         isOn: desktop.tilingEnabled,
                         onSet: { onDesktopTilingChange(desktop.desktopIndex, $0) }
                     )
                     .frame(width: 92)
+                    .disabled(tilingDisabledReason != nil)
+                    .help(tilingDisabledReason ?? "")
                 }
             }
 
@@ -245,17 +249,19 @@ struct OverviewDesktopPreviewCard: View {
     }
 }
 
-private struct OverviewMiniMapTilingToggle: View {
-    let isOn: Bool
+/// On and Off side by side. Nil chooses neither, for several desktops that differ.
+struct TilingToggle: View {
+    @Environment(\.isEnabled) private var isEnabled
+    let isOn: Bool?
     let onSet: (Bool) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            toggleButton(title: "On", isSelected: isOn) {
-                if !isOn { onSet(true) }
+            toggleButton(title: "On", isSelected: isOn == true) {
+                if isOn != true { onSet(true) }
             }
-            toggleButton(title: "Off", isSelected: !isOn) {
-                if isOn { onSet(false) }
+            toggleButton(title: "Off", isSelected: isOn == false) {
+                if isOn != false { onSet(false) }
             }
         }
         .padding(2)
@@ -268,6 +274,7 @@ private struct OverviewMiniMapTilingToggle: View {
                 .stroke(Color.black.opacity(0.14), lineWidth: 1)
         )
         .frame(height: OverviewMiniMapHeaderMetrics.controlHeight)
+        .opacity(isEnabled ? 1 : 0.5)
     }
 
     private func toggleButton(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -284,6 +291,7 @@ private struct OverviewMiniMapTilingToggle: View {
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

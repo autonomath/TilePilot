@@ -96,13 +96,17 @@ struct WorkSetsDashboardView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    scopeToolbar
-                    workSetsBoard
-                    paletteCard
+            PageScaffold(.workSets, start: introStart) {
+                FloatingGridGapField()
+            } content: {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        scopeToolbar
+                        workSetsBoard
+                        paletteCard
+                    }
+                    .padding(12)
                 }
-                .padding(12)
             }
             .navigationTitle("TilePilot")
             .task {
@@ -122,6 +126,14 @@ struct WorkSetsDashboardView: View {
             .onChange(of: scopeSignature) { _ in
                 syncSelectedScopeIfNeeded()
             }
+        }
+    }
+
+    private var introStart: IntroStart {
+        let scopeKey = selectedVisibleContext?.scopeKey
+        return IntroStart(disabledReason: scopeKey == nil ? "Go to the desktop with the windows you want to save." : nil) {
+            guard let scopeKey else { return false }
+            return model.importWorkSet(for: scopeKey) != nil
         }
     }
 
@@ -183,8 +195,6 @@ struct WorkSetsDashboardView: View {
             .disabled(selectedVisibleContext == nil)
 
             Spacer(minLength: 0)
-
-            ContextHelpButton(topic: .workSets)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)

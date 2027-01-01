@@ -108,7 +108,7 @@ extension AppModel {
             let symbols = displayShortcutComboSymbols(from: combo)
             shortcutChangeState?.note = keySender(using: combo) == nil
                 ? "Nothing uses \(symbols). Press the shortcut you want to change."
-                : "\(symbols) presses other keys. Change it in Actions & Shortcuts, under Shortcut Settings."
+                : "\(symbols) presses other keys. Change it in TilePilot’s Shortcuts tab, under Shortcut Settings."
             return
         }
         shortcutChangeState?.entry = entry

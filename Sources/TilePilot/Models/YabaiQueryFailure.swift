@@ -25,7 +25,7 @@ enum YabaiQueryFailure {
             }
             if stderr.contains("could not connect") || stderr.contains("message socket")
                 || stderr.contains("failed to connect to socket") || stderr.contains("socket unavailable") {
-                return "\(command): socket unavailable. Start yabai from System."
+                return "\(command): socket unavailable. Start yabai from TilePilot’s Settings tab."
             }
             if result.errorType == .launchFailure || stderr.contains("no such file or directory")
                 || stderr.contains("not found") {

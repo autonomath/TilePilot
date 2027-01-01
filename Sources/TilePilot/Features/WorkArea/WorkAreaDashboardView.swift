@@ -8,34 +8,49 @@ struct WorkAreaDashboardView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                Group {
-                    if let display = selectedDisplay {
-                        VStack(alignment: .leading, spacing: 16) {
-                            headerCard(display: display)
-                            // The area itself is simple to pick, so it gets a compact column and
-                            // the settings sit beside it.
-                            HStack(alignment: .top, spacing: 16) {
-                                VStack(alignment: .leading, spacing: 16) {
-                                    editorCard(display: display)
-                                    backgroundCard(display: display)
-                                }
-                                .frame(width: Self.editorColumnWidth)
-                                VStack(alignment: .leading, spacing: 16) {
-                                    systemBarCard(display: display)
-                                    behaviorCard(display: display)
-                                    exceptionsCard(display: display)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    } else {
-                        unavailableCard
-                    }
+            PageScaffold(.workArea, start: introStart) {
+                ScrollView {
+                    settings
+                        .padding()
                 }
-                .padding()
             }
             .navigationTitle("TilePilot")
+        }
+    }
+
+    /// Starts with the suggested area, which someone can then draw over.
+    private var introStart: IntroStart {
+        let display = selectedDisplay
+        return IntroStart(disabledReason: display == nil ? "Can't read the displays right now. Come back in a moment." : nil) {
+            guard let display else { return false }
+            model.setWorkAreaEnabled(true, for: display)
+            return true
+        }
+    }
+
+    @ViewBuilder
+    private var settings: some View {
+        if let display = selectedDisplay {
+            VStack(alignment: .leading, spacing: 16) {
+                headerCard(display: display)
+                // The area itself is simple to pick, so it gets a compact column and the settings sit
+                // beside it.
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        editorCard(display: display)
+                        backgroundCard(display: display)
+                    }
+                    .frame(width: Self.editorColumnWidth)
+                    VStack(alignment: .leading, spacing: 16) {
+                        systemBarCard(display: display)
+                        behaviorCard(display: display)
+                        exceptionsCard(display: display)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        } else {
+            unavailableCard
         }
     }
 
@@ -96,7 +111,6 @@ struct WorkAreaDashboardView: View {
                 .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
             Text("Use a Work Area on this display")
                 .font(.title3.weight(.semibold))
-            ContextHelpButton(topic: .workArea)
             Spacer(minLength: 12)
             displayPicker(selected: display)
                 .frame(maxWidth: 300)

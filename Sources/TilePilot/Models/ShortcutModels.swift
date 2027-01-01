@@ -98,7 +98,7 @@ struct DirectionalShortcutBinding: Identifiable, Sendable {
     }
 }
 
-/// The categories in Actions & Shortcuts, in the order they appear.
+/// The categories of All Actions, in the order they appear.
 enum UnifiedControlGroup: String, CaseIterable, Sendable {
     case tools
     case tilingLayout
@@ -167,8 +167,8 @@ protocol CatalogTool: Sendable {
     var summary: String { get }
     var systemImage: String { get }
     var helpTopic: ContextHelpTopic? { get }
-    /// The tab with its settings. Nil for a tool that opens a window of its own.
-    var settingsTab: TilePilotTab? { get }
+    /// The page with its settings. Nil for a tool that opens a window of its own.
+    var settingsPage: TilePilotPage? { get }
 }
 
 /// A feature with its own window or mode, in the order Tools lists them. Raw values are feature IDs.
@@ -220,12 +220,12 @@ enum TilePilotTool: String, CaseIterable, CatalogTool {
         }
     }
 
-    var settingsTab: TilePilotTab? {
+    var settingsPage: TilePilotPage? {
         switch self {
-        case .soloWindow, .backdrop: return .appearance
+        case .soloWindow, .backdrop: return .focus
         case .windowPicker, .megamap: return nil
         case .workArea: return .workArea
-        case .holdToMove: return .windowBehavior
+        case .holdToMove: return .mouse
         }
     }
 }
@@ -294,10 +294,11 @@ enum QuickSetting: String, CaseIterable, CatalogTool {
         }
     }
 
-    var settingsTab: TilePilotTab? {
+    var settingsPage: TilePilotPage? {
         switch self {
-        case .tiling, .desktopScrub, .hoverFocus, .pointerFollowsFocus: return .windowBehavior
-        case .windowBadges, .windowOutlines: return .appearance
+        case .tiling: return .tiling
+        case .desktopScrub, .hoverFocus, .pointerFollowsFocus: return .mouse
+        case .windowBadges, .windowOutlines: return .focus
         case .workAreaMenuBar: return .workArea
         }
     }
@@ -310,7 +311,7 @@ struct ShortcutsCatalogSection: Identifiable, Sendable {
     var id: String { group.rawValue }
 }
 
-/// Which sections of Actions & Shortcuts are open, saved as a comma-separated list. Tools start
+/// Which sections of All Actions are open, saved as a comma-separated list. Tools start
 /// open, so for them the list says when they were closed. The others start closed.
 struct ExpandedShortcutSections: RawRepresentable, Equatable, Sendable {
     static let defaultsKey = "TilePilot.expandedShortcutSections"

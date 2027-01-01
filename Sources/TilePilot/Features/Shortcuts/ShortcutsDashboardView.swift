@@ -16,20 +16,22 @@ struct ShortcutsDashboardView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 10) {
-                searchBar
+            PageScaffold(.actions) {
+                VStack(alignment: .leading, spacing: 10) {
+                    searchBar
 
-                if !model.shortcutParseIssues.isEmpty {
-                    issuesCard
+                    if !model.shortcutParseIssues.isEmpty {
+                        issuesCard
+                    }
+
+                    catalog
+
+                    // Below the list, so a message doesn't move the rows out from under the pointer.
+                    ShortcutFeedback()
                 }
-
-                catalog
-
-                // Below the list, so a message doesn't move the rows out from under the pointer.
-                shortcutFeedback
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
             .navigationTitle("TilePilot")
             .task {
                 if model.shortcutEntries.isEmpty && !model.isRefreshingShortcuts {
@@ -76,25 +78,6 @@ struct ShortcutsDashboardView: View {
                 expandedSections = expandedSections == .all ? .none : .all
             }
             .disabled(isSearching)
-        }
-    }
-
-    @ViewBuilder
-    private var shortcutFeedback: some View {
-        if let error = model.lastErrorMessage {
-            Label(error, systemImage: "exclamationmark.triangle.fill")
-                .font(.callout)
-                .foregroundStyle(.orange)
-                .textSelection(.enabled)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-        } else if let message = model.lastActionMessage {
-            Text(message)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
         }
     }
 
@@ -183,10 +166,10 @@ struct ShortcutsDashboardView: View {
             count: section.items.count,
             isExpanded: isSearching ? .constant(true) : $expandedSections[section.id]
         ) {
-            if let tab = section.group.editingTab, expandedSections[section.id] || isSearching {
-                Button("Edit…") { model.requestOpenTilePilotTab(tab) }
+            if let page = section.group.editingPage, expandedSections[section.id] || isSearching {
+                Button("Edit…") { model.requestOpenPage(page) }
                     .controlSize(.small)
-                    .help("In \(tab.title)")
+                    .help("In \(page.location)")
             }
         } rows: {
             ForEach(section.items) { item in
@@ -228,7 +211,7 @@ struct ShortcutsDashboardView: View {
     /// window or settings.
     private func toolRow(_ tool: any CatalogTool, _ row: FeatureControlRow) -> some View {
         let name = row.shortTitle ?? row.title
-        let entrance = tool.settingsTab == nil ? "Open" : tool.settingsTab == .workArea && model.workAreas.isEmpty ? "Set Up…" : "Settings…"
+        let entrance = tool.settingsPage == nil ? "Open" : tool.settingsPage == .workArea && model.workAreas.isEmpty ? "Set Up…" : "Settings…"
         return CatalogRow(
             title: name, description: nil, systemImage: tool.systemImage, helpTopic: tool.helpTopic,
             isPinned: model.isFeaturePinned(tool.featureID),
@@ -245,8 +228,8 @@ struct ShortcutsDashboardView: View {
                 .layoutPriority(1)
             toolSwitch(tool.featureID, name: name)
             Button {
-                if let tab = tool.settingsTab {
-                    model.requestOpenTilePilotTab(tab)
+                if let page = tool.settingsPage {
+                    model.requestOpenPage(page)
                 } else {
                     model.runFeatureControl(tool.featureID)
                 }
@@ -255,8 +238,8 @@ struct ShortcutsDashboardView: View {
                     .frame(width: 64)
             }
             .controlSize(.small)
-            .disabled(tool.settingsTab == nil && row.disabledReason != nil)
-            .help(tool.settingsTab.map { "In \($0.title)" } ?? row.disabledReason ?? row.title)
+            .disabled(tool.settingsPage == nil && row.disabledReason != nil)
+            .help(tool.settingsPage.map { "In \($0.location)" } ?? row.disabledReason ?? row.title)
             .accessibilityLabel("\(entrance) \(name)")
         }
     }
@@ -424,8 +407,8 @@ private extension UnifiedControlGroup {
         }
     }
 
-    /// The tab where the items in this category are made.
-    var editingTab: TilePilotTab? {
+    /// The page where the items in this category are made.
+    var editingPage: TilePilotPage? {
         switch self {
         case .templates: return .templates
         case .workSets: return .workSets

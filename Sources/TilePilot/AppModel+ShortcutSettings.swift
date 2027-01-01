@@ -1,6 +1,6 @@
 import AppKit
 
-/// Shortcut Settings in Actions & Shortcuts: apps where shortcuts are off, ⌘Q twice, and keys that
+/// Shortcut Settings in the Shortcuts tab: apps where shortcuts are off, ⌘Q twice, and keys that
 /// press other keys. All of it lives in skhdrc, in TilePilot's part.
 @MainActor
 extension AppModel {

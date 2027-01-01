@@ -1,6 +1,6 @@
 import Foundation
 
-/// One shortcut in skhdrc as text: its keys, and what they do in which apps. Actions & Shortcuts
+/// One shortcut in skhdrc as text: its keys, and what they do in which apps. The Shortcuts tab
 /// shows and changes it, and ShortcutFile turns it into something to listen for.
 struct ShortcutStatement: Hashable, Sendable {
     struct Complaint: Error {

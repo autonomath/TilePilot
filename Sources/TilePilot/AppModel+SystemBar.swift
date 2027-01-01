@@ -99,7 +99,7 @@ extension AppModel {
     /// menu and the `tilepilot://internal/system-bar/on|off|toggle` route.
     func setSystemBarEnabledForAllWorkAreas(_ enabled: Bool?) {
         guard !workAreas.isEmpty else {
-            lastErrorMessage = "Set up a Work Area in the Work Area tab first."
+            lastErrorMessage = "Draw a Work Area in TilePilot’s Work Area tab first."
             lastActionMessage = nil
             return
         }

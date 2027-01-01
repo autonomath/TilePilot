@@ -246,6 +246,7 @@ extension AppModel {
         persistWorkAreas()
         workAreaSessionAllowedWindowIDs = []
         workAreaUnfitWindows = []
+        resetIntros()
         reconcileShortcutsCustomOrderIDsToCurrentItems()
         refreshWindowBadges()
     }

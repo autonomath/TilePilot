@@ -65,7 +65,7 @@ extension AppModel {
 
     func checkForAppUpdates(manual: Bool) {
         if manual {
-            requestOpenTilePilotTab(.system)
+            requestOpenPage(.general)
         }
         guard !isCheckingForAppUpdates else {
             if manual {

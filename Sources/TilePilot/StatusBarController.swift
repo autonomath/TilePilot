@@ -630,13 +630,13 @@ final class StatusBarController: NSObject {
     @objc private func openShortcuts() {
         model.acknowledgeInitialStatusIfNeeded()
         model.editPinsRequests += 1
-        model.requestOpenTilePilotTab(.actions)
+        model.requestOpenPage(.actions)
         onOpenTilePilot()
     }
 
     @objc private func checkForUpdates() {
         model.acknowledgeInitialStatusIfNeeded()
-        model.requestOpenTilePilotTab(.system)
+        model.requestOpenPage(.general)
         onOpenTilePilot()
         model.checkForAppUpdates(manual: true)
     }
@@ -831,10 +831,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.acknowledgeInitialStatusIfNeeded()
             switch actionRaw {
             case let raw where raw.hasPrefix("open-tab/"):
-                guard let tab = internalTabRoute(from: String(raw.dropFirst("open-tab/".count))) else { return }
+                guard let page = internalPageRoute(from: String(raw.dropFirst("open-tab/".count))) else { return }
                 tilePilotWindowController?.showAndFocus()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-                    self?.model.requestOpenTilePilotTab(tab)
+                    self?.model.requestOpenPage(page)
                 }
             case "show-quick-menu":
                 statusBarController?.presentQuickMenuForAutomation()
@@ -868,28 +868,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// open a link, so they need a setting that only the defaults command turns on.
     private var allowsTestLinks: Bool { UserDefaults.standard.bool(forKey: "TilePilot.testLinks") }
 
-    private func internalTabRoute(from raw: String) -> TilePilotTab? {
+    /// The names before 0.8 still work and lead to where most of that tab went.
+    private func internalPageRoute(from raw: String) -> TilePilotPage? {
         switch raw.lowercased() {
-        case "overview", "now":
-            return .now
-        case "behaviors", "window-behavior", "windowbehavior":
-            return .windowBehavior
+        case "tiling", "overview", "now":
+            return .tiling
+        case "layouts", "templates":
+            return .templates
+        case "work-sets", "worksets":
+            return .workSets
         case "work-area", "workarea":
             return .workArea
+        case "focus", "appearance":
+            return .focus
+        case "mouse", "behaviors", "window-behavior", "windowbehavior":
+            return .mouse
         case "actions", "shortcuts", "actions-shortcuts":
             return .actions
         case "keyboard-layers", "layers":
             return .keyboardLayers
-        case "templates":
-            return .templates
-        case "work-sets", "worksets":
-            return .workSets
-        case "appearance":
-            return .appearance
+        case "settings", "system":
+            return .general
         case "config-files", "files":
-            return .files
-        case "system":
-            return .system
+            return .configFiles
         default:
             return nil
         }

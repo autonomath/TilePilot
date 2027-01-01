@@ -31,7 +31,7 @@ final class ConfigService: Sendable {
 
     func saveManagedSection(body: String) async throws {
         try await ConfigFileStore.inBackground { [self] in
-            // A line that can't be read costs only that line, and Actions & Shortcuts names it.
+            // A line that can't be read costs only that line, and the Shortcuts tab names it.
             try store.save(section.setting(body, in: ConfigFileStore.text(at: ShortcutFile.path)), to: ShortcutFile.path)
         }
     }

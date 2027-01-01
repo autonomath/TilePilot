@@ -8,6 +8,25 @@ private func warningLabel(_ text: String) -> some View {
         .fixedSize(horizontal: false, vertical: true)
 }
 
+struct KeyboardLayersDashboardView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        NavigationStack {
+            PageScaffold(.keyboardLayers, start: IntroStart {
+                model.addKeyboardLayer()
+                return true
+            }) {
+                ScrollView {
+                    KeyboardLayersCard()
+                        .padding()
+                }
+            }
+            .navigationTitle("TilePilot")
+        }
+    }
+}
+
 /// Hold a trigger key and press another key to run an action. Each trigger has its own keys.
 struct KeyboardLayersCard: View {
     @EnvironmentObject private var model: AppModel
@@ -19,12 +38,13 @@ struct KeyboardLayersCard: View {
         VStack(alignment: .leading, spacing: 8) {
             header
 
-            Text("Hold a trigger, such as Tab or the right mouse button, then press a second key to run its action. On its own, the trigger still works as usual. These keys are separate from your shortcuts in Actions & Shortcuts.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
             statusMessages
+
+            if model.keyboardLayers.isEmpty {
+                Text("No layers yet. A layer gives one key, such as Tab, a set of keys of its own.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             ForEach(model.keyboardLayers) { layer in
                 KeyboardLayerEditor(
@@ -60,11 +80,8 @@ struct KeyboardLayersCard: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
-            HStack(spacing: 5) {
-                Label("Keyboard Layers", systemImage: "keyboard")
-                    .font(.subheadline.weight(.semibold))
-                ContextHelpButton(topic: .keyboardLayers)
-            }
+            Label("Your Layers", systemImage: "keyboard")
+                .font(.subheadline.weight(.semibold))
             Spacer(minLength: 0)
             Button {
                 model.addKeyboardLayer()

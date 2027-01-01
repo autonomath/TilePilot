@@ -3,13 +3,8 @@ import SwiftUI
 
 struct FilesDashboardView: View {
     @EnvironmentObject private var model: AppModel
-    let showNavigationContainer: Bool
     @State private var searchText = ""
     @State private var editorJumpLine: Int?
-
-    init(showNavigationContainer: Bool = true) {
-        self.showNavigationContainer = showNavigationContainer
-    }
 
     private var filteredFiles: [EditableConfigFile] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -27,15 +22,12 @@ struct FilesDashboardView: View {
     }
 
     var body: some View {
-        Group {
-            if showNavigationContainer {
-                NavigationStack {
-                    dashboardBody
-                        .navigationTitle("TilePilot")
-                }
-            } else {
+        NavigationStack {
+            PageScaffold(.configFiles) {
                 dashboardBody
+                    .padding(.top, 8)
             }
+            .navigationTitle("TilePilot")
         }
     }
 

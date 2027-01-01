@@ -99,6 +99,8 @@ private struct ExplainerWindowSpec {
     let frame: CGRect
     var state: ExplainerWindowState = .plain
     var focused = false
+    /// Behind a backdrop, which leaves only a trace of it.
+    var isCovered = false
 }
 
 /// A small desktop like the website's demo: a dark wallpaper, a menu bar strip with an optional
@@ -106,10 +108,15 @@ private struct ExplainerWindowSpec {
 private struct ExplainerDesktopStage: View {
     let title: String
     var label: String?
+    /// Dashed rectangles behind the windows, such as a Work Area or the slots of a template.
+    var areas: [CGRect] = []
+    /// Numbers the areas, as the template editor does.
+    var numbersAreas = false
     let windows: [ExplainerWindowSpec]
     /// Where the pointer sits, in fractions of the desktop, and which symbol draws it.
     var cursor: CGPoint?
     var cursorSymbol = "cursorarrow"
+    var height = ExplainerDiagramMetrics.desktopHeight
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -134,10 +141,31 @@ private struct ExplainerDesktopStage: View {
                 GeometryReader { geometry in
                     let size = geometry.size
                     ZStack(alignment: .topLeading) {
+                        ForEach(Array(areas.enumerated()), id: \.offset) { _, area in
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(Color.white.opacity(0.07))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                                )
+                                .frame(width: area.width * size.width, height: area.height * size.height)
+                                .offset(x: area.minX * size.width, y: area.minY * size.height)
+                        }
                         ForEach(Array(windows.enumerated()), id: \.offset) { _, window in
                             ExplainerWindow(spec: window)
                                 .frame(width: window.frame.width * size.width, height: window.frame.height * size.height)
+                                .opacity(window.isCovered ? 0.18 : 1)
                                 .offset(x: window.frame.minX * size.width, y: window.frame.minY * size.height)
+                        }
+                        if numbersAreas {
+                            ForEach(Array(areas.enumerated()), id: \.offset) { index, area in
+                                Text("\(index + 1)")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 17, height: 17)
+                                    .background(ExplainerPalette.tiled, in: Circle())
+                                    .offset(x: area.maxX * size.width - 23, y: area.maxY * size.height - 23)
+                            }
                         }
                         if let cursor {
                             Image(systemName: cursorSymbol)
@@ -151,7 +179,7 @@ private struct ExplainerDesktopStage: View {
                 }
                 .padding(8)
             }
-            .frame(maxWidth: .infinity, minHeight: ExplainerDiagramMetrics.desktopHeight, maxHeight: ExplainerDiagramMetrics.desktopHeight)
+            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
             .background(
                 ZStack {
                     LinearGradient(
@@ -300,6 +328,179 @@ private struct ExplainerWindow: View {
 
 // MARK: - Diagrams
 
+/// The picture that goes with a topic, if it has one.
+struct ContextHelpDiagram: View {
+    let topic: ContextHelpTopic
+    /// Shorter where the picture is one part of a page.
+    var height: CGFloat?
+
+    var body: some View {
+        let desktopHeight = height ?? ExplainerDiagramMetrics.desktopHeight
+        switch topic {
+        case .desktopAutoTiling: DesktopAutoTilingExplainerDiagram()
+        case .appRules: AppRulesExplainerDiagram()
+        case .focusAndCursor: HoverFocusExplainerDiagram()
+        case .desktopScrub: DesktopScrubExplainerDiagram()
+        case .rightClickMenu: RightClickMenuExplainerDiagram()
+        case .layoutOutcomes: LayoutOutcomeExplainerDiagram()
+        case .workArea: WorkAreaExplainerDiagram(height: desktopHeight)
+        case .templates: TemplatesExplainerDiagram(height: desktopHeight)
+        case .workSets: WorkSetsExplainerDiagram(height: desktopHeight)
+        case .keyboardLayers: KeyboardLayersExplainerDiagram()
+        case .soloWindow, .backdrop, .megamap, .holdToMove, .workAreaMenuBar, .workAreaContainment, .shortcutSettings, .windowPicker:
+            EmptyView()
+        }
+    }
+}
+
+struct WorkAreaExplainerDiagram: View {
+    let height: CGFloat
+
+    var body: some View {
+        ExplainerTwoUp {
+            ExplainerDesktopStage(title: "The whole display", label: "A big screen", windows: [
+                .init(title: "Mail", tint: .blue, frame: CGRect(x: 0, y: 0, width: 0.3, height: 0.62)),
+                .init(title: "Safari", content: .browser, frame: CGRect(x: 0.68, y: 0.06, width: 0.32, height: 0.6)),
+                .init(title: "Notes", content: .notes, frame: CGRect(x: 0.36, y: 0.46, width: 0.28, height: 0.54)),
+            ], height: height)
+        } trailing: {
+            ExplainerDesktopStage(
+                title: "With a Work Area",
+                label: "A big screen",
+                areas: [CGRect(x: 0.19, y: 0.1, width: 0.62, height: 0.9)],
+                windows: [
+                    .init(title: "Mail", tint: .blue, frame: CGRect(x: 0.21, y: 0.15, width: 0.28, height: 0.8)),
+                    .init(title: "Safari", content: .browser, frame: CGRect(x: 0.51, y: 0.15, width: 0.28, height: 0.38)),
+                    .init(title: "Notes", content: .notes, frame: CGRect(x: 0.51, y: 0.57, width: 0.28, height: 0.38)),
+                ],
+                height: height
+            )
+        }
+    }
+}
+
+struct TemplatesExplainerDiagram: View {
+    let height: CGFloat
+
+    var body: some View {
+        ExplainerTwoUp {
+            ExplainerDesktopStage(title: "Windows wherever they ended up", label: "Desktop 1", windows: [
+                .init(title: "Mail", tint: .blue, frame: CGRect(x: 0.05, y: 0.22, width: 0.42, height: 0.66)),
+                .init(title: "Notes", content: .notes, frame: CGRect(x: 0.5, y: 0.02, width: 0.34, height: 0.52)),
+                .init(title: "Safari", content: .browser, frame: CGRect(x: 0.31, y: 0.36, width: 0.46, height: 0.62)),
+            ], height: height)
+        } trailing: {
+            ExplainerDesktopStage(
+                title: "After applying a template",
+                label: "Desktop 1",
+                areas: [
+                    CGRect(x: 0, y: 0, width: 0.5, height: 1),
+                    CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5),
+                    CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5),
+                ],
+                numbersAreas: true,
+                windows: [
+                    .init(title: "Safari", content: .browser, frame: CGRect(x: 0.012, y: 0.03, width: 0.476, height: 0.94)),
+                    .init(title: "Mail", tint: .blue, frame: CGRect(x: 0.512, y: 0.03, width: 0.476, height: 0.44)),
+                    .init(title: "Notes", content: .notes, frame: CGRect(x: 0.512, y: 0.53, width: 0.476, height: 0.44)),
+                ],
+                height: height
+            )
+        }
+    }
+}
+
+struct WorkSetsExplainerDiagram: View {
+    let height: CGFloat
+
+    private static let others: [ExplainerWindowSpec] = [
+        .init(title: "Mail", tint: .blue, frame: CGRect(x: 0.02, y: 0.04, width: 0.4, height: 0.62)),
+        .init(title: "Music", tint: .pink, frame: CGRect(x: 0.6, y: 0.02, width: 0.38, height: 0.5)),
+        .init(title: "Terminal", content: .terminal, frame: CGRect(x: 0.04, y: 0.5, width: 0.36, height: 0.48)),
+    ]
+    private static let writing: [ExplainerWindowSpec] = [
+        .init(title: "Safari", content: .browser, frame: CGRect(x: 0.5, y: 0.26, width: 0.42, height: 0.7)),
+        .init(title: "Notes", content: .notes, frame: CGRect(x: 0.24, y: 0.16, width: 0.34, height: 0.7)),
+    ]
+
+    var body: some View {
+        ExplainerTwoUp {
+            ExplainerDesktopStage(
+                title: "Everything in one pile",
+                label: "Desktop 1",
+                windows: [Self.writing[1], Self.others[0], Self.writing[0], Self.others[1], Self.others[2]],
+                height: height
+            )
+        } trailing: {
+            ExplainerDesktopStage(
+                title: "After activating the Work Set “Writing”",
+                label: "Desktop 1",
+                windows: Self.others.map { window in
+                    var covered = window
+                    covered.isCovered = true
+                    return covered
+                } + Self.writing,
+                height: height
+            )
+        }
+    }
+}
+
+struct KeyboardLayersExplainerDiagram: View {
+    var body: some View {
+        ExplainerTwoUp {
+            ExplainerStage(title: "Tap Tab on its own") {
+                HStack(spacing: 14) {
+                    ExplainerKey(name: "tab", width: 54)
+                    arrow
+                    Text("Types a Tab, as it always has")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } trailing: {
+            ExplainerStage(title: "Hold Tab and press C") {
+                HStack(spacing: 10) {
+                    ExplainerKey(name: "tab", width: 54, isDown: true)
+                    Text("+")
+                        .foregroundStyle(.secondary)
+                    ExplainerKey(name: "C")
+                    arrow
+                    ExplainerWindow(spec: .init(title: "Chrome", content: .browser, frame: .zero, focused: true))
+                        .frame(width: 128, height: 92)
+                }
+            }
+        }
+    }
+
+    private var arrow: some View {
+        Image(systemName: "arrow.right")
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(.secondary)
+    }
+}
+
+/// A key as it looks on a keyboard.
+private struct ExplainerKey: View {
+    let name: String
+    var width: CGFloat = 30
+    /// Held down.
+    var isDown = false
+
+    var body: some View {
+        Text(name)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(isDown ? Color.white : Color.primary)
+            .frame(width: width, height: 26)
+            .background(isDown ? Color.accentColor : Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.12), radius: 0, y: isDown ? 0 : 1)
+    }
+}
+
 struct DesktopAutoTilingExplainerDiagram: View {
     var body: some View {
         ExplainerTwoUp {
@@ -357,9 +558,9 @@ struct DesktopScrubExplainerDiagram: View {
             ExplainerStage(title: "Hold the trigger keys") {
                 VStack(spacing: 12) {
                     HStack(spacing: 6) {
-                        scrubKey("⇧")
-                        scrubKey("⌃")
-                        scrubKey("⌥")
+                        ExplainerKey(name: "⇧")
+                        ExplainerKey(name: "⌃")
+                        ExplainerKey(name: "⌥")
                         Image(systemName: "cursorarrow.motionlines")
                             .font(.title3)
                             .padding(.leading, 8)
@@ -385,18 +586,6 @@ struct DesktopScrubExplainerDiagram: View {
                 }
             }
         }
-    }
-
-    private func scrubKey(_ symbol: String) -> some View {
-        Text(symbol)
-            .font(.subheadline.weight(.semibold))
-            .frame(width: 30, height: 26)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.12), radius: 0, y: 1)
     }
 
     private func desktops(active: Int) -> some View {
