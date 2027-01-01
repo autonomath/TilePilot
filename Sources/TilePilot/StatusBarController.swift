@@ -45,6 +45,7 @@ final class TilePilotWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func showAndFocus() {
+        let opensAnew = window?.isVisible == false
         ensureContentLoaded()
         if let window {
             Self.repairWindowFrameIfNeeded(for: window)
@@ -53,8 +54,13 @@ final class TilePilotWindowController: NSWindowController, NSWindowDelegate {
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         DispatchQueue.main.async { [weak self] in
-            guard let window = self?.window else { return }
+            guard let self, let window = self.window else { return }
             Self.repairWindowFrameIfNeeded(for: window)
+            // AppKit hands the keyboard to the first text field. Only the search on top of All Actions
+            // is there to type in right away.
+            if opensAnew, (self.model.requestedPage ?? self.model.currentVisiblePage) != .actions {
+                window.makeFirstResponder(nil)
+            }
         }
     }
 
