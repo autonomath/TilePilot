@@ -278,16 +278,29 @@ private enum Demo {
             KeyboardLayerBinding(key: KeyboardLayerKey(keyCode: code, modifiers: [], keyLabel: label), action: action, note: note)
         }
         func app(_ path: String) -> KeyboardLayerAction { .openApp(KeyboardLayerApp(url: URL(fileURLWithPath: path))) }
+        func builtIn(_ title: String) -> KeyboardLayerAction {
+            .builtIn(id: KeyboardLayerActionCatalog.builtIns.first { $0.title == title }?.id ?? "", title: title)
+        }
         return [
             KeyboardLayer(isEnabled: true, trigger: .tab, bindings: [
-                key(1, "S", app("/Applications/Safari.app")),
+                key(8, "C", app("/Applications/Google Chrome.app")),
+                key(17, "T", app("/System/Applications/Utilities/Terminal.app")),
                 key(46, "M", app("/System/Applications/Mail.app")),
-                key(38, "J", .builtIn(id: "window.snap.left-half", title: "Snap Left Half")),
-                key(37, "L", .builtIn(id: "window.snap.right-half", title: "Snap Right Half")),
+                key(5, "G", .openURL("https://github.com"), note: "Check GitHub"),
+                key(14, "E", .typeText("Thanks! I'll get back to you tomorrow."), note: "Quick reply"),
+                key(49, "Space", builtIn("Play or Pause")),
             ]),
             KeyboardLayer(isEnabled: true, trigger: .rightClick, bindings: [
-                key(3, "F", app("/System/Library/CoreServices/Finder.app"), note: "Files"),
-                key(35, "P", .typeText("Kind regards,\nSam"), note: "Sign off an email"),
+                key(0, "A", builtIn("Snap Left Half")),
+                key(2, "D", builtIn("Snap Right Half")),
+                key(1, "S", builtIn("Center Window")),
+                key(31, "O", builtIn("Move to Next Display")),
+                key(46, "M", builtIn("Minimize")),
+                key(13, "W", builtIn("Close Window"), note: "Close the window under the pointer"),
+            ]),
+            KeyboardLayer(isEnabled: true, trigger: .grave, unboundKeys: .sendHyper, bindings: [
+                key(18, "1", builtIn("Go to Desktop 1")),
+                key(19, "2", builtIn("Go to Desktop 2")),
             ]),
         ]
     }
