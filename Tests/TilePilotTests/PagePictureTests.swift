@@ -21,6 +21,7 @@ final class PagePictureTests: XCTestCase {
         _ = NSApplication.shared
         let isDark = ProcessInfo.processInfo.environment["TILEPILOT_PICTURES_DARK"] != nil
         NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        AppModel.otherHoldToMoveAppBundleIDs = []
 
         let model = Demo.model()
         let areas = model.workAreas

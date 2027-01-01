@@ -6,8 +6,8 @@ extension AppModel {
     static let holdToMoveDefaultsKey = "TilePilot.holdToMove"
     static let holdToMoveToggleFeatureID: FeatureControlID = "app.toggle-hold-to-move"
     /// Apps that can also move the window under the pointer while keys are held. Two apps moving
-    /// the same window push it ahead of the pointer.
-    private static let otherHoldToMoveAppBundleIDs: Set<String> = [
+    /// the same window push it ahead of the pointer. The pictures of the Mouse page leave them out.
+    static var otherHoldToMoveAppBundleIDs: Set<String> = [
         "com.hegenberg.BetterSnapTool",
         "com.hegenberg.BetterTouchTool",
     ]

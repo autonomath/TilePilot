@@ -59,7 +59,7 @@ TILEPILOT_LIVE_TESTS=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer 
 TILEPILOT_PICTURES=/tmp/pages DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --filter PagePictureTests
 ```
 
-Add `TILEPILOT_PICTURES_DARK=1` to draw them in dark mode. Two things look different from the real window. The selected template isn't marked, and the Mouse page warns about tools that are running on this Mac.
+Add `TILEPILOT_PICTURES_DARK=1` to draw them in dark mode. One thing looks different from the real window. The selected template isn't marked.
 
 ## Run (SwiftPM executable)
 
