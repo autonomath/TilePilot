@@ -53,6 +53,7 @@ final class TilePilotWindowController: NSWindowController, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
+        model.bringCurrentPageUpToDate()
         DispatchQueue.main.async { [weak self] in
             guard let self, let window = self.window else { return }
             Self.repairWindowFrameIfNeeded(for: window)
@@ -82,7 +83,7 @@ final class TilePilotWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
-        if model.hasOnScreenTilePilotWindow { model.mainWindowBecameVisible() }
+        if model.hasOnScreenTilePilotWindow { model.bringCurrentPageUpToDate() }
     }
 
     private func ensureContentLoaded() {

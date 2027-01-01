@@ -850,7 +850,8 @@ final class AppModel: ObservableObject {
 
     func publishLiveStateSnapshotIfNeeded(_ snapshot: LiveStateSnapshot? = nil, force: Bool = false) {
         let target = snapshot ?? latestLiveStateSnapshot
-        guard hasOnScreenTilePilotWindow else { return }
+        // A page that just opened shows what is known. After that, updates wait until it can be seen.
+        guard force ? hasOpenTilePilotWindow : hasOnScreenTilePilotWindow else { return }
         if !force {
             guard let minimumInterval = liveStateUIPublishMinimumInterval(for: currentVisiblePage) else { return }
             if minimumInterval > 0,
@@ -1414,14 +1415,14 @@ final class AppModel: ObservableObject {
     func ensureOverviewCachesIfNeeded() {
         publishLiveStateSnapshotIfNeeded(force: true)
         guard overviewCachesDirty, let snapshot = latestLiveStateSnapshot ?? liveStateSnapshot else { return }
-        guard hasOnScreenTilePilotWindow, currentVisiblePage == .tiling else { return }
+        guard hasOpenTilePilotWindow, currentVisiblePage == .tiling else { return }
         rebuildOverviewCaches(from: snapshot)
     }
 
     func ensureShortcutPresentationCachesIfNeeded() {
         publishLiveStateSnapshotIfNeeded(force: true)
         guard shortcutPresentationCachesDirty else { return }
-        guard hasOnScreenTilePilotWindow, currentVisiblePage == .actions else { return }
+        guard hasOpenTilePilotWindow, currentVisiblePage == .actions else { return }
         rebuildShortcutPresentationCaches()
     }
 
@@ -1429,9 +1430,9 @@ final class AppModel: ObservableObject {
         overviewCachesDirty = true
     }
 
-    /// A page gets nothing new while the main window is covered, and macOS counts a window as covered until
-    /// it is on screen. The page catches up here, because polls say nothing until a window changes.
-    func mainWindowBecameVisible() {
+    /// Shows the last known windows on the current page, then looks again. For when the main window opens or
+    /// is uncovered: a covered page gets nothing new, and polls say nothing until a window changes again.
+    func bringCurrentPageUpToDate() {
         ensureOverviewCachesIfNeeded()
         ensureShortcutPresentationCachesIfNeeded()
         refreshLiveStateSoon()

@@ -191,12 +191,15 @@ extension AppModel {
     }
 
     var hasOnScreenTilePilotWindow: Bool {
-        return NSApp.windows.contains(where: { window in
-            guard window.title == "TilePilot" else { return false }
-            guard window.isVisible, !window.isMiniaturized else { return false }
-            guard window.alphaValue > 0.01 else { return false }
-            return window.occlusionState.contains(NSWindow.OcclusionState.visible)
-        })
+        openTilePilotWindows.contains { $0.occlusionState.contains(.visible) }
+    }
+
+    /// Open and not minimized, though other windows may cover it. macOS counts a window as covered until it
+    /// has been on screen for a moment.
+    var hasOpenTilePilotWindow: Bool { !openTilePilotWindows.isEmpty }
+
+    private var openTilePilotWindows: [NSWindow] {
+        NSApp.windows.filter { $0.title == "TilePilot" && $0.isVisible && !$0.isMiniaturized && $0.alphaValue > 0.01 }
     }
 
     var hasMapInBackground: Bool {
