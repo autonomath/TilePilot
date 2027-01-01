@@ -1,8 +1,10 @@
 import AppKit
 import ApplicationServices
+import Combine
 
-/// Accessibility notifications from other apps' windows, so overlays react as windows change
-/// instead of waiting for the next poll. yabai listens to the same notifications.
+/// Accessibility notifications from apps' windows, so overlays react as windows change instead of
+/// waiting for the next poll. yabai listens to the same notifications. TilePilot's own windows
+/// report through AppKit.
 @MainActor
 final class WindowEventObserver {
     /// A window moved or resized: its window ID and new top-origin frame.
@@ -17,15 +19,22 @@ final class WindowEventObserver {
     /// Closing is announced only to observers of the window itself, never of its app.
     private var closeWatches: [Int: (pid: pid_t, window: AXUIElement)] = [:]
     private var closeWatchRetryAfter: [Int: Date] = [:]
+    private var ownWindowEvents: Set<AnyCancellable> = []
 
     private static let appNotifications = [
         kAXWindowResizedNotification, kAXWindowCreatedNotification,
         kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification,
         kAXApplicationHiddenNotification, kAXApplicationShownNotification,
     ]
+    private static let ownWindowNotifications = [
+        NSWindow.didMoveNotification, NSWindow.didResizeNotification, NSWindow.didBecomeKeyNotification,
+        NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification,
+    ]
 
     /// Observes exactly these apps. Call again as apps come and go.
     func observe(pids: Set<pid_t>) {
+        observeOwnWindows(pids.contains(getpid()))
+        let pids = pids.subtracting([getpid()])
         for (pid, observer) in observers where !pids.contains(pid) {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
             observers[pid] = nil
@@ -85,6 +94,33 @@ final class WindowEventObserver {
             for windowID in missing where closeWatches[windowID] == nil {
                 closeWatchRetryAfter[windowID] = now.addingTimeInterval(3)
             }
+        }
+    }
+
+    private func observeOwnWindows(_ wanted: Bool) {
+        guard wanted == ownWindowEvents.isEmpty else { return }
+        ownWindowEvents.removeAll()
+        guard wanted else { return }
+        for name in Self.ownWindowNotifications {
+            NotificationCenter.default.publisher(for: name)
+                .sink { [weak self] in self?.handleOwn($0) }
+                .store(in: &ownWindowEvents)
+        }
+    }
+
+    private func handleOwn(_ notification: Notification) {
+        // Outlines, backdrops, and bars have no title bar. An outline must not follow itself.
+        guard let window = notification.object as? NSWindow, window.styleMask.contains(.titled) else { return }
+        switch notification.name {
+        case NSWindow.didMoveNotification, NSWindow.didResizeNotification:
+            let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+            var frame = window.frame
+            frame.origin.y = primaryHeight - frame.maxY
+            onFrameChange?(window.windowNumber, frame)
+        case NSWindow.willCloseNotification:
+            onWindowClose?(window.windowNumber)
+        default:
+            onWindowsChange?()
         }
     }
 

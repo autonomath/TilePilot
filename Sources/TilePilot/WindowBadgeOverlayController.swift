@@ -300,7 +300,11 @@ final class WindowBadgeOverlayController {
         let policy = model.overlayRefreshPolicy
         let now = Date()
         closedWindows = closedWindows.filter { now.timeIntervalSince($0.value) < Self.closedWindowIgnoreSeconds }
-        let badges = badges.filter { closedWindows[$0.windowID] == nil && !model.soloWindow.covers($0) }
+        let badges = badges.filter { badge in
+            // TilePilot's own window keeps its ID when it opens again.
+            (closedWindows[badge.windowID] == nil || NSApp.window(withWindowNumber: badge.windowID)?.isVisible == true)
+                && !model.soloWindow.covers(badge)
+        }
         let badgeTargets = model.showWindowBadgeOverlay ? normalized(badgeTargets(from: badges), for: policy) : []
         return OverlayUpdateSignature(
             showBadges: model.showWindowBadgeOverlay,
@@ -377,6 +381,7 @@ final class WindowBadgeOverlayController {
     }
 
     private func dispose(_ panel: BadgePanel) {
+        panel.parent?.removeChildWindow(panel)
         panel.contentView = nil
         panel.orderOut(nil)
         panel.close()
@@ -488,6 +493,14 @@ final class WindowBadgeOverlayController {
         } else if !Self.isDirectlyAbove(panel: panel.windowNumber, target: badge.windowID, in: windowStack) {
             panel.order(.above, relativeTo: badge.windowID)
         }
+        Self.attach(panel, toOwnWindow: badge.windowID)
+    }
+
+    /// Apps report a drag only about every 100 ms, so outlines trail a little. macOS moves a child
+    /// window together with its parent, which works for TilePilot's own windows.
+    static func attach(_ panel: NSPanel, toOwnWindow windowID: Int) {
+        guard let window = NSApp.window(withWindowNumber: windowID), window.isVisible, panel.parent !== window else { return }
+        window.addChildWindow(panel, ordered: .above)
     }
 
     private func resolvedGlobalRect(for badge: WindowBadgeState) -> CGRect {
@@ -500,7 +513,6 @@ final class WindowBadgeOverlayController {
         if let frontmost = NSWorkspace.shared.frontmostApplication {
             pids.insert(frontmost.processIdentifier)
         }
-        pids.remove(ProcessInfo.processInfo.processIdentifier)
         return pids
     }
 
