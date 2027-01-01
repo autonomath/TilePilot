@@ -25,51 +25,52 @@ Main shell entry point:
 
 - `Sources/TilePilot/TilePilotApp.swift`
 
-Current top-level tab order:
+Current top-level tab order, with the pages of each tab:
 
-1. `Overview`
-2. `Behaviors`
+1. `Tiling`
+2. `Layouts` (`Templates`, `Work Sets`)
 3. `Work Area`
-4. `Actions & Shortcuts`
-5. `Keyboard Layers`
-6. `Templates`
-7. `Work Sets`
-8. `Appearance`
-9. `Config Files`
-10. `System`
+4. `Focus`
+5. `Mouse`
+6. `Shortcuts` (`All Actions`, `Keyboard Layers`)
+7. `Settings` (`General`, `Config Files`)
+
+Tabs and pages are in `Sources/TilePilot/Models/TilePilotPages.swift`. Tab names are everyday words, so someone new can guess where a thing is. Invented names, such as Work Sets, sit one level down beside their explanation. Work Area is the exception.
+
+`PageScaffold` draws the row at the top of a page: the switch between a tab's pages in the middle, the line that opens a feature's explanation on the left, and a control for the whole tab on the right. Going back to a tab shows the page it had last.
 
 Main screen roles:
 
-- `Overview`
-  - file: `Sources/TilePilot/Features/Overview/NowDashboardView.swift`
-  - purpose: operational dashboard, desktop mini-map, degraded-state messaging, window/app list, quick recovery
-- `Behaviors`
-  - file: `Sources/TilePilot/Features/Behaviors/WindowBehaviorDashboardView.swift`
-  - purpose: desktop tiling, app rules (default for new windows plus per-app Tiling and Keep on Top), mouse dragging, focus/cursor, desktop scrub
+- `Tiling`
+  - files: `TilingDashboardView.swift`, `AppRulesCard.swift`, and `TiledWindowsCard.swift` in `Sources/TilePilot/Features/Tiling`
+  - purpose: live map with a tiling switch per desktop, app rules (default for new windows plus per-app Tiling and Keep on Top), spacing and dropping of tiled windows, a window list, degraded-state messaging
+- `Layouts` → `Templates`
+  - file: `Sources/TilePilot/Features/Templates/TemplatesDashboardView.swift`
+  - purpose: custom floating slot layouts, current-desktop import, per-slot app allow-lists, z-order control, template actions
+- `Layouts` → `Work Sets`
+  - file: `Sources/TilePilot/Features/WorkSets/WorkSetsDashboardView.swift`
+  - purpose: desktop-scoped window groups, board-style membership editing, backdrop controls, layout modes, launch/restore options
 - `Work Area`
   - file: `Sources/TilePilot/Features/WorkArea/WorkAreaDashboardView.swift`
   - purpose: per-display placement rectangle, containment, the mirrored menu bar, and exceptions
-- `Actions & Shortcuts`
+- `Focus`
+  - file: `Sources/TilePilot/Features/Focus/FocusDashboardView.swift`
+  - purpose: Solo Window and Backdrop with their shortcuts, the cover color they share, outlines and badges with a live preview
+- `Mouse`
+  - file: `Sources/TilePilot/Features/Mouse/MouseDashboardView.swift`
+  - purpose: Hold to Move & Resize, Desktop Scrub, hover focus, and a pointer that follows focus
+- `Shortcuts` → `All Actions`
   - file: `Sources/TilePilot/Features/Shortcuts/ShortcutsDashboardView.swift`
   - purpose: searchable control catalog, shortcut recording/testing/editing, right-click menu pinning, ordering, dynamic actions for Templates and Work Sets
-- `Keyboard Layers`
+- `Shortcuts` → `Keyboard Layers`
   - file: `Sources/TilePilot/Features/Shortcuts/KeyboardLayersCard.swift`
   - purpose: trigger keys (Tab, Caps Lock, the right mouse button, and others) and what each second key does
-- `Templates`
-  - file: `Sources/TilePilot/Features/Templates/TemplatesDashboardView.swift`
-  - purpose: custom floating slot layouts, current-desktop import, per-slot app allow-lists, z-order control, template actions
-- `Work Sets`
-  - file: `Sources/TilePilot/Features/WorkSets/WorkSetsDashboardView.swift`
-  - purpose: desktop-scoped window groups, board-style membership editing, backdrop controls, layout modes, launch/restore options
-- `Appearance`
-  - file: `Sources/TilePilot/Features/Appearance/AppearanceDashboardView.swift`
-  - purpose: overlay toggles, outline width and colors, tiling spacing, and a live preview of all of them
-- `Config Files`
+- `Settings` → `General`
+  - file: `Sources/TilePilot/Features/System/SettingsDashboardView.swift`
+  - purpose: status summary, essentials (collapsed when everything is ready), app update, performance, advanced editors and logs
+- `Settings` → `Config Files`
   - file: `Sources/TilePilot/FilesDashboardView.swift`
   - purpose: split-view editor/browser for config and referenced scripts
-- `System`
-  - file: `Sources/TilePilot/Features/System/SystemDashboardView.swift`
-  - purpose: status summary, essentials (collapsed when everything is ready), app update, performance, advanced editors and logs
 
 Supporting modal/window surfaces:
 
@@ -165,6 +166,11 @@ Supporting modal/window surfaces:
   - `ContextHelpTopic` holds every explanation (title, summary, points, optional diagram)
   - `HelpSectionLabel` puts the ⓘ beside a GroupBox title; `ContextHelpButton` works anywhere else
   - clicking the ⓘ opens a popover: 420 pt wide for text, 680 pt wide when it shows a diagram
+- Explanations of unfamiliar features:
+  - files: `Sources/TilePilot/Models/FeatureIntro.swift`, `Sources/TilePilot/Features/Shared/PageScaffold.swift`
+  - one sentence, a picture of before and after, a prominent button that sets the feature up, and `More Details` with the text of its ⓘ topic
+  - open until the feature is in use, or until someone closes it. What is left is one quiet line, such as `What is a Work Area?`
+  - decided when the page appears, so it never closes under the pointer
 - Shortcut recorder field:
   - file: `Sources/TilePilot/Shared/ShortcutRecorderField.swift`
   - one rounded field shows the shortcut or "Record Shortcut"; click to record, × to clear; spelled-out keys live in the tooltip
@@ -180,15 +186,16 @@ Supporting modal/window surfaces:
 
 ## Screen-Specific Notes
 
-### Overview
+### Tiling
 
-- Light dashboard surface.
-- Desktop mini-map uses white cards with thin black borders and tiny wireframes. Displays sit side by side when they fit, and desktop cards grow (up to 1.6 times their base size) to use the row.
-- `Open MegaMap` sits at the right of the mini-map card's title row.
+- Light dashboard surface, in this order: desktops, app rules, tiled windows, and the window list, which is closed until opened.
+- The map uses white cards with thin black borders and tiny wireframes. Displays sit side by side when they fit, and desktop cards grow (up to 1.6 times their base size) to use the row.
+- `Tiling on all desktops` and `Open MegaMap` sit at the right of the card's title row. While only some desktops tile, neither side of that switch is chosen.
 - Desktop cards include state pills like `Focused` and `Visible`.
+- App Rules is the only place app rules are listed: the default for new windows (Float or Tile), then every app with a rule and every open app in two columns read top to bottom, each with a Tiling menu and a Keep on Top checkbox, then a field to add a rule for an app that isn't open. Changes save on their own.
+- Tiled Windows has the drop-on-another-window picker, padding, and gap beside a small preview, drawn to scale for a 1440 pt wide display.
 - Window rows show one state pill (Floating, Tiled, or Limited; click to switch) plus an app-rule pill only when the app has a rule. The row's ⋯ menu sets floating or tiled, the app rule, and Keep on Top.
 - Degraded or stale states use orange-tinted banners with explicit recovery actions.
-- Primary operational CTA is opening `MegaMap`.
 
 Mini-map details:
 
@@ -197,15 +204,14 @@ Mini-map details:
 - per-desktop tiling control is a capsule split toggle with blue selected state and white text
 - there is a literal `Jump` button next to desktop number
 
-### Behaviors
+### Mouse
 
 - Hold to Move & Resize comes first as a full-width card: the live summary sentence and on/off switch, Move and Resize columns of key chips (⇧ fn ⌃ ⌥ ⌘) side by side, the pixel threshold field, a Bring to Front checkbox, then warnings for clashing keys.
-- Then the tiling decision and the rest of input: Desktop Auto-Tiling (with the drop-on-another-window picker), App Rules, Focus & Cursor, Desktop Scrub.
-- App Rules is the only place app rules are edited: the default for new windows (Float or Tile), then every app with a rule and every open app in two columns read top to bottom, each with a Tiling menu and a Keep on Top checkbox, then a field to add a rule for an app that isn't open. Changes save on their own.
+- Then Desktop Scrub, then Pointer & Focus.
 - Rows use `Grid` so pickers sit next to their labels.
 - Hold to Move & Resize copy is plain-language and gesture-based: hold keys, move the pointer, let go.
 
-### Actions & Shortcuts
+### All Actions
 
 - Three parts, in this order: what the user has pinned, every action by category, and what applies to all shortcuts (`Shortcut Settings`). With the categories closed, all of it fits the window without scrolling.
 - `Right-Click Menu` (`RightClickMenuPanel`) is first and looks different, because it isn't a category: a light accent tint that nothing else has, no arrow, and always open. Its pins are chips in the menu's order. Dragging moves one, with a mark where it will land. A click goes to its row, which lights up for a moment. The × takes it out. `Add` lists what isn't pinned, by category. Right-clicking a chip does the same without dragging. A new pin goes last. `Edit Pins…` in both menus comes here.
@@ -228,7 +234,7 @@ Mini-map details:
 
 ### Focus Modes
 
-Both tools appear together under Tools. A search for “Focus Modes” also finds Move Backdrop Back and Move Backdrop Forward in Arrange Windows. Each mode has separate color and opacity controls in Appearance.
+Both tools appear together under Tools. A search for “Focus Modes” also finds Move Backdrop Back and Move Backdrop Forward in Arrange Windows. The Focus tab shows both side by side with their shortcuts and opacity. One card below holds the cover color that both and the Window Picker use.
 
 - Solo Window centers one window. Escape or a click on the backdrop restores it. Holding Option lets the user peek.
 - Backdrop leaves the windows in place. Its corner control shows the number of windows in front. + reveals one, − covers one, and × dismisses the layer. The buttons stay put under the pointer. With every corner occupied, the control collapses to a stack icon until hovered.
@@ -293,9 +299,11 @@ Both tools appear together under Tools. A search for “Focus Modes” also find
 - Outlines say the window state: blue for tiled, orange for floating, the accent color for the focused window in focus diagrams. These match the maps' tiled and floating colors.
 - Diagrams appear inside ⓘ popovers. Paired diagrams are 300 to 420 pt wide and 230 pt tall; diagrams without windows use a plain panel.
 
-### Appearance
+### Focus
 
-- Two columns: a 400 pt settings column (Overlays, Solo Window, Backdrop, Window Spacing) and a live preview that redraws badges, outlines, colors, padding, and gaps as they change. Spacing is drawn to scale for a 1440 pt wide display.
+- Solo Window and Backdrop sit side by side. Each starts with what it does, then its shortcuts to record in place, then its opacity and options.
+- Cover Color is one color for both and the Window Picker. New Work Sets start with it.
+- Outlines & Badges has its switches, width, and colors beside a live preview that redraws as they change.
 - Units are explicit, currently `px` and `pt`.
 - Compact numeric controls are preferred over long sliders for small integer-like settings.
 
@@ -307,7 +315,7 @@ Both tools appear together under Tools. A search for “Focus Modes” also find
 - Selected file rows use `accentColor.opacity(0.12)`.
 - Editor and diff surfaces use monospaced text on subtle rounded gray backgrounds.
 
-### System
+### General
 
 - Order: status summary, Essentials, App Update, Performance, Advanced.
 - The status summary is one row: status symbol, summary, Recheck, and `Run Guided Setup` (prominent when setup needs attention).
@@ -405,6 +413,8 @@ Badge behavior:
 App shell:
 
 - `TilePilotTab`
+- `TilePilotPage`
+- `FeatureIntro`
 
 Overview, map, and window state:
 
@@ -438,8 +448,9 @@ Visual primitives:
 ## High-Value Validation Scenarios
 
 - Main IA:
-  - tab order must remain `Overview`, `Behaviors`, `Work Area`, `Actions & Shortcuts`, `Keyboard Layers`, `Templates`, `Work Sets`, `Appearance`, `Config Files`, `System`
-- Overview:
+  - tab order must remain `Tiling`, `Layouts`, `Work Area`, `Focus`, `Mouse`, `Shortcuts`, `Settings`
+  - on a new install, the pages of Work Area, Templates, Work Sets, and Keyboard Layers open with their explanation. With the feature in use, only its line shows
+- Tiling:
   - degraded state should surface obvious recovery actions
   - mini-map should preserve real vertical display stacking
   - `Jump` and `Tiling On/Off` should remain directly visible at desktop-card level
@@ -448,13 +459,13 @@ Visual primitives:
   - fullscreen dialog or backdrop junk should not create giant overlays
   - hovering app icons should visibly strengthen window outlines
 - Shortcuts:
-  - pinned right-click menu items and `Actions & Shortcuts` should use the same names
+  - pinned right-click menu items and `All Actions` should use the same names
   - reordering the right-click menu should not move rows inside the categories, and should survive a relaunch
   - the `Right-Click Menu` section should remain part of the same page scroll as the full catalog
 - Setup:
   - guided setup should remain the primary recovery path when essentials are missing
   - optional permissions should be explained but not necessarily block readiness
-- Appearance and Behaviors:
+- Tiling, Focus, and Mouse:
   - dense numeric and picker controls should stay visually close to their labels
   - control wording should stay gesture-oriented and result-oriented rather than internal-jargon driven
 

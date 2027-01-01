@@ -26,7 +26,7 @@ TilePilot is not trying to be a literal i3 clone on macOS. It is a practical tra
 
 - learn and run keyboard actions from a GUI before fully relying on memory
 - turn shortcuts off in some apps, press one twice or two in a row, use the side buttons of a mouse, and let one key press another
-- keep desktops and window state understandable through `Overview`, badges, and `MegaMap`
+- keep desktops and window state understandable through the desktop map in `Tiling`, badges, and `MegaMap`
 - move or resize the window under the pointer by holding keys and moving the mouse, without clicking or aiming for the title bar
 - scrub between desktops with the mouse by holding a trigger and moving left or right
 - switch windows between floating and tiled states without losing track of what happened
@@ -40,66 +40,61 @@ TilePilot is not trying to be a literal i3 clone on macOS. It is a practical tra
 - save desktop-scoped Work Sets so you can bring a known group of windows back to the front
 - draw a Work Area on a TV or very large display so windows stay in a comfortable rectangle, with the app menus and menu bar icons shown right above it
 - manage `yabairc` and `skhdrc` safely without overwriting the rest of your config
-- recover from drifted permissions, helpers, or services through Guided Setup and `System`
+- recover from drifted permissions, helpers, or services through Guided Setup and `Settings`
 
 ## Core Workflow
 
 If you want to use TilePilot the way it is intended, the path looks like this:
 
-1. Use `Overview` to understand what desktops and windows exist right now.
-2. Learn the core actions in `Actions & Shortcuts`.
-3. Let `Behaviors` define the defaults: which desktops tile, which apps never auto-tile, how focus behaves.
-4. Use `Templates` when you want an exact floating layout for a display instead of a general tiled layout.
-5. Use `Work Sets` when you want to save and reactivate a front-to-back pile of windows for one desktop.
-6. Use `Appearance`, `MegaMap`, badges, and the right-click menu as visibility and recovery tools, not as the primary workflow.
-7. Gradually rely more on the keyboard and less on the GUI.
+1. Open `Tiling` to see your desktops. Turn tiling on where you want it, and set which apps stay out.
+2. Learn the core actions in `Shortcuts`.
+3. Use `Layouts` when you want windows in exact spots, or a known group of windows back in front.
+4. Use `Work Area` on a very large display, and `Focus` when only a window or two matters.
+5. Use `MegaMap`, badges, and the right-click menu to see where things are and to recover.
+6. Gradually rely more on the keyboard and less on the GUI.
 
 ## Main UI Areas
 
-- `Overview`
-  - the daily command center
-  - shows displays, desktops, windows, focused state, and recovery when live state is degraded
-- `Behaviors`
-  - sets the rules behind the workflow
-  - Hold to Move & Resize, desktop tiling, app rules, focus and cursor behavior, and desktop scrub
+Seven tabs run across the top of the window.
+
+- `Tiling`
+  - a live map of your displays, desktops, and windows, with a tiling switch on each desktop
+  - app rules, which say what floats, what tiles, and what stays on top
+  - spacing around tiled windows, and what dropping one on another does
+  - a list for floating, tiling, or going to a single window, closed until you open it
+- `Layouts`
+  - `Templates` hold exact floating layouts. Draw slots, split and duplicate them, import the current desktop, keep a slot for certain apps, and stretch a layout to a display of another shape
+  - `Work Sets` hold groups of windows on one desktop. Import the visible windows, cycle between sets, restore minimized ones, launch missing apps, and choose whether a set floats, tiles, or fills a template
+  - the gap that `Floating Grid` leaves between windows
 - `Work Area`
-  - limits where windows go on a large display, without changing its resolution
-  - draw the area per display, keep floating windows inside, allow exceptions, and show the menu bar at the top of the area
-- `Actions & Shortcuts`
-  - the action catalog and shortcut learning surface
-  - `Right-Click Menu`, at the top, shows what you've pinned in the menu's order. Drag a pin to move it, click it to see its shortcut, take it out with the ×, or pin more with **Add** or the pin beside any action. Tools and Quick Settings start pinned
+  - keeps windows in part of a large display, without changing its resolution
+  - draw the area per display, allow exceptions, and show the menu bar at the top of the area
+- `Focus`
+  - [Solo Window and Backdrop](#focus-modes), with their shortcuts, opacity, and the color they share
+  - window outlines and badges, with a preview
+- `Mouse`
+  - Hold to Move & Resize, Desktop Scrub, hover focus, and a pointer that follows focus
+- `Shortcuts`
+  - `All Actions` lists everything TilePilot can do, with its shortcut. `Right-Click Menu`, at the top, shows what you've pinned in the menu's order. Drag a pin to move it, click it to see its shortcut, take it out with the ×, or pin more with **Add** or the pin beside any action
   - below it, every action in categories that open and close. `Tools` includes Solo Window, Backdrop, Window Picker, MegaMap, Work Area, and Hold to Move & Resize. `Quick Settings` has the switches, such as Desktop Scrub and window outlines. The i3-style direction keys are under Keyboard-Only Tiling
   - record and edit shortcuts. `Shortcut Settings`, at the end, apply to all of them
-- `Keyboard Layers`
-  - hold a trigger such as Tab or the right mouse button and press a second key to run an action
-  - each trigger has its own keys, kept apart from the shortcuts in `Actions & Shortcuts`
-  - each key opens a searchable action picker: windows, desktops, layouts, apps, macOS controls, URLs and files, typed text, Apple Shortcuts, and shell commands
-- `Appearance`
-  - previews window badges, outlines, colors, and tiled spacing
-  - sets the color and opacity of each focus mode independently
-  - sets separate gaps for tiled windows and Floating Grid
-- `Templates`
-  - manages exact floating layouts for the current display shape
-  - draw slots, split and duplicate them, import the current desktop layout, constrain slots to specific apps, and auto-fit the template when the display shape changes slightly
-- `Work Sets`
-  - saves and re-activates a known set of windows for one desktop
-  - import visible windows, cycle between saved sets, optionally show a backdrop, restore minimized members, launch missing apps, and choose Floating, Tile, or Template layout mode
-- `Config Files`
-  - raw editing for managed config files and scripts
-  - includes backups and restore flows
-- `System`
-  - setup, health, update checks, diagnostics, and Guided Setup reopen paths
-  - includes a Mission Control checklist for the two desktop settings TilePilot depends on most
+  - `Keyboard Layers` turn a key such as Tab, or the right mouse button, into a second set of shortcuts. Each key opens a searchable action picker for windows, desktops, layouts, apps, macOS controls, URLs and files, typed text, Apple Shortcuts, and shell commands
+- `Settings`
+  - permissions, update checks, performance, diagnostics, and Guided Setup
+  - a Mission Control checklist for the two desktop settings TilePilot depends on most
+  - `Config Files`, for editing the managed files and scripts directly, with backups
 
-Each section has an ⓘ button beside its title that explains what it does, with a diagram where one helps, so the settings themselves stay short.
+Work Area, templates, Work Sets, and keyboard layers start with a short explanation, a picture, and a button that sets one up. Once you use the feature, only a line such as **What is a Work Area?** is left, and clicking it brings the explanation back. Other sections have an ⓘ button beside their title, with a diagram where one helps.
 
 ## Screenshots
 
-### Overview
+### Tiling
 
-![Overview](assets/screenshots/overview.png)
+![Tiling](assets/screenshots/tiling.png)
 
 ### Work Area
+
+The first time you open it, the tab explains what a Work Area is.
 
 ![Work Area](assets/screenshots/work-area.png)
 
@@ -109,7 +104,7 @@ Each section has an ⓘ button beside its title that explains what it does, with
 
 ### Default Template Library
 
-New installs and `Restore All Default Settings` start with no gaps between windows in the starter templates, Floating Grid, and tiled layouts. Updates keep your saved templates and spacing. To change the grid gap without resetting anything, use `Appearance` → `Window Spacing` → `Gap in Floating Grid`.
+New installs and `Restore All Default Settings` start with no gaps between windows in the starter templates, Floating Grid, and tiled layouts. Updates keep your saved templates and spacing. To change the grid gap without resetting anything, use `Gap in Floating Grid` in `Layouts`.
 
 ![Default Template Library](docs/assets/template-mockup.png)
 
@@ -117,20 +112,18 @@ New installs and `Restore All Default Settings` start with no gaps between windo
 
 ![Work Sets](assets/screenshots/work-sets.png)
 
-### Actions & Shortcuts
+### Focus
 
-![Actions & Shortcuts](assets/screenshots/actions-shortcuts.png)
+![Focus](assets/screenshots/focus.png)
+
+### Shortcuts
+
+![Shortcuts](assets/screenshots/shortcuts.png)
 
 ### Window Picker
 
 <p align="center">
-  <img src="assets/screenshots/pick-windows-to-tile.png" alt="Window Picker" width="58%">
-</p>
-
-### Behaviors
-
-<p align="center">
-  <img src="assets/screenshots/behaviors.png" alt="Behaviors" width="70%">
+  <img src="assets/screenshots/window-picker.png" alt="Window Picker" width="58%">
 </p>
 
 ## Main Layout Actions
@@ -193,7 +186,7 @@ Suppose you have a browser, notes, and a terminal spread across a large display.
 
 Each **+** moves the layer back by one window. **−** covers the rearmost window still in front. **×** removes the layer. When all four corners are occupied, point at the small stack in the bottom-right corner to show the controls.
 
-Only the backdrop moves. Your windows keep their sizes, positions, and tiled or floating state. The count follows the stacking order, so a window you bring forward can join the group. Clicking the blank area leaves the backdrop in place. Each desktop can have its own. **Appearance → Backdrop** changes the color and opacity.
+Only the backdrop moves. Your windows keep their sizes, positions, and tiled or floating state. The count follows the stacking order, so a window you bring forward can join the group. Clicking the blank area leaves the backdrop in place. Each desktop can have its own. The **Focus** tab has its opacity and the color it shares with Solo Window and the Window Picker.
 
 ### Solo Window
 
@@ -201,7 +194,7 @@ Choose **Solo Window** to center the window you were using at its current size. 
 
 Floating windows keep any size changes you make. On a split desktop, TilePilot reserves the original tile when possible. If it cannot reserve the tile, the window stays in place. A resized window that no longer fits its tile stays floating when you exit.
 
-**Appearance → Solo Window** controls peeking, following focus, covering other displays, and the color and opacity of Solo Window’s backdrop.
+The **Focus** tab controls peeking, following focus, covering other displays, and how much shows through.
 
 ### Default shortcuts for Focus Modes
 
@@ -212,7 +205,7 @@ Floating windows keep any size changes you make. On a split desktop, TilePilot r
 | Move Backdrop Forward | **⌃⇧⌥↑** | Cover one more window (−) |
 | Solo Window | **⌃⌥F** | Center one window or return it |
 
-These defaults apply to new installs and resets. Updates preserve your keyboard shortcuts. Search for **Focus Modes** in **Actions & Shortcuts** to assign any of the four actions. They are also available in **Keyboard Layers → Windows → Tools**.
+These defaults apply to new installs and resets. Updates preserve your keyboard shortcuts. The **Focus** tab has all four, and so does **Shortcuts** if you search for **Focus Modes**. To put one on a layer key, look under **Windows → Tools** in the action picker.
 
 ## Hold to Move & Resize
 
@@ -222,7 +215,7 @@ Move and resize windows without clicking or aiming for a title bar or edge:
 - hold `⇧` and move the pointer: the bottom-right corner of the window follows, or the left or top one when you start in the window's left or top third
 - let go of the keys to stop; tiled windows end floating, and a Work Area pulls windows back inside once you let go
 
-Change the keys for Move and Resize, how far the pointer travels before a window starts to follow (in pixels), or turn it off, at the top of `Behaviors`. It is also a checkmark in TilePilot's menu bar menu and an action you can give a shortcut or a layer key. It replaces yabai's hold-a-key-and-click-drag, so Option-click and Option-drag go back to your apps.
+Change the keys for Move and Resize, how far the pointer travels before a window starts to follow (in pixels), or turn it off, at the top of the `Mouse` tab. It is also a checkmark in TilePilot's menu bar menu and an action you can give a shortcut or a layer key. It replaces yabai's hold-a-key-and-click-drag, so Option-click and Option-drag go back to your apps.
 
 ## Desktop Scrub
 
@@ -232,7 +225,7 @@ TilePilot also supports mouse-driven desktop scrubbing:
 - move the mouse left or right to scrub between desktops
 - let go of the trigger keys and macOS settles on the desktop you scrubbed to
 
-You can enable it and change the trigger keys in `Behaviors`.
+You can enable it and change the trigger keys in the `Mouse` tab.
 
 ## Keyboard Layers
 
@@ -249,7 +242,7 @@ A layer turns a key you already have into a second set of shortcuts, without giv
 - a Caps Lock layer works only while no other app remaps Caps Lock, such as Raycast's Hyper Key or Karabiner-Elements; a tap still toggles Caps Lock
 - layers need Accessibility access; while Secure Input is on (password fields, Terminal's Secure Keyboard Entry), keys type normally
 
-New layers start off, and TilePilot does not watch the keyboard until you turn one on in `Keyboard Layers`.
+New layers start off, and TilePilot does not watch the keyboard until you turn one on in `Shortcuts` → `Keyboard Layers`.
 
 ## Work Area and the Menu Bar
 
@@ -320,8 +313,8 @@ TilePilot currently focuses on the everyday supported path:
 - desktop-scoped Work Sets with optional backdrops, minimized-window restore, missing-app launch, and per-set layout mode
 - per-display Work Areas with window containment, title-bar double-click fill, and an optional menu bar at the top of the area
 - a built-in default template library so new installs can try laptop, wide, ultrawide, superwide, portrait, and dual-display layouts immediately
-- live desktop visibility through `Overview`, overlays, and `MegaMap`
-- Mission Control checklist guidance inside `System`
+- live desktop visibility through the map in `Tiling`, overlays, and `MegaMap`
+- Mission Control checklist guidance inside `Settings`
 - safe config management for TilePilot-managed sections
 
 Advanced scripting-addition / SIP-dependent desktop-control workflows are intentionally out of scope for now.
@@ -343,9 +336,9 @@ Advanced scripting-addition / SIP-dependent desktop-control workflows are intent
 
 TilePilot still exposes the underlying tools when you want them:
 
-- `Config Files` lets you edit `yabairc`, `skhdrc`, and referenced scripts directly.
+- `Settings` → `Config Files` lets you edit `yabairc`, `skhdrc`, and referenced scripts directly.
 - Your shortcuts live in `~/.config/skhd/skhdrc`, a text file you can edit yourself. A line is keys and a command, as in `alt - j : yabai -m window --focus west`. It can also have a list of apps, keys in a row (`cmd - k, cmd - s : …`), mouse buttons (`mouse4 : …`), and keys that press others (`ctrl - h | left`). A line TilePilot can't read doesn't stop the others.
-- TilePilot includes `skhd.zig` for what it can't listen for itself, such as modes. You can also hand it every shortcut in `System`.
+- TilePilot includes `skhd.zig` for what it can't listen for itself, such as modes. You can also hand it every shortcut in `Settings`.
 - Shortcuts can keep using `yabai -m …` commands. While `yabai` is off, TilePilot carries out the window, desktop, and display commands and answers queries. Commands that rearrange tiles need a tiled desktop.
 - `yabai` keeps running when you need it for more than that: a `yabairc` that tiles by default, adds signals, or has rules that place windows, Hover Focus, a cursor that follows focus, or a shortcut only `yabai` can carry out, such as `yabai -m space --focus recent`.
 - Shortcuts that control other apps, for example with AppleScript, make macOS ask once per app whether TilePilot may.

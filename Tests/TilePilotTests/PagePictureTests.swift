@@ -20,10 +20,18 @@ final class PagePictureTests: XCTestCase {
         NSApp.appearance = NSAppearance(named: .aqua)
 
         let model = Demo.model()
+        let areas = model.workAreas
         for page in TilePilotPage.allCases {
+            // A Work Area changes the shape that templates have to fit.
+            model.workAreas = page == .workArea ? areas : []
             try draw(page, of: model, name: "\(page)", in: folder)
         }
-        try draw(.tiling, of: model, height: 1500, name: "tiling-whole", in: folder)
+        try draw(.tiling, of: model, height: 1160, name: "tiling-whole", in: folder)
+        model.recentWindowTilerState = Demo.picker
+        try draw(
+            RecentWindowTilerPickerView(model: model).frame(width: 650, height: 680),
+            title: "Window Picker", of: model, size: CGSize(width: 650, height: 708), name: "picker", in: folder
+        )
 
         let newcomer = Demo.model(isNew: true)
         for page in TilePilotPage.allCases where FeatureIntro(page) != nil {
@@ -31,7 +39,7 @@ final class PagePictureTests: XCTestCase {
         }
         for index in SetupGuideWelcomeContent.pages.indices {
             newcomer.setupGuidePresentationState.welcomePageIndex = index
-            try draw(SetupGuideView(), of: newcomer, size: CGSize(width: 1080, height: 720), name: "tour-\(index + 1)", in: folder)
+            try draw(SetupGuideView(), title: nil, of: newcomer, size: CGSize(width: 1080, height: 720), name: "tour-\(index + 1)", in: folder)
         }
         // The pages would now start reading the real windows and settings of this Mac.
         _exit(0)
@@ -59,12 +67,18 @@ final class PagePictureTests: XCTestCase {
                 }
             }
             .environment(\.selectedPage, .constant(page)),
-            of: model, size: CGSize(width: 1180, height: height), name: name, in: folder
+            title: "TilePilot", of: model, size: CGSize(width: 1180, height: height), name: name, in: folder
         )
     }
 
-    private func draw(_ view: some View, of model: AppModel, size: CGSize, name: String, in folder: URL) throws {
-        let host = NSHostingView(rootView: view
+    /// With a title, the picture gets a title bar and the corners of a window.
+    private func draw(_ view: some View, title: String?, of model: AppModel, size: CGSize, name: String, in folder: URL) throws {
+        let host = NSHostingView(rootView: VStack(spacing: 0) {
+            if let title {
+                TitleBar(title: title)
+            }
+            view
+        }
             .environmentObject(model)
             .environment(\.controlActiveState, .key)
             .frame(width: size.width, height: size.height)
@@ -79,19 +93,68 @@ final class PagePictureTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             CATransaction.flush()
         }
-        let picture = try XCTUnwrap(NSBitmapImageRep(
+        hideSelections(in: host)
+        let page = try bitmap(size)
+        host.cacheDisplay(in: host.bounds, to: page)
+        window.contentView = nil
+
+        let picture = try bitmap(size)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: picture)
+        let bounds = CGRect(origin: .zero, size: size)
+        let corners = title == nil ? 0 : Self.cornerRadius
+        NSBezierPath(roundedRect: bounds, xRadius: corners, yRadius: corners).addClip()
+        page.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        if title != nil {
+            let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: corners, yRadius: corners)
+            NSColor(white: 0, alpha: 0.18).setStroke()
+            edge.stroke()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        try XCTUnwrap(picture.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(name + ".png"))
+    }
+
+    private static let cornerRadius: CGFloat = 12
+
+    /// The selection of a list only comes out on a real screen. Here it would be a black box.
+    private func hideSelections(in view: NSView) {
+        (view as? NSTableView)?.selectionHighlightStyle = .none
+        view.subviews.forEach(hideSelections)
+    }
+
+    private func bitmap(_ size: CGSize) throws -> NSBitmapImageRep {
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2, bitsPerSample: 8,
             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
         ))
-        picture.size = size
-        host.cacheDisplay(in: host.bounds, to: picture)
-        try XCTUnwrap(picture.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(name + ".png"))
-        window.contentView = nil
+        bitmap.size = size
+        return bitmap
+    }
+}
+
+private struct TitleBar: View {
+    let title: String
+
+    var body: some View {
+        ZStack {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+            HStack(spacing: 8) {
+                ForEach([Color(red: 1, green: 0.373, blue: 0.341), Color(red: 0.996, green: 0.737, blue: 0.180), Color(red: 0.157, green: 0.784, blue: 0.251)], id: \.self) {
+                    Circle().fill($0).frame(width: 12, height: 12)
+                }
+                Spacer()
+            }
+            .padding(.leading, 12)
+        }
+        .frame(height: 28)
     }
 }
 
 /// Counts as the main window in front without being on screen.
 private final class Stage: NSWindow {
+    /// Without this, AppKit draws switches gray, as in a window behind others.
+    @objc(hasKeyAppearance) var drawsAsKey: Bool { true }
     override var isVisible: Bool { true }
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
@@ -110,6 +173,10 @@ private enum Demo {
         model.resetIntros()
         model.windowBehaviorPolicyDraft = ReleaseDefaultsService().currentProfile().configState.windowBehaviorPolicy
         model.pinnedFeatureControlIDs = ReleaseDefaultsService().currentProfile().userState.pinnedFeatureControlIDs
+        model.floatingGridGap = 0
+        model.showWindowOutlineOverlay = true
+        model.showWindowBadgeOverlay = true
+        model.desktopScrubEnabled = true
         model.shortcutEntries = ShortcutEntryLoader().read(DefaultShortcutProfile.managedSectionBody(), filePath: "skhdrc").entries
         guard !isNew else { return model }
 
@@ -119,7 +186,7 @@ private enum Demo {
         let scope = WorkSetScopeKey(displayID: 1, spaceIndex: 2)
         model.workSets = [
             WorkSet(name: "Writing", sourceDisplayName: "Studio Display", sourceDisplayWidth: 2560, sourceDisplayHeight: 1440,
-                    scopeKey: scope, members: windows.filter { ["Notes", "Safari", "Preview"].contains($0.app) }.map(WorkSetMember.init(window:)),
+                    scopeKey: scope, members: windows.filter { $0.space == 2 && ["Notes", "Safari", "Preview"].contains($0.app) }.map(WorkSetMember.init(window:)),
                     backdropEnabled: true),
             WorkSet(name: "Planning", sourceDisplayName: "Studio Display", sourceDisplayWidth: 2560, sourceDisplayHeight: 1440,
                     scopeKey: scope, members: windows.filter { ["Calendar", "Mail"].contains($0.app) }.map(WorkSetMember.init(window:))),
@@ -132,6 +199,33 @@ private enum Demo {
         for intro in FeatureIntro.allCases { model.setIntroOpen(intro, false) }
         return model
     }
+
+    static let picker = RecentWindowTilerPresentationState(
+        candidates: [
+            candidate(1, "Safari", "Flights to Lisbon", focused: true),
+            candidate(2, "Finder", "Trip Documents"),
+            candidate(3, "Notes", "Packing List"),
+            candidate(4, "Maps", "Old Town"),
+            candidate(5, "Music", "Music"),
+            candidate(6, "Messages", "Messages"),
+            candidate(7, "Finder", "Downloads", minimized: true),
+            candidate(8, "Safari", "Museum Opening Hours", here: false),
+            candidate(9, "Photos", "May", here: false),
+        ],
+        selectedWindowIDs: [1, 2, 3, 4, 5], mode: .floatingGrid, targetSpaceIndex: 2, targetDisplayID: 1,
+        targetOptions: [.init(displayID: 1, displayName: "Studio Display", spaceIndex: 2), .init(displayID: 2, displayName: "Built-in Display", spaceIndex: 1)],
+        displayAspectRatio: 16.0 / 9, displayFrame: nil, templateOptions: [], selectedTemplateID: nil, templateSlotWindowIDs: []
+    )
+
+    private static func candidate(
+        _ id: Int, _ app: String, _ title: String, focused: Bool = false, minimized: Bool = false, here: Bool = true
+    ) -> RecentWindowTilerCandidate {
+        RecentWindowTilerCandidate(windowID: id, pid: 90_000 + id, app: app, title: title, focused: focused, floating: true, minimized: minimized,
+                                   isOnTargetDisplay: here, frontToBackOrder: id)
+    }
+
+    /// Far from the real displays, whose menu bar and Dock would otherwise show up on the Work Area page.
+    private static let origin: CGFloat = 100_000
 
     private static let windows: [WindowState] = [
         window(1, "Safari", "Trip ideas", space: 2, CGRect(x: 300, y: 90, width: 1180, height: 1000), focused: true),
@@ -150,7 +244,7 @@ private enum Demo {
         _ id: Int, _ app: String, _ title: String, space: Int, display: Int = 1, _ frame: CGRect, focused: Bool = false, tiled: Bool = false
     ) -> WindowState {
         WindowState(
-            id: id, pid: 90_000 + id, app: app, space: space, display: display, frameX: frame.minX, frameY: frame.minY, frameW: frame.width,
+            id: id, pid: 90_000 + id, app: app, space: space, display: display, frameX: origin + frame.minX, frameY: frame.minY, frameW: frame.width,
             frameH: frame.height, floating: !tiled, hasAXReference: true, canMove: true, canResize: true, title: title, role: "AXWindow",
             subrole: "AXStandardWindow", focused: focused, isVisible: space != 3, isMinimized: false, isHidden: false,
             hasWindowServerMatch: true, windowServerOrderIndex: id, source: .live
@@ -159,8 +253,8 @@ private enum Demo {
 
     private static let snapshot = LiveStateSnapshot(
         displays: [
-            DisplayState(id: 1, name: "Studio Display", frameX: 0, frameY: 0, frameW: 2560, frameH: 1440, focused: true, windowCount: 8, source: .live, uuid: "DEMO"),
-            DisplayState(id: 2, name: "Built-in Display", frameX: 2560, frameY: 0, frameW: 1512, frameH: 982, focused: false, windowCount: 2, source: .live, uuid: "DEMO-2"),
+            DisplayState(id: 1, name: "Studio Display", frameX: origin, frameY: 0, frameW: 2560, frameH: 1440, focused: true, windowCount: 8, source: .live, uuid: "DEMO"),
+            DisplayState(id: 2, name: "Built-in Display", frameX: origin + 2560, frameY: 0, frameW: 1512, frameH: 982, focused: false, windowCount: 2, source: .live, uuid: "DEMO-2"),
         ],
         spaces: [
             SpaceState(index: 1, label: nil, displayId: 2, focused: false, visible: true, layout: "float", windowCount: 2, source: .live),

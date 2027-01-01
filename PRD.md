@@ -41,23 +41,20 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 ## 2.1 Shipped Baseline
 - Native menu bar app shell with left-click main window and right-click action menu.
 - Main tabs:
-  - `Overview`
-  - `Behaviors`
+  - `Tiling`
+  - `Layouts`, with `Templates` and `Work Sets`
   - `Work Area`
-  - `Actions & Shortcuts`
-  - `Keyboard Layers`
-  - `Templates`
-  - `Work Sets`
-  - `Appearance`
-  - `Config Files`
-  - `System`
+  - `Focus`
+  - `Mouse`
+  - `Shortcuts`, with `All Actions` and `Keyboard Layers`
+  - `Settings`, with `General` and `Config Files`
 - Bundled helper install and management:
   - install bundled helpers into the user account
   - manage per-user LaunchAgents
   - start/restart helper services in-app
 - Guided Setup:
   - auto-opens when essential setup is incomplete
-  - manual reopen from `System` and the menu bar
+  - manual reopen from `Settings` and the menu bar
   - covers Accessibility, Start at Login, Mission Control review, and optional Screen Recording for MegaMap
   - adds installing and starting `yabai` only once something is tiled
 - Live state:
@@ -85,7 +82,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - a shortcut can be pressed twice, followed by a second key, or limited to some apps
   - apps where every shortcut is off, ⌘Q twice to quit, and keys that press other keys
 - Window Picker:
-  - one of the `Tools` in `Actions & Shortcuts`
+  - one of the `Tools` in `Shortcuts`
   - current-desktop recent-window picker
   - tiles the picked windows, puts them in a Floating Grid, or fills a Template
   - starts with Floating Grid, later with the mode used last
@@ -96,14 +93,15 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - fills spare floating-grid cells by vertically expanding nearby windows
 - Undo and Redo for arrangements, up to 20 steps
 - Notes on screen that say why a shortcut did nothing
-- Appearance controls:
+- Focus controls:
+  - Solo Window and Backdrop, with one cover color for both and the Window Picker
   - badges
   - outline overlay
   - outline width
   - global tiling spacing controls
 - Templates:
   - draw, move, resize, split, duplicate, delete, and z-order slots
-  - import current desktop layout from live Overview geometry
+  - import current desktop layout from live window geometry
   - constrain slots to exact app-name allow-lists
   - expose saved templates as dynamic actions
 - Work Sets:
@@ -120,6 +118,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - raw file editing in `Config Files`
 - Contextual help:
   - an ⓘ beside each section title opens its explanation, with a diagram where text alone is not enough
+  - Work Area, templates, Work Sets, and keyboard layers explain themselves at the top of their page until they are in use
 - Signed/notarized DMG release flow.
 
 ## 2.2 Important Recent Behavior Decisions
@@ -143,9 +142,9 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 - The picker should remember selected count, not a specific set of windows.
 
 ## 2.3 Known Product Gaps
-- Overview still needs stronger find-and-act workflows for large desktop/window sets
+- The Tiling tab still needs stronger find-and-act workflows for large desktop/window sets
 - MegaMap capture timing and desktop association need more hardening under fast desktop switching
-- The combined `Actions & Shortcuts` surface is much better, but still needs curation and simplification
+- The combined `All Actions` page is much better, but still needs curation and simplification
 - Some helper or transient windows still require ongoing heuristics to avoid visual junk in maps/overlays
 - Work Sets layout modes are powerful but need continued simplification and reliability hardening
 
@@ -177,14 +176,16 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - backdrop/dialog surfaces
   - transient child dialogs when a larger real sibling exists
 
-## 3.3 Main Window / Overview
-- `Overview` is the primary daily-use surface.
-- It should support:
+## 3.3 Main Window
+- At most seven tabs. Their names are everyday words. A feature with a name of its own is a page or a card inside one of them, except Work Area.
+- A tab has one page or two. With two, a switch at the top goes between them, and the tab reopens on the one shown last.
+- A setting has one home. Other places may switch it, and they link there.
+- `Tiling` comes first. It should support:
   - seeing displays and desktops in a way that matches physical layout vertically
-  - understanding which desktops and windows are active
-  - jumping quickly to desktops/windows
+  - turning tiling on or off for one desktop, and choosing which apps stay out
+  - jumping quickly to desktops and windows
   - obvious recovery when helpers or permissions are missing
-- Degraded Overview states must always show a visible recovery path, not subtle or low-contrast links.
+- Degraded states must always show a visible recovery path, not subtle or low-contrast links.
 
 ## 3.4 MegaMap
 - MegaMap is a manual, higher-resolution desktop overview.
@@ -198,7 +199,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
   - refresh all desktops
 
 ## 3.5 Actions and Shortcuts
-- `Actions & Shortcuts` is the single product surface for:
+- `All Actions`, in the `Shortcuts` tab, is the single product surface for:
   - first-class feature actions
   - imported shortcuts
   - right-click menu pinning
@@ -264,7 +265,7 @@ TilePilot is a native macOS menu bar app for controlling windows and desktops, t
 
 ## 3.5.3 Focus Modes
 
-Both modes are available from the menu bar icon and window badges. Searching for `Focus Modes` in Actions & Shortcuts shows both tools and the two actions that move the backdrop. Upgrades preserve existing shortcuts.
+Both modes are available from the menu bar icon and window badges. The Focus tab has their settings and all four shortcuts. Searching for `Focus Modes` in Shortcuts shows both tools and the two actions that move the backdrop. Upgrades preserve existing shortcuts.
 
 ### Solo Window
 - Center the focused window at its current size and cover the rest. Hold Option to peek. Escape, a click on the background, or a second invocation returns the window.
@@ -275,21 +276,26 @@ Both modes are available from the menu bar icon and window badges. Searching for
 - Place an opaque layer behind the window in use on this desktop. Keep the windows in place, with their stacking order, keyboard focus, and tiled or floating state intact.
 - Move the layer back or forward by one ordinary window per press. Keep at least one window in front. The number in the corner follows the live stack.
 - Provide assignable actions and corner buttons for showing one more window, covering one, and dismissing the layer. Clicking the blank area leaves it in place.
-- Each desktop keeps its own backdrop. Clear it when the last window in front disappears or a new layout takes over. Color and opacity have their own settings in Appearance.
+- Each desktop keeps its own backdrop. Clear it when the last window in front disappears or a new layout takes over. Its opacity is set in the Focus tab.
 
-## 3.6 Behaviors and Appearance
-- `Behaviors` owns behavior semantics:
+### Cover Color
+- Solo Window, Backdrop, and the Window Picker share one color, set in the Focus tab. A new Work Set starts with it and can have another.
+- A Work Area's background keeps a color of its own, black at first.
+
+## 3.6 Tiling, Focus, and Mouse
+- `Tiling` owns everything about tiled windows:
   - desktop tiling
   - app rules/defaults
-  - focus/cursor behavior
-  - mouse drop behavior for tiled windows
-- `Appearance` owns visual and layout presentation controls:
-  - badges
-  - outline overlay
-  - outline width
-  - screen edge padding
-  - gap between tiled windows
-- UI wording in both tabs should stay short, concrete, and outcome-focused.
+  - screen edge padding and the gap between tiled windows
+  - what dropping one tiled window on another does
+- `Focus` owns what helps someone concentrate or tell windows apart:
+  - Solo Window and Backdrop
+  - badges, outlines, outline width, and their colors
+- `Mouse` owns what the pointer does:
+  - Hold to Move & Resize
+  - Desktop Scrub
+  - hover focus and a pointer that follows focus
+- UI wording should stay short, concrete, and outcome-focused.
 
 ## 3.7 Templates
 - Templates are floating exact-slot layouts.
@@ -302,7 +308,7 @@ Both modes are available from the menu bar icon and window badges. Searching for
   - control slot z-order
   - import the current desktop layout
   - assign exact app-name allow-lists to slots
-- Importing current desktop layout must use current live Overview geometry, not stale cached UI state.
+- Importing current desktop layout must use current live window geometry, not stale cached UI state.
 - Applying a template must affect the current desktop only.
 - Extra eligible windows are left unchanged.
 - Constrained slots are filled before unconstrained slots.
@@ -340,6 +346,11 @@ Both modes are available from the menu bar icon and window badges. Searching for
 
 ## 3.10 Contextual Help
 - Explanations live behind the ⓘ beside the section they explain, not in settings copy and not in a separate tab.
+- Work Area, templates, Work Sets, and keyboard layers are new to most people. Their pages start with one sentence, a picture of before and after, and a button that sets one up.
+  - That is open until the feature is in use, or until someone closes it. Then one line is left, such as "What is a Work Area?", which opens it again.
+  - It never closes while someone is using the page, so nothing moves under the pointer.
+  - An update leaves it closed for features already in use.
+- The first-launch tour names all seven tabs, then those four features.
 - Help must explain:
   - desktop auto-tiling
   - app rules
@@ -362,7 +373,9 @@ The following older assumptions are no longer current product direction:
 - **Homebrew / Terminal installer as the primary setup path**
   - replaced by bundled helper installation
 - **Separate `Actions` tab**
-  - replaced by combined `Actions & Shortcuts`
+  - replaced by `All Actions` in the `Shortcuts` tab
+- **Separate `Overview`, `Behaviors`, and `Appearance` tabs**
+  - their settings went to `Tiling`, `Focus`, and `Mouse`
 - **SIP / scripting-addition repair as a supported setup goal**
   - removed from supported product path
 - **Persistent MegaMap screenshot cache on disk**
@@ -378,8 +391,8 @@ These should not drive new roadmap work unless product direction changes again.
 
 ## 5) Suggested Next Steps
 
-## 5.1 Priority 1 - Overview Workflow Upgrade
-- Add strong search/filter in `Overview` for app/title/window ID
+## 5.1 Priority 1 - Find and Act on a Window
+- Add strong search/filter to the window list in `Tiling` for app/title/window ID
 - Add row-level quick actions where useful:
   - focus
   - jump to desktop
@@ -393,7 +406,7 @@ Why:
 - The core data and actions already exist
 - It improves discoverability without expanding setup complexity
 
-## 5.2 Priority 2 - Actions & Shortcuts Curation
+## 5.2 Priority 2 - All Actions Curation
 - Distinguish legacy aliases from first-class TilePilot actions
 - Add better descriptions/examples for high-value layout actions and mouse controls
 - Keep the recent-window picker prominent as the bridge between manual selection and keyboard-triggered tiling
@@ -455,7 +468,7 @@ Why:
 ## 7) Success Criteria for the Next Cycle
 
 - New or migrated users can recover from missing helpers/permissions using Guided Setup without terminal knowledge
-- Users can find and act on a specific window quickly from `Overview`
+- Users can find and act on a specific window quickly from `Tiling`
 - Main layout actions are understandable without prior `yabai` vocabulary
 - Users can pick a recent subset, understand the preview, reorder it, and apply a grid without acting on the whole desktop
 - Users can distinguish Templates, Work Sets, and the recent-window picker without reading implementation details

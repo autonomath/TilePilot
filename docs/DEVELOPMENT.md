@@ -51,6 +51,16 @@ scripts/live_test.py --wait backdrop   # move the backdrop only, checking order,
 TILEPILOT_LIVE_TESTS=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --filter LiveShortcutTapTests
 ```
 
+## Pictures of the Window
+
+`PagePictureTests` draws every page, a first visit to the unfamiliar features, and the first-launch tour to PNG files. The windows in them are made up and nothing appears on screen, so they can go in the README and on the website:
+
+```bash
+TILEPILOT_PICTURES=/tmp/pages DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --filter PagePictureTests
+```
+
+Two things look different from the real window. The selected template isn't marked, and the Mouse page warns about tools that are running on this Mac.
+
 ## Run (SwiftPM executable)
 
 ```bash
@@ -172,7 +182,7 @@ It misses properties used only as `$name` in SwiftUI and methods macOS calls by 
 
 - **TilePilot** reads displays, desktops, and windows from the window server (`WindowServer`) and from apps through Accessibility (`WindowAttributeReader`), and acts on windows itself (`WindowControl`). No scripting addition or SIP change is involved.
 - **TilePilot** also listens for shortcuts (`ShortcutListener`): an event tap takes them first, and macOS hotkeys behind it cover password fields, except ⌥ or ⇧⌥ with a letter or digit, which types there.
-- **skhd.zig** runs as TilePilot's child for lines TilePilot can't listen for, or for all of them when picked in System. `scripts/prepare_bundled_helpers.sh` builds it, which takes about two minutes the first time.
+- **skhd.zig** runs as TilePilot's child for lines TilePilot can't listen for, or for all of them when picked in Settings. `scripts/prepare_bundled_helpers.sh` builds it, which takes about two minutes the first time.
 - **yabai** tiles. `AppModel+Tiling` starts it with the first tiled desktop and stops it five minutes after the last. Starting takes about a second. `TilingNeed` holds the rules, including what keeps it running with nothing tiled.
 
 `scripts/prepare_bundled_helpers.sh` builds yabai with `scripts/patches/yabai-skip-closed-windows.patch`. Without it, yabai looks for windows that apps closed but keep, with 32,767 tries per app, and starting took up to 49 seconds. Before moving to a new yabai version, check that the patch still applies and that `YabaiSocket` still matches `client_send_message` in `src/yabai.c`.
