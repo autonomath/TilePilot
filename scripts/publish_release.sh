@@ -22,16 +22,20 @@ STAGING="${TILEPILOT_STAGING:-$HOME/Documents/ChatGPT/DevPloy/migration/staging/
 NUMBER="${VERSION#v}"
 DMG="dist/TilePilot-$VERSION.dmg"
 SYNCED_PATHS=(Sources Tests Package.swift AGENTS.md README.md .gitignore docs scripts/package_dev_app.sh scripts/build_release_dmg.sh scripts/prepare_bundled_helpers.sh scripts/patches scripts/live_test.py scripts/TilePilot.entitlements .gitattributes)
+# One word per line that no public commit may contain. The list stays out of the repository.
+PRIVATE_WORDS="$STAGING/.git/private-words"
 gh_autonomath() { GH_CONFIG_DIR="$HOME/.config/gh-autonomath" gh "$@"; }
 
-# Applies one local commit. A file changed on public main near the edit is merged three ways when
-# staging has the file the patch was made from; otherwise it takes the local copy.
+# Applies one local commit. A file changed on public main near the edit is merged three ways. If
+# that conflicts, it takes the local copy.
 apply_commit() {
     local patch; patch="$(mktemp)"
     git -C "$LOCAL" format-patch -1 --stdout --no-renames "$1" >"$patch"
     git apply --index "$patch" 2>/dev/null && return
     git -C "$LOCAL" diff-tree --no-commit-id --name-only --no-renames -r "$1" | while IFS= read -r path; do
         git apply --index --include="$path" "$patch" 2>/dev/null && continue
+        # Merging needs the version the patch was made from.
+        git -C "$LOCAL" cat-file blob "$1^:$path" 2>/dev/null | git hash-object -w --stdin >/dev/null || true
         if git apply --index --3way --include="$path" "$patch" >/dev/null 2>&1; then
             echo "  $path: merged with changes made on public main"
             continue
@@ -78,6 +82,11 @@ git -C "$LOCAL" fetch -q "$STAGING" +HEAD:refs/tmp/staging-head
 git -C "$LOCAL" diff --quiet refs/tmp/staging-head HEAD -- "${SYNCED_PATHS[@]}" \
     || { git -C "$LOCAL" diff --stat refs/tmp/staging-head HEAD -- "${SYNCED_PATHS[@]}"; fail "staging differs from local HEAD"; }
 echo "Staging matches local HEAD."
+# Every commit counts, also one that a later commit cleans up.
+if [[ -s "$PRIVATE_WORDS" ]] && { git grep -qiF -f "$PRIVATE_WORDS" $(git rev-list origin/main..HEAD) -- \
+    || git log --format=%B origin/main..HEAD | grep -qiF -f "$PRIVATE_WORDS"; }; then
+    fail "a commit to be published contains a word from $PRIVATE_WORDS"
+fi
 if (( DRY_RUN )); then echo "Dry run: staging reset to origin/main."; exit 0; fi
 
 LOG="/tmp/tilepilot-$VERSION-build.log"
