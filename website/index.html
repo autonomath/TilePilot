@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TilePilot — Tiling windows for macOS, with a GUI that teaches the keys</title>
-  <meta name="description" content="TilePilot is a free Mac app for tiling and floating windows from the keyboard. Apply exact layout templates, save Work Sets, focus on one or more windows, and turn Tab or the right mouse button into a second keyboard of one-key shortcuts.">
+  <meta name="description" content="TilePilot is a free Mac app for tiling and floating windows from the keyboard, in the style of i3 and Omarchy. Apply exact layout templates, save Work Sets, focus on one or more windows, and turn Tab or the right mouse button into a second keyboard of one-key shortcuts.">
   <meta name="theme-color" content="#0a111d">
   <link rel="canonical" href="https://autonomath.github.io/TilePilot/">
   <link rel="icon" type="image/png" sizes="64x64" href="assets/icon-64.png">
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="TilePilot">
   <meta property="og:title" content="TilePilot — Tile your Mac like i3. Learn it like a Mac app.">
-  <meta property="og:description" content="A free macOS app for tiling, floating layouts, Focus Modes, templates, Work Sets, keyboard layers, and shortcuts you learn as you go.">
+  <meta property="og:description" content="The keyboard-driven tiling of i3 and Omarchy in a free Mac app, with floating layouts, Focus Modes, Work Sets, keyboard layers, and shortcuts you learn as you go.">
   <meta property="og:url" content="https://autonomath.github.io/TilePilot/">
   <meta property="og:image" content="https://autonomath.github.io/TilePilot/assets/og.png">
   <meta property="og:image:width" content="1200">
@@ -67,10 +67,10 @@
     <section class="hero">
       <div class="shell">
         <div class="hero-copy">
-          <a class="announce" href="#focus-modes"><span class="new-tag">New</span>Try Backdrop, the new way to focus on several windows</a>
+          <a class="announce" href="#features"><span class="new-tag">New</span>Seven clear tabs, and a short explanation of anything unfamiliar</a>
           <p class="eyebrow">Free · macOS 13 or later · Apple silicon</p>
           <h1>Tile your Mac like i3.<br><em>Learn it like a Mac app.</em></h1>
-          <p class="lede">Tile, float, and arrange windows from a clear, native interface while you learn the shortcuts. Once the keys become habit, you can leave the mouse alone.</p>
+          <p class="lede">The keyboard-driven tiling of i3 and <a href="#omarchy">Omarchy</a>, on the Mac you already have. Arrange windows from a clear, native interface while you learn the shortcuts, then leave the mouse alone.</p>
           <div class="cta-row">
             <a class="btn btn-primary" data-release="dmg" href="https://github.com/autonomath/TilePilot/releases/download/v0.8.0/TilePilot-v0.8.0.dmg">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m0 0-4.5-4.5M10 13l4.5-4.5M3 17h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -78,7 +78,7 @@
             </a>
             <a class="btn btn-ghost" href="https://github.com/autonomath/TilePilot">Source on GitHub</a>
           </div>
-          <p class="fine"><span data-release="version">v0.8.0</span> · <span data-release="size">6.8 MB</span> disk image · signed with Developer ID and notarized by Apple</p>
+          <p class="fine"><span data-release="version">v0.8.0</span> · <span data-release="size">7.0 MB</span> disk image · signed with Developer ID and notarized by Apple</p>
         </div>
 
         <figure class="demo" id="demo" aria-labelledby="demo-caption">
@@ -144,7 +144,6 @@
       <div class="focus-intro">
         <h2 id="focus-title" class="section-title">Focus Modes</h2>
         <p class="lede">Keep a few windows in place or bring one to the center. Right-click TilePilot in the menu bar to choose.</p>
-        <p class="soon" data-until="v0.8.0">Backdrop arrives in TilePilot 0.8.0.</p>
       </div>
 
       <figure class="focus-demo" hidden aria-label="Try Focus Modes on a sample desktop">
@@ -170,7 +169,7 @@
         <p>Click each of the three windows you want to keep in view. Choose Backdrop, then click <b>+</b> twice in the corner. Each click reveals one more window without moving it. Use <b>−</b> to cover one again or <b>×</b> to remove the backdrop.</p>
         <h3>Solo Window <kbd>⌃⌥F</kbd></h3>
         <p>Center one window at its current size. Hold <b>Option</b> to peek behind it. Press <b>Esc</b> or click the background to put it back.</p>
-        <p class="focus-settings">Set each mode’s color and opacity in <b>Appearance</b>. Updating? Search for <b>Focus Modes</b> in Actions &amp; Shortcuts to assign the <a href="#focus-keys">default keys</a> or your own.</p>
+        <p class="focus-settings">Shortcuts, opacity, and the color both modes share are in the <b>Focus</b> tab. Updating? Your own keys stay. Set the <a href="#focus-keys">default ones</a> there if you like.</p>
       </div>
     </section>
 
@@ -203,10 +202,10 @@
         <div class="layers-head">
           <p class="eyebrow"><span class="new-tag">New</span>Hold to Move &amp; Resize</p>
           <h2 id="move-title" class="section-title">Hold a key and point.<br>The window follows.</h2>
-          <p class="lede">No title bar to aim for and nothing to click. Hold fn and move the pointer, and the window under it moves with you. Hold ⇧ instead and its nearest corner follows. Let go of the key to stop.</p>
+          <p class="lede">No title bar to aim for and nothing to click. Hold fn and move the pointer, and the window under it moves with you. Hold ⇧ instead and its corner follows. Let go of the key to stop.</p>
         </div>
 
-        <figure class="shot move-shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/hold-to-move.webp" width="1120" height="342" loading="lazy" decoding="async" alt="TilePilot Behaviors tab with Hold to Move &amp; Resize turned on: fn selected for Move, Shift selected for Resize, Start after the pointer moves 4 px, and Bring the window to the front checked."></button></figure>
+        <figure class="shot move-shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/hold-to-move.webp" width="1180" height="338" loading="lazy" decoding="async" alt="TilePilot Mouse tab with Hold to Move &amp; Resize turned on: fn selected for Move, Shift selected for Resize, Start after the pointer moves 4 px, and Bring the window to the front checked."></button></figure>
 
         <ul class="triggers move-keys">
             <li>
@@ -230,7 +229,7 @@
           <li><b>Tiled windows float.</b> A tiled window floats as soon as it moves, and a Work Area brings it back inside once you let go.</li>
           <li><b>Shortcuts still work.</b> The keys must match exactly, so a shortcut that adds a key to them runs as usual. A click ends the move.</li>
           <li><b>Option-click is yours again.</b> It replaces yabai's hold-Option-and-drag, so Option-click and Option-drag reach your apps.</li>
-          <li><b>Reads no typing.</b> It watches only the modifier keys and the pointer, never what you type. Turn it off in Behaviors or from the menu bar.</li>
+          <li><b>Reads no typing.</b> It watches only the modifier keys and the pointer, never what you type. Turn it off in Mouse or from the menu bar.</li>
         </ul>
       </div>
     </section>
@@ -261,7 +260,7 @@
               <p>Turn on Hyper and every key you haven't listed sends ⌃⌥⇧⌘ + that key, so the same trigger also drives Raycast and your other tools.</p>
             </li>
           </ul>
-          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/keyboard-layers.webp" width="1120" height="752" loading="lazy" decoding="async" alt="TilePilot Keyboard Layers tab with three layers. Tab opens Chrome, Terminal, Mail, and a GitHub link, types a quick reply, and plays or pauses music. The right mouse button snaps, centers, minimizes, or closes the window under the pointer. Backtick switches desktops and sends Hyper for other keys."></button></figure>
+          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/keyboard-layers.webp" width="1180" height="760" loading="lazy" decoding="async" alt="TilePilot Shortcuts tab on its Keyboard Layers page with three layers. Tab opens Chrome, Terminal, Mail, and a GitHub link, types a quick reply, and plays or pauses music. The right mouse button snaps, centers, minimizes, or closes the window under the pointer, or sends it to the next display. Backtick switches desktops and sends Hyper for other keys."></button></figure>
         </div>
 
         <div class="builder">
@@ -355,7 +354,7 @@
               <li>The Dock, notifications, and the real menu bar keep using the whole display.</li>
             </ul>
           </div>
-          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/work-area.webp" width="1120" height="745" loading="lazy" decoding="async" alt="TilePilot Work Area tab with a preview of a 4K display, the Work Area drawn below the top of the screen, and Menu Bar settings for showing the menu bar at the top of the Work Area."></button></figure>
+          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/work-area.webp" width="1180" height="760" loading="lazy" decoding="async" alt="TilePilot Work Area tab. A preview of the display shows the area that windows stay in, next to settings for its menu bar, for keeping windows inside, and for apps allowed outside."></button></figure>
         </article>
       </div>
     </section>
@@ -363,23 +362,46 @@
     <section id="features" class="features" aria-labelledby="features-title">
       <div class="shell">
         <p class="eyebrow">A tour of the app</p>
-        <h2 id="features-title" class="section-title">Everything your windows are doing, in one place.</h2>
+        <h2 id="features-title" class="section-title">Seven tabs, one job each.</h2>
+        <ol class="tab-index" aria-label="The tabs of TilePilot">
+          <li><a href="#tab-tiling"><b>Tiling</b><span>Which desktops tile, and which apps stay out.</span></a></li>
+          <li><a href="#tab-layouts"><b>Layouts</b><span>Exact spots for windows, or a whole task at once.</span></a></li>
+          <li><a href="#work-area"><b>Work Area</b><span>Keep windows in part of a very large display.</span></a></li>
+          <li><a href="#focus-modes"><b>Focus</b><span>Only the windows that matter right now.</span></a></li>
+          <li><a href="#tab-mouse"><b>Mouse</b><span>Move, resize, and switch desktops by hand.</span></a></li>
+          <li><a href="#tab-shortcuts"><b>Shortcuts</b><span>Every action, its key, and Keyboard Layers.</span></a></li>
+          <li><a href="#trust"><b>Settings</b><span>Permissions, updates, and your config files.</span></a></li>
+        </ol>
 
         <article class="feature">
           <div class="feature-text">
-            <p class="tab-label">Overview</p>
-            <h3>See every desktop at once.</h3>
-            <p>A live mini-map shows each display and desktop, with every window drawn in its tiled or floating color. Jump to a desktop or flip its tiling switch from the same screen.</p>
+            <p class="tab-label">First steps</p>
+            <h3>Anything unfamiliar explains itself.</h3>
+            <p>Work Area, Templates, Work Sets, and Keyboard Layers each start with a sentence, a before-and-after picture, and a button that sets one up.</p>
             <ul>
-              <li>Focused and visible desktops are labeled at a glance.</li>
-              <li>MegaMap opens a larger view built from real desktop screenshots.</li>
-              <li>Those screenshots stay in memory and are never written to disk.</li>
+              <li>Once you use the feature, only a line is left, such as “What is a Work Area?” Click it to read the explanation again.</li>
+              <li>A short tour on first launch shows what each tab is for.</li>
+              <li>Elsewhere, the ⓘ beside a section opens a short explanation, with a diagram where one helps.</li>
             </ul>
           </div>
-          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/overview.webp" width="1120" height="500" loading="lazy" decoding="async" alt="TilePilot Overview tab showing a desktop mini-map for two displays, with per-desktop tiling switches and Jump buttons."></button></figure>
+          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/explainer.webp" width="1180" height="760" loading="lazy" decoding="async" alt="TilePilot Work Area tab on a first visit. It says to use only part of a big screen, compares the whole display with a Work Area in two pictures, and has a Draw a Work Area button."></button></figure>
         </article>
 
-        <article class="feature flip">
+        <article class="feature flip" id="tab-tiling">
+          <div class="feature-text">
+            <p class="tab-label">Tiling</p>
+            <h3>See every desktop. Choose which ones tile.</h3>
+            <p>A live map shows each display and desktop, with every window drawn in its tiled or floating color. Flip a desktop’s tiling switch or jump to it right there.</p>
+            <ul>
+              <li>App rules say what never tiles, what always does, and what stays on top.</li>
+              <li>Set the gap between tiled windows, and whether dropping one on another swaps or stacks them.</li>
+              <li>MegaMap opens a larger view built from real desktop screenshots, which stay in memory and are never written to disk.</li>
+            </ul>
+          </div>
+          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/tiling.webp" width="1180" height="760" loading="lazy" decoding="async" alt="TilePilot Tiling tab. A live map shows three desktops on two displays, each with a tiling switch and a Jump button. App rules are below it."></button></figure>
+        </article>
+
+        <article class="feature">
           <div class="feature-text">
             <p class="tab-label">Window Picker</p>
             <h3>Tile just the windows you're working with.</h3>
@@ -393,44 +415,58 @@
             </ul>
           </div>
           <figure class="shot shot-video">
-            <video src="assets/shots/picker.mp4" poster="assets/shots/picker.webp" width="548" height="664" autoplay muted loop playsinline preload="metadata" aria-label="Demonstration of the Window Picker with example windows. Selecting windows rearranges the preview grid, a window moves up the list to take another spot, and the preview changes for Tiled and for a Template."></video>
+            <video src="assets/shots/picker.mp4" poster="assets/shots/picker.webp" width="548" height="668" autoplay muted loop playsinline preload="metadata" aria-label="Demonstration of the Window Picker with example windows. Selecting windows rearranges the preview grid, a window moves up the list to take another spot, and the preview changes for Tiled and for a Template."></video>
             <figcaption>TilePilot's Window Picker with example windows. Add or move a window and the preview rearranges. Switch to Tiled or a Template and see the result first.</figcaption>
           </figure>
         </article>
 
-        <article class="feature">
+        <article class="feature flip" id="tab-layouts">
           <div class="feature-text">
-            <p class="tab-label">Templates</p>
+            <p class="tab-label">Layouts · Templates</p>
             <h3>Exact layouts for each screen shape.</h3>
             <p>Templates are floating layouts you design once per display. Draw slots, split and duplicate them, or import the layout you already have on screen, then apply it to any desktop.</p>
             <ul>
               <li>Limit a slot to specific apps, so your browser always lands in the same place.</li>
               <li>A starter library covers laptop, wide, ultrawide, superwide, portrait, and dual-display setups.</li>
-              <li>Templates adapt when a display's shape changes slightly.</li>
+              <li>Templates adapt when a display’s shape changes slightly.</li>
             </ul>
           </div>
-          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/templates.webp" width="1120" height="745" loading="lazy" decoding="async" alt="TilePilot Templates tab with a nine-slot template canvas, app icons assigned to slots, and an Apply Template button."></button></figure>
-        </article>
-
-        <article class="feature flip">
-          <div class="feature-text">
-            <p class="tab-label">Work Sets</p>
-            <h3>Bring a whole task back to the front.</h3>
-            <p>A Work Set remembers the exact windows for one job on one desktop, in front-to-back order. Activate it and the whole pile comes forward together.</p>
-            <ul>
-              <li>Restores minimized members and can launch apps that aren't open.</li>
-              <li>Lays the set out floating, tiled, or by Template.</li>
-              <li>Add an optional colored backdrop behind the set to block out the rest.</li>
-            </ul>
-          </div>
-          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/work-sets.webp" width="1120" height="500" loading="lazy" decoding="async" alt="TilePilot Work Sets tab with two saved sets, each with an Activate button, layout mode, backdrop color, and a preview of its windows."></button></figure>
+          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/templates.webp" width="1180" height="760" loading="lazy" decoding="async" alt="TilePilot Layouts tab on its Templates page, with a list of templates, a six-slot canvas, and an Apply Template button."></button></figure>
         </article>
 
         <article class="feature">
           <div class="feature-text">
-            <p class="tab-label">Actions &amp; Shortcuts</p>
+            <p class="tab-label">Layouts · Work Sets</p>
+            <h3>Bring a whole task back to the front.</h3>
+            <p>A Work Set remembers the exact windows for one job on one desktop, in front-to-back order. Activate it and the whole pile comes forward together.</p>
+            <ul>
+              <li>Restores minimized members and can launch apps that aren’t open.</li>
+              <li>Lays the set out floating, tiled, or by Template.</li>
+              <li>Add an optional colored backdrop behind the set to block out the rest.</li>
+            </ul>
+          </div>
+          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/work-sets.webp" width="1180" height="760" loading="lazy" decoding="async" alt="TilePilot Layouts tab on its Work Sets page, with a Writing set and a Planning set. Each has an Activate button, a layout, a backdrop color, and a preview of its windows."></button></figure>
+        </article>
+
+        <article class="feature flip" id="tab-mouse">
+          <div class="feature-text">
+            <p class="tab-label">Mouse</p>
+            <h3>Slide between desktops.</h3>
+            <p>Desktop Scrub turns the mouse into a dial. Hold a few keys, move left or right, and let go on the desktop you want.</p>
+            <ul>
+              <li>Choose the keys, the sensitivity, and the direction.</li>
+              <li>Focus can follow the pointer, or the pointer can follow focus.</li>
+              <li><a href="#move">Hold to Move &amp; Resize</a> is in this tab too.</li>
+            </ul>
+          </div>
+          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/mouse.webp" width="1180" height="760" loading="lazy" decoding="async" alt="TilePilot Mouse tab with Hold to Move and Resize, Desktop Scrub and its trigger keys, and the settings for hover focus."></button></figure>
+        </article>
+
+        <article class="feature" id="tab-shortcuts">
+          <div class="feature-text">
+            <p class="tab-label">Shortcuts</p>
             <h3>Click it today. Press it tomorrow.</h3>
-            <p>Every action has a short name in a category that opens and closes, and pointing at it says where your windows end up. Run it from the app, see its shortcut next to it, and record your own when the default doesn't suit you.</p>
+            <p>Every action has a short name in a category that opens and closes, and pointing at it says where your windows end up. Run it from the app, see its shortcut next to it, and record your own when the default doesn’t suit you.</p>
             <ul>
               <li>Search every action and shortcut in one list.</li>
               <li>Record a shortcut by pressing it. TilePilot refuses one that would stop a key from typing.</li>
@@ -439,22 +475,7 @@
               <li>Want single keys instead of chords? Put the action on a <a href="#layers">Keyboard Layer</a>.</li>
             </ul>
           </div>
-          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/actions.webp" width="1120" height="744" loading="lazy" decoding="async" alt="TilePilot Actions and Shortcuts tab. The Right-Click Menu panel at the top shows the pinned actions and switches, followed by Tools with Solo Window, Window Picker, MegaMap, Work Area, and Hold to Move and Resize, and then layout actions with their shortcuts."></button></figure>
-        </article>
-
-        <article class="feature flip">
-          <div class="feature-text">
-            <p class="tab-label">Behaviors</p>
-            <h3>Set the rules once.</h3>
-            <p>Choose which desktops tile, which apps never auto-tile or stay on top, and how focus and the pointer behave. Drag a tiled window onto another to swap or stack them.</p>
-            <ul>
-              <li>Desktop Scrub: hold a few keys and move the mouse to slide between desktops.</li>
-              <li>Hover focus and cursor-follows-focus, each one switch away.</li>
-              <li>Desktop rules run first, then app rules, so results are predictable.</li>
-              <li>Open the ⓘ beside a section for a short explanation and visual examples.</li>
-            </ul>
-          </div>
-          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/behaviors.webp" width="1120" height="745" loading="lazy" decoding="async" alt="TilePilot Behaviors tab with auto-tiling switches for each desktop and app rules for Never Auto-Tile and Keep on Top."></button></figure>
+          <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge screenshot"><img src="assets/shots/shortcuts.webp" width="1180" height="760" loading="lazy" decoding="async" alt="TilePilot Shortcuts tab. The Right-Click Menu panel at the top shows the pinned actions and switches, followed by Tools with Solo Window, Backdrop, Window Picker, MegaMap, Work Area, and Hold to Move and Resize."></button></figure>
         </article>
       </div>
     </section>
@@ -478,7 +499,7 @@
             <span class="cap cap-k">K<small>down</small></span>
             <span class="cap cap-l">L<small>right</small></span>
           </div>
-          <p class="keys-foot">These are the defaults for new installs. An existing setup keeps its own keys. Change any shortcut or record your own in Actions &amp; Shortcuts. ⌃⇧⌥⌘ with 1 to 9 is left free for your templates and Work Sets. Rather press one key? A <a href="#layers">Keyboard Layer</a> puts any action on Tab + a letter.</p>
+          <p class="keys-foot">These are the defaults for new installs. An existing setup keeps its own keys. Change any shortcut or record your own in the Shortcuts tab. ⌃⇧⌥⌘ with 1 to 9 is left free for your templates and Work Sets. Rather press one key? A <a href="#layers">Keyboard Layer</a> puts any action on Tab + a letter.</p>
         </div>
         <div class="key-groups">
           <h3>I J K L point the way</h3>
@@ -542,6 +563,24 @@
           </div>
         </div>
       </div>
+      <div class="shell">
+        <div class="omarchy" id="omarchy">
+          <div>
+            <h3>Coming from Omarchy?</h3>
+            <p>Omarchy tiles with Hyprland, and its main keys have a close match here. Option takes the place of Super, and I J K L the place of the arrow keys. You can change every one of them.</p>
+          </div>
+          <table>
+            <thead><tr><th scope="col">To do this</th><th scope="col">Omarchy</th><th scope="col">TilePilot</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Focus the window beside this one</th><td><kbd>Super</kbd> + arrow</td><td><kbd>⌥</kbd> + <kbd>I J K L</kbd></td></tr>
+              <tr><th scope="row">Swap it with the window beside it</th><td><kbd>Super</kbd> <kbd>Shift</kbd> + arrow</td><td><kbd>⌃⇧⌥</kbd> + <kbd>I J K L</kbd></td></tr>
+              <tr><th scope="row">Go to desktop 2</th><td><kbd>Super</kbd> + <kbd>2</kbd></td><td><kbd>⌥2</kbd></td></tr>
+              <tr><th scope="row">Take the window to desktop 2</th><td><kbd>Super</kbd> <kbd>Shift</kbd> + <kbd>2</kbd></td><td><kbd>⇧⌥2</kbd></td></tr>
+              <tr><th scope="row">Switch between floating and tiled</th><td><kbd>Super</kbd> + <kbd>T</kbd></td><td><kbd>⇧⌥Space</kbd></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
       <div class="shell" id="shortcut-options">
         <ul class="layer-promises">
           <li><b>Off where you want it.</b> Turn every shortcut off in an app such as a remote desktop, or limit one shortcut to the apps you pick.</li>
@@ -570,7 +609,7 @@ alt - l : yabai -m window --focus east
           </figure>
         </div>
         <ul class="trust-list">
-          <li><h3>Edits only its own block</h3><p>TilePilot changes yabairc and skhdrc only between its markers. The Config Files tab keeps backups you can restore.</p></li>
+          <li><h3>Edits only its own block</h3><p>TilePilot changes yabairc and skhdrc only between its markers. Config Files, in Settings, keeps backups you can restore.</p></li>
           <li><h3>Asks before it starts anything</h3><p>TilePilot needs one Accessibility approval to move windows and take your shortcuts. yabai, which does the tiling, starts only when you first tile a desktop, and macOS asks for it then. Keyboard Layers stay off, and read no keys, until you turn one on.</p></li>
           <li><h3>No SIP changes</h3><p>TilePilot works without turning off System Integrity Protection or loading yabai's scripting addition.</p></li>
           <li><h3>Screenshots stay in memory</h3><p>MegaMap's desktop screenshots and the mirrored menu bar's icon images live only for the current session. Screen Recording is needed only if you want them.</p></li>
@@ -636,7 +675,7 @@ alt - l : yabai -m window --focus east
           </details>
           <details>
             <summary>Will it overwrite my yabairc or skhdrc?</summary>
-            <p>No. It edits only the block between its own markers and keeps backups you can restore from the Config Files tab.</p>
+            <p>No. It edits only the block between its own markers and keeps backups you can restore from Config Files in Settings.</p>
           </details>
           <details>
             <summary>Which permissions does it need?</summary>
@@ -659,8 +698,8 @@ alt - l : yabai -m window --focus east
             <p>It shows the frontmost app's menus and that display's menu bar icons. Choosing a menu item uses the real menu, so the app you're working in stays in front. Clicking an icon clicks the real one, so it behaves exactly as it does at the top of the screen; panels such as Wi‑Fi or Battery still open at the real menu bar.</p>
           </details>
           <details>
-            <summary>Is this an i3 clone?</summary>
-            <p>No. It borrows i3's habits: stable desktops, a few repeatable actions, tiling as the normal state, and floating as a deliberate exception. Everything else is a native Mac app with setup, visibility, and recovery built in.</p>
+            <summary>Is this an i3 or Omarchy clone?</summary>
+            <p>No. It borrows habits the two share: stable desktops, a few repeatable actions, tiling as the normal state, and floating as a deliberate exception. Everything else is a native Mac app with setup, visibility, and recovery built in. TilePilot has no connection to either project.</p>
           </details>
           <details>
             <summary>Does it run on Intel Macs?</summary>
