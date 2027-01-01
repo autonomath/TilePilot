@@ -8,6 +8,8 @@ import XCTest
 /// the README and website. Nothing appears on screen, and no one's window titles end up in a picture:
 ///
 ///     TILEPILOT_PICTURES=/tmp/pages DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --filter PagePictureTests
+///
+/// Add `TILEPILOT_PICTURES_DARK=1` to draw them in dark mode.
 @MainActor
 final class PagePictureTests: XCTestCase {
     func testDrawPages() throws {
@@ -17,7 +19,8 @@ final class PagePictureTests: XCTestCase {
         let folder = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         _ = NSApplication.shared
-        NSApp.appearance = NSAppearance(named: .aqua)
+        let isDark = ProcessInfo.processInfo.environment["TILEPILOT_PICTURES_DARK"] != nil
+        NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
 
         let model = Demo.model()
         let areas = model.workAreas
@@ -278,8 +281,8 @@ private enum Demo {
             KeyboardLayer(isEnabled: true, trigger: .tab, bindings: [
                 key(1, "S", app("/Applications/Safari.app")),
                 key(46, "M", app("/System/Applications/Mail.app")),
-                key(38, "J", .builtIn(id: "window.left-half", title: "Snap Left Half")),
-                key(37, "L", .builtIn(id: "window.right-half", title: "Snap Right Half")),
+                key(38, "J", .builtIn(id: "window.snap.left-half", title: "Snap Left Half")),
+                key(37, "L", .builtIn(id: "window.snap.right-half", title: "Snap Right Half")),
             ]),
             KeyboardLayer(isEnabled: true, trigger: .rightClick, bindings: [
                 key(3, "F", app("/System/Library/CoreServices/Finder.app"), note: "Files"),
