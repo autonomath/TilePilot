@@ -135,7 +135,7 @@ enum UnifiedControlGroup: String, CaseIterable, Sendable {
         case .templates: return "Your saved floating layouts"
         case .workSets: return "Windows grouped by task"
         case .desktops: return "Switch desktops or move windows there"
-        case .keyboardTiling: return "i3-style keys to focus, move, and resize"
+        case .keyboardTiling: return "Focus, move, and resize by keyboard, like i3 and Omarchy"
         case .quickSettings: return "Switches that stay on until you turn them off"
         case .tilePilot: return "Open, set up, change a shortcut"
         case .custom: return "Other lines in your skhdrc"

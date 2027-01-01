@@ -346,6 +346,7 @@ final class ShortcutsCatalogTests: XCTestCase {
         func found(_ query: String) -> [String] { model.shortcutsCatalogSections(query: query).flatMap(rowIDs) }
 
         XCTAssertEqual(found("i3"), ["directional.focusWindow"])
+        XCTAssertEqual(found("Omarchy"), found("i3"))
         XCTAssertEqual(found("SOLO"), ["feature.action.solo-window"])
         XCTAssertEqual(found("window picker"), ["feature.screen.pick-windows-to-tile"])
         XCTAssertEqual(found("pick windows to tile"), ["feature.screen.pick-windows-to-tile"], "The name it had before")

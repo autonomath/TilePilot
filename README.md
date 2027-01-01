@@ -4,7 +4,7 @@
 
 # TilePilot
 
-TilePilot is a native macOS productivity tool inspired by i3.
+TilePilot is a native macOS productivity tool inspired by i3. If you like how [Omarchy](https://omarchy.org) tiles windows on Linux, TilePilot brings that way of working to the Mac you already have.
 
 **Website:** [autonomath.github.io/TilePilot](https://autonomath.github.io/TilePilot/) · **Download:** [latest release](https://github.com/autonomath/TilePilot/releases/latest)
 
@@ -12,7 +12,7 @@ It helps regular Mac users move toward a predictable, keyboard-driven window wor
 
 ## What That Means
 
-TilePilot is built around a few ideas that come directly from the kind of workflow i3 is known for:
+TilePilot is built around a few ideas from the way of working that i3 is known for and Omarchy sets up out of the box:
 
 - stable desktops that stay predictable instead of constantly reordering themselves
 - a small set of repeatable actions for focus, movement, tiling, and recovery
@@ -20,7 +20,21 @@ TilePilot is built around a few ideas that come directly from the kind of workfl
 - floating windows as an explicit exception when an app does not tile well
 - keyboard shortcuts as the long-term path, with the GUI acting as scaffolding
 
-TilePilot is not trying to be a literal i3 clone on macOS. It is a practical transition layer for people who want the focus and speed of an i3-style workflow without giving up native macOS setup, visibility, and recovery tools.
+TilePilot is not trying to be a literal i3 or Omarchy clone on macOS. It is a practical transition layer for people who want the focus and speed of that workflow without giving up native macOS setup, visibility, and recovery tools.
+
+### Coming From Omarchy
+
+Omarchy tiles with Hyprland, and its main keys have a close match in TilePilot's defaults. Option takes the place of Super, and `I J K L` the place of the arrow keys.
+
+| To do this | Omarchy | TilePilot |
+| --- | --- | --- |
+| Focus the window beside this one | `Super` + arrow | `⌥` + `I J K L` |
+| Swap it with the window beside it | `Super + Shift` + arrow | `⌃⇧⌥` + `I J K L` |
+| Go to desktop 2 | `Super + 2` | `⌥2` |
+| Take the window to desktop 2 | `Super + Shift + 2` | `⇧⌥2` |
+| Switch between floating and tiled | `Super + T` | `⇧⌥Space` |
+
+You can change every key in `Shortcuts`.
 
 ## What TilePilot Helps You Do
 

@@ -258,7 +258,7 @@ private func shortcutsCatalogText(for item: ShortcutsDisplayItem) -> String {
         if row.featureID == nil, let command = row.shortcutEntry?.command { parts.append(command) }
         entries = [row.shortcutEntry].compactMap { $0 } + (row.featureID.map(otherShortcutEntries(for:)) ?? [])
     case .directionalFamily(let directions, let bindings):
-        parts += ["i3", directions.title, "window left down up right"]
+        parts += ["i3 omarchy hyprland", directions.title, "window left down up right"]
         entries = bindings.map(\.entry)
     case .desktopJumpFamily(let desktops):
         parts.append("Go to Desktop, jump, switch space")
