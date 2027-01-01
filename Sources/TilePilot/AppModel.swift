@@ -1429,6 +1429,14 @@ final class AppModel: ObservableObject {
         overviewCachesDirty = true
     }
 
+    /// A page gets nothing new while the main window is covered, and macOS counts a window as covered until
+    /// it is on screen. The page catches up here, because polls say nothing until a window changes.
+    func mainWindowBecameVisible() {
+        ensureOverviewCachesIfNeeded()
+        ensureShortcutPresentationCachesIfNeeded()
+        refreshLiveStateSoon()
+    }
+
     private func updateOverviewCachesForCurrentVisibility(with snapshot: LiveStateSnapshot) {
         if hasOnScreenTilePilotWindow && currentVisiblePage == .tiling {
             rebuildOverviewCaches(from: snapshot)

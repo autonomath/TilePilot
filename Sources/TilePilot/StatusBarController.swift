@@ -81,6 +81,10 @@ final class TilePilotWindowController: NSWindowController, NSWindowDelegate {
         persistCurrentWindowSize()
     }
 
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        if model.hasOnScreenTilePilotWindow { model.mainWindowBecameVisible() }
+    }
+
     private func ensureContentLoaded() {
         guard let window else { return }
         if window.contentViewController is NSHostingController<AnyView> {
